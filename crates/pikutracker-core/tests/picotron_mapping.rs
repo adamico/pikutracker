@@ -108,7 +108,11 @@ fn a_phrase_loop_becomes_a_track_loop_that_ends_the_track() {
     ];
     let track = looping_beside_a_longer_phrase(&steps, 2, 6);
 
-    assert_eq!((track.length, track.loop_start, track.loop_end), (6, 2, 6));
+    assert_eq!(
+        (track.row_count, track.loop_start, track.loop_end),
+        (64, 2, 6)
+    );
+    assert_eq!(track.played_length(), 6);
     assert_eq!(track.rows[2], row(36, 0, 40, 0));
     assert_eq!(track.rows[5], row(41, 0, 40, 0));
     assert_eq!(track.rows[6], PicotronRow::BLANK);
@@ -144,14 +148,22 @@ fn a_shorter_phrase_left_of_the_longest_loops_on_a_silent_row_so_the_chain_row_k
 
     let shorter = image.track(0);
     assert_eq!(
-        (shorter.length, shorter.loop_start, shorter.loop_end),
+        (
+            shorter.played_length(),
+            shorter.loop_start,
+            shorter.loop_end
+        ),
         (9, 8, 9)
     );
     assert_eq!(shorter.rows[8], row(UNSET, UNSET, 0, 0));
     let longest = image.track(1);
     assert_eq!(
-        (longest.length, longest.loop_start, longest.loop_end),
-        (16, 0, 0)
+        (
+            longest.played_length(),
+            longest.loop_start,
+            longest.loop_end
+        ),
+        (16, 16, 0)
     );
     assert_eq!(image.pattern(0).tracks[..2], [0, 1]);
 }
@@ -162,11 +174,23 @@ fn a_full_length_phrase_left_of_a_slower_one_loops_on_a_silent_row_past_its_last
 
     let shorter = image.track(0);
     assert_eq!(
-        (shorter.length, shorter.loop_start, shorter.loop_end),
+        (
+            shorter.played_length(),
+            shorter.loop_start,
+            shorter.loop_end
+        ),
         (33, 32, 33)
     );
     assert_eq!(shorter.rows[32], row(UNSET, UNSET, 0, 0));
-    assert_eq!(image.track(1).length, 32);
+    let longest = image.track(1);
+    assert_eq!(
+        (
+            longest.played_length(),
+            longest.loop_start,
+            longest.loop_end
+        ),
+        (32, 32, 0)
+    );
 }
 
 #[test]

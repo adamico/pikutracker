@@ -88,7 +88,7 @@ impl PicotronRow {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PicotronTrack {
-    pub length: u16,
+    pub row_count: u16,
     pub speed: u8,
     pub loop_start: u8,
     pub loop_end: u8,
@@ -97,9 +97,9 @@ pub struct PicotronTrack {
 }
 
 impl PicotronTrack {
-    pub fn new(length: u16, speed: u8) -> Self {
+    pub fn new(speed: u8) -> Self {
         Self {
-            length,
+            row_count: TRACK_ROWS as u16,
             speed,
             loop_start: 0,
             loop_end: 0,
@@ -108,11 +108,19 @@ impl PicotronTrack {
         }
     }
 
+    pub fn played_length(&self) -> usize {
+        match (self.loop_start, self.loop_end) {
+            (start, 0) if start > 0 => usize::from(start).min(TRACK_ROWS),
+            (start, end) if start < end => usize::from(end).min(TRACK_ROWS),
+            _ => TRACK_ROWS,
+        }
+    }
+
     fn read(bytes: &[u8]) -> Self {
         let column =
             |column: usize, row: usize| bytes[TRACK_HEADER_BYTES + column * TRACK_ROWS + row];
         Self {
-            length: u16::from_le_bytes([bytes[0], bytes[1]]),
+            row_count: u16::from_le_bytes([bytes[0], bytes[1]]),
             speed: bytes[TRACK_SPEED_BYTE],
             loop_start: bytes[TRACK_LOOP_START_BYTE],
             loop_end: bytes[TRACK_LOOP_END_BYTE],
@@ -128,7 +136,7 @@ impl PicotronTrack {
     }
 
     fn write(&self, bytes: &mut [u8]) {
-        bytes[..2].copy_from_slice(&self.length.to_le_bytes());
+        bytes[..2].copy_from_slice(&self.row_count.to_le_bytes());
         bytes[TRACK_SPEED_BYTE] = self.speed;
         bytes[TRACK_LOOP_START_BYTE] = self.loop_start;
         bytes[TRACK_LOOP_END_BYTE] = self.loop_end;

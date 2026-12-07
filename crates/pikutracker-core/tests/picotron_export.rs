@@ -211,14 +211,23 @@ fn row(pitch: u8, instrument: u8, volume: u8) -> PicotronRow {
 }
 
 #[test]
+fn every_track_holds_64_rows_and_ends_where_its_loop_start_says_when_its_loop_end_is_0() {
+    let image = music_image(&exported(golden_project()), MUSIC_FILE);
+
+    let track = image.track(0);
+    assert_eq!(track.row_count, 64);
+    assert_eq!((track.loop_start, track.loop_end), (8, 0));
+}
+
+#[test]
 fn each_compiled_sfx_becomes_one_track_with_pitch_up_24_and_volume_times_8() {
     let image = music_image(&exported(golden_project()), MUSIC_FILE);
 
     let first = image.track(0);
-    assert_eq!((first.length, first.speed), (8, 12));
+    assert_eq!((first.played_length(), first.speed), (8, 12));
     assert_eq!(first.rows[..2], [row(36, 2, 40), row(43, 3, 56)]);
     let second = image.track(1);
-    assert_eq!((second.length, second.speed), (8, 12));
+    assert_eq!((second.played_length(), second.speed), (8, 12));
     assert_eq!(second.rows[0], row(48, 0, 24));
 }
 

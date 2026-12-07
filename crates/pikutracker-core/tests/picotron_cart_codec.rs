@@ -243,7 +243,7 @@ fn demented_mario_tracks_keep_the_carts_speed_15_over_64_rows() {
 
     for index in 0..4 {
         let track = image.track(index);
-        assert_eq!((track.length, track.speed), (64, 15), "track {index}");
+        assert_eq!((track.row_count, track.speed), (64, 15), "track {index}");
         assert_eq!((track.loop_start, track.loop_end), (0, 0), "track {index}");
     }
     assert_eq!(image.track(4).speed, 16);
@@ -380,7 +380,7 @@ fn a_blank_music_image_starts_with_the_header_picotron_writes() {
 #[test]
 fn a_new_track_is_blank_as_picotron_makes_one() {
     assert_eq!(
-        PicotronTrack::new(64, 16),
+        PicotronTrack::new(16),
         picotrons_blank_music_file().track(0)
     );
 }

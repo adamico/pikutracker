@@ -164,7 +164,7 @@ pub fn playing_tracks(
 }
 
 pub fn played_rows(track: &PicotronTrack) -> &[PicotronRow] {
-    &track.rows[..usize::from(track.length)]
+    &track.rows[..track.played_length()]
 }
 
 pub fn is_set(byte: u8) -> bool {

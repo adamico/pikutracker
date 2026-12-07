@@ -44,11 +44,11 @@ fn track(sfx: Sfx<'_>) -> PicotronTrack {
             SILENT
         }
     };
-    let mut track = PicotronTrack::new(length as u16, sfx.speed());
-    if let Some(steps) = &phrase_loop {
-        track.loop_start = steps.start as u8;
-        track.loop_end = steps.end as u8;
-    }
+    let mut track = PicotronTrack::new(sfx.speed());
+    (track.loop_start, track.loop_end) = match &phrase_loop {
+        Some(steps) => (steps.start as u8, steps.end as u8),
+        None => (length as u8, 0),
+    };
     for (index, row) in track.rows.iter_mut().take(length).enumerate() {
         let wrap = phrase_loop
             .as_ref()
