@@ -33,16 +33,36 @@ pub fn music_file_path(tune_number: usize) -> String {
 }
 
 pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, PicotronExportError> {
-    let last_row = project
-        .last_played_song_row()
-        .ok_or_else(|| PicotronExportError::Refused(vec![ExportFailure::EmptySong]))?;
-    let song = export::compile(project, 0..=last_row).map_err(PicotronExportError::Refused)?;
+    let files = music_files(project).map_err(PicotronExportError::Refused)?;
     let mut cart = PicotronCart::read(original).map_err(PicotronExportError::UnreadableCart)?;
-    let path = music_file_path(1);
-    let file = music_image(&song).to_music_file(MUSIC_FILE_METADATA);
-    cart.set_section(Section::binary(&path, &file));
+    for (path, file) in &files {
+        cart.set_section(Section::binary(path, file));
+    }
     Ok(PicotronExported {
         cart_bytes: cart.write(),
-        music_files: vec![path],
+        music_files: files.into_iter().map(|(path, _)| path).collect(),
     })
+}
+
+fn music_files(project: &Project) -> Result<Vec<(String, Vec<u8>)>, Vec<ExportFailure>> {
+    let tunes = project.tunes();
+    if tunes.is_empty() {
+        return Err(vec![ExportFailure::EmptySong]);
+    }
+    let mut files = Vec::new();
+    let mut failures = Vec::new();
+    for (index, tune) in tunes.into_iter().enumerate() {
+        match export::compile(project, tune.rows()) {
+            Ok(song) => files.push((
+                music_file_path(index + 1),
+                music_image(&song).to_music_file(MUSIC_FILE_METADATA),
+            )),
+            Err(tune_failures) => failures.extend(tune_failures),
+        }
+    }
+    if failures.is_empty() {
+        Ok(files)
+    } else {
+        Err(failures)
+    }
 }

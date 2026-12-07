@@ -1,9 +1,11 @@
 mod change;
 mod song_order;
+mod tunes;
 mod usage;
 
 pub(crate) use change::ProjectChange;
 pub use song_order::SongRowMarks;
+pub use tunes::Tune;
 pub use usage::UnusedItems;
 
 use std::collections::BTreeMap;
