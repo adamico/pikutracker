@@ -128,7 +128,7 @@ impl App {
         let written = format!(
             "EXPORTED TO {}: {}",
             shown_name(&path),
-            counted(exported.music_files.len(), "FILE"),
+            counted(exported.owned_files.len(), "FILE"),
         );
         let report = if exported.losses.is_empty() {
             Report::info(format!("{written}."))

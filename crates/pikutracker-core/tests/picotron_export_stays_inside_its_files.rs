@@ -167,14 +167,19 @@ fn picotron_export_changes_no_section_but_its_music_files_and_never_one_it_does_
         };
 
         written_cases += 1;
+        let music_files: Vec<String> = exported
+            .owned_files
+            .iter()
+            .map(|file| file.path.clone())
+            .collect();
         assert_eq!(
-            without_the_music_files(&exported.cart_bytes, &exported.music_files),
-            without_the_music_files(&original, &exported.music_files),
+            without_the_music_files(&exported.cart_bytes, &music_files),
+            without_the_music_files(&original, &music_files),
             "case {case}"
         );
         let written = PicotronCart::read(&exported.cart_bytes).unwrap();
         assert!(written.section(MUSIC_FILE).is_some(), "case {case}");
-        for path in &exported.music_files {
+        for path in &music_files {
             assert!(
                 before
                     .section(path)

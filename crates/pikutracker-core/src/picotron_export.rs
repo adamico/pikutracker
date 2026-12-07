@@ -22,7 +22,6 @@ const MUSIC_FILE_METADATA: &str = "pod";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PicotronExported {
     pub cart_bytes: Vec<u8>,
-    pub music_files: Vec<String>,
     pub losses: Vec<PicotronLoss>,
     pub owned_files: Vec<OwnedFile>,
     pub changed_files: Vec<String>,
@@ -73,17 +72,17 @@ pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, Pi
     for file in &files {
         let path = &file.path;
         let section = Section::binary(path, &file.bytes);
-        if let Some(held) = cart.section(path)
-            && *held != section
+        if let Some(in_cart) = cart.section(path)
+            && *in_cart != section
         {
-            if !owned.iter().any(|owned| owned.path == *path) {
-                not_owned.push(NotOwnedFile {
+            match owned.iter().find(|owned| owned.path == *path) {
+                None => not_owned.push(NotOwnedFile {
                     path: path.clone(),
                     tune_number: file.tune_number,
                     tune_first_row: file.tune_first_row,
-                });
-            } else if !is_unchanged(owned, held) {
-                changed_files.push(path.clone());
+                }),
+                Some(owned) if owned.hash != in_cart.hash() => changed_files.push(path.clone()),
+                Some(_) => {}
             }
         }
         owned_files.push(OwnedFile {
@@ -100,8 +99,8 @@ pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, Pi
         .iter()
         .filter(|owned| !files.iter().any(|file| file.path == owned.path))
     {
-        if let Some(held) = cart.section(&leftover.path) {
-            if held.hash() != leftover.hash {
+        if let Some(in_cart) = cart.section(&leftover.path) {
+            if in_cart.hash() != leftover.hash {
                 changed_leftovers.push(leftover.path.clone());
             }
             cart.remove_section(&leftover.path);
@@ -109,18 +108,11 @@ pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, Pi
     }
     Ok(PicotronExported {
         cart_bytes: cart.write(),
-        music_files: files.into_iter().map(|file| file.path).collect(),
         losses,
         owned_files,
         changed_files,
         changed_leftovers,
     })
-}
-
-fn is_unchanged(owned: &[OwnedFile], held: &Section) -> bool {
-    owned
-        .iter()
-        .any(|file| file.path == held.path() && file.hash == held.hash())
 }
 
 struct MusicFile {
