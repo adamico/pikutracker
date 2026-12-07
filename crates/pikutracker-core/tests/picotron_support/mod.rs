@@ -44,6 +44,7 @@ pub fn mark(project: &mut Project, row: usize, marks: SongRowMarks) {
 pub fn with_target(mut project: Project, path: &str) -> App {
     project.set_picotron_target(Some(PicotronTarget {
         path: path.to_owned(),
+        owned_files: Vec::new(),
     }));
     App::with_project(project)
 }

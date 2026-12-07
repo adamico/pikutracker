@@ -4,7 +4,10 @@ use picotron_support::{CART_NAME, MUSIC_FILE, picotron_export_requests, with_tar
 use pikutracker_core::app::FileRequest;
 use pikutracker_core::picotron_cart::{PicotronCart, base64};
 use pikutracker_core::picotron_export::export;
-use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, Step};
+use pikutracker_core::project::OwnedFile;
+use pikutracker_core::project::{
+    ChainEntry, ChainId, PhraseId, PicotronTarget, Project, SongRowMarks, Step,
+};
 
 const CASES: u64 = 200;
 const HIGHEST_EXPORTED_PITCH: usize = 51;
@@ -60,6 +63,16 @@ fn random_project(rng: &mut Rng) -> Project {
             Some(ChainEntry::new(PhraseId::new(id)));
     }
     for row in 0..1 + rng.below(6) {
+        if rng.chance(30) {
+            project.set_song_row_marks(
+                row,
+                SongRowMarks {
+                    loop_start: false,
+                    loop_back: false,
+                    stop: true,
+                },
+            );
+        }
         for track in 0..4 {
             if track == 0 || rng.chance(50) {
                 let chain = ChainId::new(rng.below(phrases) as u8);
@@ -118,14 +131,16 @@ fn random_picotron_cart(rng: &mut Rng) -> Vec<u8> {
     text.into_bytes()
 }
 
-fn without_the_music_file(cart: &[u8]) -> Vec<u8> {
+fn without_the_music_files(cart: &[u8], music_files: &[String]) -> Vec<u8> {
     let mut cart = PicotronCart::read(cart).unwrap();
-    cart.remove_section(MUSIC_FILE);
+    for path in music_files {
+        cart.remove_section(path);
+    }
     cart.write()
 }
 
 #[test]
-fn picotron_export_changes_no_section_but_its_music_file() {
+fn picotron_export_changes_no_section_but_its_music_files() {
     for case in 0..CASES {
         let mut rng = Rng::new(case);
         let project = random_project(&mut rng);
@@ -136,13 +151,79 @@ fn picotron_export_changes_no_section_but_its_music_file() {
         });
 
         assert_eq!(
-            without_the_music_file(&exported.cart_bytes),
-            without_the_music_file(&original),
+            without_the_music_files(&exported.cart_bytes, &exported.music_files),
+            without_the_music_files(&original, &exported.music_files),
             "case {case}"
         );
         let written = PicotronCart::read(&exported.cart_bytes).unwrap();
         assert!(written.section(MUSIC_FILE).is_some(), "case {case}");
     }
+}
+
+fn owning(mut project: Project, owned: &[OwnedFile]) -> Project {
+    project.set_picotron_target(Some(PicotronTarget {
+        path: CART_NAME.to_owned(),
+        owned_files: owned.to_vec(),
+    }));
+    project
+}
+
+fn paths(files: &[OwnedFile]) -> Vec<&str> {
+    files.iter().map(|file| file.name.as_str()).collect()
+}
+
+#[test]
+fn a_second_export_changes_only_the_files_it_owns_or_asks_about() {
+    let mut cases_deleting_files = 0;
+    for case in 0..CASES {
+        let mut rng = Rng::new(case);
+        let first = export(&random_project(&mut rng), &random_picotron_cart(&mut rng))
+            .unwrap_or_else(|error| panic!("case {case}: {error:?}"));
+        let owned = first.owned_files.clone();
+        let project = owning(random_project(&mut rng), &owned);
+
+        let second = export(&project, &first.cart_bytes)
+            .unwrap_or_else(|error| panic!("case {case}: {error:?}"));
+
+        let before = PicotronCart::read(&first.cart_bytes).unwrap();
+        let after = PicotronCart::read(&second.cart_bytes).unwrap();
+        let written = paths(&second.owned_files);
+        let untouched = |path: &str| !written.contains(&path) && !paths(&owned).contains(&path);
+        let kept_before: Vec<_> = before
+            .sections()
+            .iter()
+            .filter(|section| untouched(section.path()))
+            .collect();
+        let kept_after: Vec<_> = after
+            .sections()
+            .iter()
+            .filter(|section| untouched(section.path()))
+            .collect();
+        assert_eq!(kept_before, kept_after, "case {case}");
+        if owned.len() > written.len() {
+            cases_deleting_files += 1;
+        }
+        for file in &owned {
+            let gone = after.section(&file.name).is_none();
+            assert_eq!(gone, !written.contains(&file.name.as_str()), "case {case}");
+        }
+        for path in written.iter().filter(|path| !paths(&owned).contains(path)) {
+            let overwritten = before
+                .section(path)
+                .is_some_and(|held| Some(held) != after.section(path));
+            assert_eq!(
+                overwritten,
+                second.changed_files.iter().any(|changed| changed == path),
+                "case {case}: {path}"
+            );
+        }
+        assert_eq!(
+            second.changed_leftovers,
+            Vec::<String>::new(),
+            "case {case}"
+        );
+    }
+    assert!(cases_deleting_files > CASES / 10, "{cases_deleting_files}");
 }
 
 #[test]

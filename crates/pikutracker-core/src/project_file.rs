@@ -1,8 +1,8 @@
 use crate::project::{
     CART_SLOTS, CHAIN_ENTRIES, ChainEntry, ChainId, Claim, CustomInstrument, Filters,
-    InstrumentSound, MAX_FILTER_LEVEL, MAX_INSTRUMENT_NAME, MAX_STEPS, NOTE_NAMES, Phrase,
-    PhraseId, PicotronTarget, Project, SONG_ROWS, SfxInstrument, SongRowMarks, Step, TRACKS,
-    TargetCart, WAVEFORM_SAMPLES, WaveformInstrument, slot_of_custom_instrument,
+    InstrumentSound, MAX_FILTER_LEVEL, MAX_INSTRUMENT_NAME, MAX_STEPS, NOTE_NAMES, OwnedFile,
+    Phrase, PhraseId, PicotronTarget, Project, SONG_ROWS, SfxInstrument, SongRowMarks, Step,
+    TRACKS, TargetCart, WAVEFORM_SAMPLES, WaveformInstrument, slot_of_custom_instrument,
 };
 use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
@@ -143,6 +143,14 @@ struct TargetCartDocument {
 #[derive(Serialize, Deserialize)]
 struct PicotronTargetDocument {
     path: String,
+    #[serde(default)]
+    owned_files: Vec<OwnedFileDocument>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct OwnedFileDocument {
+    name: String,
+    hash: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -261,6 +269,14 @@ impl ProjectDocument {
                 .picotron_target()
                 .map(|target| PicotronTargetDocument {
                     path: target.path.clone(),
+                    owned_files: target
+                        .owned_files
+                        .iter()
+                        .map(|file| OwnedFileDocument {
+                            name: file.name.clone(),
+                            hash: file.hash.clone(),
+                        })
+                        .collect(),
                 }),
             song,
             chains,
@@ -279,10 +295,19 @@ impl ProjectDocument {
                 .map(TargetCartDocument::into_cart)
                 .transpose()?,
         );
-        project.set_picotron_target(
-            self.picotron_target
-                .map(|target| PicotronTarget { path: target.path }),
-        );
+        project.set_picotron_target(self.picotron_target.map(|target| {
+            PicotronTarget {
+                path: target.path,
+                owned_files: target
+                    .owned_files
+                    .into_iter()
+                    .map(|file| OwnedFile {
+                        name: file.name,
+                        hash: file.hash,
+                    })
+                    .collect(),
+            }
+        }));
 
         for row in self.song {
             row.read_into(&mut project)?;

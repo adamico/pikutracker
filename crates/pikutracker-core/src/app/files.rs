@@ -5,6 +5,7 @@ use super::panes::file_list::{Choice, FileList, Purpose};
 use super::paths::{relative_path, resolved};
 use super::{Action, App, Focus};
 use crate::export::Exported;
+use crate::picotron_export::PicotronExported;
 use crate::project::Project;
 use crate::project_file;
 use std::path::{Path, PathBuf};
@@ -15,6 +16,9 @@ const NOT_FOUND: &str = "not found";
 pub(super) const OVERWRITE: &str = "OVERWRITE";
 const UNSAVED_QUESTION: &str = "UNSAVED CHANGES WILL BE LOST";
 const DISCARD: &str = "DISCARD";
+const CANCEL: &str = "CANCEL";
+const ONLY_TEXT_PICOTRON_CARTS: &str =
+    "A PICOTRON CART MUST BE A .P64 FILE, NOT .P64.PNG OR .P64.ROM";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileRequest {
@@ -71,12 +75,16 @@ pub(super) enum Accepted {
     PurgeUnused,
     OverwriteCart(PathBuf, Box<Exported>),
     LocateCart,
+    DeletePicotronLeftovers(PathBuf, Box<PicotronExported>),
+    OverwritePicotronFiles(PathBuf, Box<PicotronExported>),
+    LocatePicotronCart,
 }
 
 #[derive(Debug)]
 pub(super) struct Question {
     pub(super) text: String,
     pub(super) answer: &'static str,
+    pub(super) declined: &'static str,
     accepted: Accepted,
 }
 
@@ -85,6 +93,7 @@ impl Question {
         Self {
             text,
             answer,
+            declined: CANCEL,
             accepted: Accepted::PurgeUnused,
         }
     }
@@ -155,6 +164,9 @@ impl App {
                 self.state_file = Some(state_file);
             }
             (FileResponse::Missing { path }, Asked::ExportReading) => self.ask_to_locate(&path),
+            (FileResponse::Missing { path }, Asked::PicotronReading) => {
+                self.ask_to_locate_picotron_cart(&path);
+            }
             (FileResponse::Missing { path }, asked) => self.file_failed(&path, NOT_FOUND, asked),
             (FileResponse::Failed { path, reason }, asked) => {
                 self.file_failed(&path, &reason, asked);
@@ -226,9 +238,20 @@ impl App {
     }
 
     pub(super) fn ask(&mut self, text: String, answer: &'static str, accepted: Accepted) {
+        self.ask_or_decline(text, answer, CANCEL, accepted);
+    }
+
+    pub(super) fn ask_or_decline(
+        &mut self,
+        text: String,
+        answer: &'static str,
+        declined: &'static str,
+        accepted: Accepted,
+    ) {
         self.overlays.open(Overlay::Question(Question {
             text,
             answer,
+            declined,
             accepted,
         }));
     }
@@ -314,9 +337,10 @@ impl App {
                 .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
         };
         let directory = match purpose {
-            Purpose::TargetCart | Purpose::LocateCart | Purpose::PicotronTarget => {
-                self.target_cart_folder().to_path_buf()
-            }
+            Purpose::TargetCart
+            | Purpose::LocateCart
+            | Purpose::PicotronTarget
+            | Purpose::LocatePicotronCart => self.target_cart_folder().to_path_buf(),
             Purpose::Open | Purpose::SaveAs | Purpose::Import => self.directory.clone(),
         };
         let recent = match purpose {
@@ -331,7 +355,8 @@ impl App {
             | Purpose::Import
             | Purpose::TargetCart
             | Purpose::LocateCart
-            | Purpose::PicotronTarget => Vec::new(),
+            | Purpose::PicotronTarget
+            | Purpose::LocatePicotronCart => Vec::new(),
         };
         let list = FileList::new(purpose, directory.clone(), name).with_recent(recent);
         self.overlays.open(Overlay::FileList(list));
@@ -395,7 +420,17 @@ impl App {
     pub(super) fn answer_question(&mut self, action: Action) {
         match action {
             Action::Cancel => {
+                let leftovers = match self.overlays.top() {
+                    Some(Overlay::Question(Question {
+                        accepted: Accepted::DeletePicotronLeftovers(_, exported),
+                        ..
+                    })) => Some(exported.changed_leftovers.clone()),
+                    _ => None,
+                };
                 self.overlays.close_question();
+                if let Some(leftovers) = leftovers {
+                    self.keep_picotron_leftovers(&leftovers);
+                }
             }
             Action::Confirm => {
                 if let Some(question) = self.overlays.take_question() {
@@ -410,6 +445,13 @@ impl App {
                             self.write_target(path, *exported);
                         }
                         Accepted::LocateCart => self.browse(Purpose::LocateCart),
+                        Accepted::DeletePicotronLeftovers(path, exported) => {
+                            self.ask_about_changed_files(path, *exported);
+                        }
+                        Accepted::OverwritePicotronFiles(path, exported) => {
+                            self.write_picotron_target(path, *exported);
+                        }
+                        Accepted::LocatePicotronCart => self.browse(Purpose::LocatePicotronCart),
                     }
                 }
             }
@@ -452,6 +494,8 @@ impl App {
             Choice::RefusedPngNewCart => self.remark = Some(ONLY_P8_NEW_CARTS.into()),
             Choice::PicotronTarget(path) => self.pick_picotron_cart(path),
             Choice::NewPicotronCart(path) => self.make_new_picotron_cart(path),
+            Choice::LocatedPicotronCart(path) => self.locate_picotron_cart(&path),
+            Choice::RefusedPicotronCart => self.remark = Some(ONLY_TEXT_PICOTRON_CARTS.into()),
             Choice::Save { path, exists: true } => {
                 let text = format!("{} EXISTS", shown_name(&path));
                 self.ask(text, OVERWRITE, Accepted::SaveOver(path));

@@ -196,6 +196,10 @@ _Avoid_: Linked cart, output cart
 The one Picotron Cart a Project Exports into, if any, and the music files in it that the Project owns: one per Tune. The Project owns those files and nothing else in the Picotron Cart. A Project can have a Picotron Target, a Target Cart, both or neither.
 _Avoid_: Picotron cart (when meaning the files the Project owns)
 
+**Leftover file**:
+A music file the Project owns in its Picotron Target that no longer matches any Tune, for example after two Tunes merge. Picotron Export deletes it, asking first if it was changed in Picotron.
+_Avoid_: Orphan, stale file
+
 **New Cart**:
 A `.p8` Cart the tracker made itself to be a Project's Target Cart, rather than one the user picked. Once made, it is an ordinary Target Cart.
 _Avoid_: Blank cart, empty cart

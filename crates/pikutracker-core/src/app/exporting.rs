@@ -10,7 +10,7 @@ use crate::project::{ChainRowPlace, Claim, SongPlace};
 use crate::wording::counted;
 use std::path::{Path, PathBuf};
 
-const LOCATE: &str = "LOCATE";
+pub(super) const LOCATE: &str = "LOCATE";
 
 #[derive(Debug)]
 pub(super) struct FinishedExport {

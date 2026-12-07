@@ -486,6 +486,13 @@ pub struct TargetCart {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PicotronTarget {
     pub path: String,
+    pub owned_files: Vec<OwnedFile>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnedFile {
+    pub name: String,
+    pub hash: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

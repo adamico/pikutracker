@@ -12,6 +12,10 @@
     )),
     picotron_target: Some((
         path: "../picotron/music.p64",
+        owned_files: [
+            (name: "sfx/1.sfx", hash: "2fd4e1c67a2d28fced849ee1bb76e7391b93eb12"),
+            (name: "sfx/2_boss.sfx", hash: "de9f2c7fd25e1b3afad3e85a0bd17d9b100db4b3"),
+        ],
     )),
     song: [
         (row: 0, tracks: "00 -- -- 01", loop_start: true),

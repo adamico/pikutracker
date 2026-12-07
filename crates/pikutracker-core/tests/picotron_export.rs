@@ -314,6 +314,7 @@ fn the_picotron_target_path_is_relative_to_the_project_file() {
     let mut project = one_note_project();
     project.set_picotron_target(Some(PicotronTarget {
         path: "carts/music.p64".to_owned(),
+        owned_files: Vec::new(),
     }));
     let mut app = opened(&project);
 

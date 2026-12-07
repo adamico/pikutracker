@@ -11,6 +11,7 @@ pub use music::{
 pub use pod::Pod;
 pub use pxu::{PxuVariant, Userdata};
 
+use sha1::{Digest, Sha1};
 use std::fmt;
 
 const HEADER: &[u8] = b"picotron cartridge";
@@ -68,6 +69,13 @@ impl Section {
 
     pub fn path(&self) -> &str {
         &self.path
+    }
+
+    pub fn hash(&self) -> String {
+        Sha1::digest(&self.body)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
     }
 
     pub fn is_binary(&self) -> bool {

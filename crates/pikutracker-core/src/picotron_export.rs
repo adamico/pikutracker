@@ -9,7 +9,7 @@ pub use translate::music_image;
 
 use crate::export::{self, ExportFailure};
 use crate::picotron_cart::{PicotronCart, PicotronCartError, Section};
-use crate::project::Project;
+use crate::project::{OwnedFile, Project};
 
 pub const PICOTRON_CART_EXTENSION: &str = ".p64";
 pub const MUSIC_FOLDER: &str = "sfx/";
@@ -20,6 +20,9 @@ const MUSIC_FILE_METADATA: &str = "pod";
 pub struct PicotronExported {
     pub cart_bytes: Vec<u8>,
     pub music_files: Vec<String>,
+    pub owned_files: Vec<OwnedFile>,
+    pub changed_files: Vec<String>,
+    pub changed_leftovers: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,13 +38,50 @@ pub fn music_file_path(tune_number: usize) -> String {
 pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, PicotronExportError> {
     let files = music_files(project).map_err(PicotronExportError::Refused)?;
     let mut cart = PicotronCart::read(original).map_err(PicotronExportError::UnreadableCart)?;
+    let owned = project
+        .picotron_target()
+        .map_or(&[][..], |target| &target.owned_files);
+    let mut changed_files = Vec::new();
+    let mut owned_files = Vec::new();
     for (path, file) in &files {
-        cart.set_section(Section::binary(path, file));
+        let section = Section::binary(path, file);
+        if let Some(held) = cart.section(path)
+            && *held != section
+            && !is_unchanged(owned, held)
+        {
+            changed_files.push(path.clone());
+        }
+        owned_files.push(OwnedFile {
+            name: path.clone(),
+            hash: section.hash(),
+        });
+        cart.set_section(section);
+    }
+    let mut changed_leftovers = Vec::new();
+    for leftover in owned
+        .iter()
+        .filter(|file| !files.iter().any(|(path, _)| *path == file.name))
+    {
+        if let Some(held) = cart.section(&leftover.name) {
+            if held.hash() != leftover.hash {
+                changed_leftovers.push(leftover.name.clone());
+            }
+            cart.remove_section(&leftover.name);
+        }
     }
     Ok(PicotronExported {
         cart_bytes: cart.write(),
         music_files: files.into_iter().map(|(path, _)| path).collect(),
+        owned_files,
+        changed_files,
+        changed_leftovers,
     })
+}
+
+fn is_unchanged(owned: &[OwnedFile], held: &Section) -> bool {
+    owned
+        .iter()
+        .any(|file| file.name == held.path() && file.hash == held.hash())
 }
 
 fn music_files(project: &Project) -> Result<Vec<(String, Vec<u8>)>, Vec<ExportFailure>> {

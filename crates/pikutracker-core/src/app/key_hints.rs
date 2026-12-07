@@ -4,6 +4,7 @@ use crate::keymap::{HINT_GAP, KeyHint, Keymap};
 pub(super) const UP_DOWN: [Action; 2] =
     [Action::Move(Direction::Up), Action::Move(Direction::Down)];
 pub(super) const CONFIRM: [Action; 1] = [Action::Confirm];
+const CANCEL: [Action; 1] = [Action::Cancel];
 const CART: [Action; 1] = [Action::ToggleCart];
 pub(super) const PICK: &str = "PICK";
 pub(super) const CHOOSE: &str = "CHOOSE";
@@ -15,6 +16,22 @@ const GO_TO_SONG: &str = "GO TO SONG";
 
 pub(super) fn asked(keymap: &Keymap, context: KeyContext, question: &str, answer: &str) -> String {
     format!("{question}{HINT_GAP}{}", answers(keymap, context, answer))
+}
+
+pub(super) fn asked_or_declined(
+    keymap: &Keymap,
+    question: &str,
+    answer: &str,
+    declined: &str,
+) -> String {
+    let answers = keymap.hint_line(
+        KeyContext::Navigation,
+        &[
+            KeyHint::labelled(&CONFIRM, answer),
+            KeyHint::labelled(&CANCEL, declined),
+        ],
+    );
+    format!("{question}{HINT_GAP}{answers}")
 }
 
 fn answers(keymap: &Keymap, context: KeyContext, answer: &str) -> String {

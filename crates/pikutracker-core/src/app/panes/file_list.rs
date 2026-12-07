@@ -10,6 +10,7 @@ use std::path::{Component, Path, PathBuf};
 
 pub const PROJECT_EXTENSION: &str = ".ptrk";
 const PARENT: &str = "..";
+const REFUSED_PICOTRON_EXTENSIONS: [&str; 2] = [".p64.png", ".p64.rom"];
 const MAX_NAME: usize = 32;
 const SLOT_WIDTH: usize = 22;
 const NAME_LABEL: &str = "NAME ";
@@ -26,6 +27,7 @@ pub enum Purpose {
     TargetCart,
     LocateCart,
     PicotronTarget,
+    LocatePicotronCart,
 }
 
 impl Purpose {
@@ -38,7 +40,7 @@ impl Purpose {
             Self::Open | Self::SaveAs => is_project_file(name),
             Self::Import => import_kind(name).is_some(),
             Self::TargetCart | Self::LocateCart => import_kind(name) == Some(ImportKind::Cart),
-            Self::PicotronTarget => is_picotron_cart(name),
+            Self::PicotronTarget | Self::LocatePicotronCart => is_picotron_cart(name),
         }
     }
 }
@@ -55,6 +57,8 @@ pub enum Choice {
     RefusedPngNewCart,
     PicotronTarget(PathBuf),
     NewPicotronCart(PathBuf),
+    LocatedPicotronCart(PathBuf),
+    RefusedPicotronCart,
     Save { path: PathBuf, exists: bool },
 }
 
@@ -169,6 +173,9 @@ impl FileList {
                 Purpose::TargetCart => Choice::TargetCart(self.directory.join(&row.name)),
                 Purpose::LocateCart => Choice::LocatedCart(self.directory.join(&row.name)),
                 Purpose::PicotronTarget => Choice::PicotronTarget(self.directory.join(&row.name)),
+                Purpose::LocatePicotronCart => {
+                    Choice::LocatedPicotronCart(self.directory.join(&row.name))
+                }
                 Purpose::SaveAs => {
                     self.name.clone_from(&row.name);
                     self.picked = 0;
@@ -212,6 +219,13 @@ impl FileList {
         if self.name.is_empty() || !self.listed {
             return Choice::Stay;
         }
+        let lower = self.name.to_lowercase();
+        if REFUSED_PICOTRON_EXTENSIONS
+            .iter()
+            .any(|extension| lower.ends_with(extension))
+        {
+            return Choice::RefusedPicotronCart;
+        }
         match self.existing_or_new(PICOTRON_CART_EXTENSION) {
             Ok(existing) => Choice::PicotronTarget(existing),
             Err(new) => Choice::NewPicotronCart(new),
@@ -242,6 +256,7 @@ impl FileList {
             Purpose::TargetCart => "TARGET CART",
             Purpose::LocateCart => "LOCATE CART",
             Purpose::PicotronTarget => "PICOTRON TARGET",
+            Purpose::LocatePicotronCart => "LOCATE PICOTRON CART",
         };
         draw_title(grid, area.column, 0, title, true);
         let mut row = 1;

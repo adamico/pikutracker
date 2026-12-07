@@ -69,11 +69,11 @@ impl Overlay {
                 entry.text(),
                 change_speed::APPLY,
             )),
-            Overlay::Question(question) => Some(key_hints::asked(
+            Overlay::Question(question) => Some(key_hints::asked_or_declined(
                 keymap,
-                KeyContext::Navigation,
                 &question.text,
                 question.answer,
+                question.declined,
             )),
             Overlay::MidiDialog(_) | Overlay::FileList(_) | Overlay::InstrumentView(_) => None,
         }

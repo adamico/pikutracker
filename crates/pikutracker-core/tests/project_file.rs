@@ -1,5 +1,5 @@
 use pikutracker_core::project::{
-    ChainEntry, ChainId, Claim, CustomInstrument, Filters, InstrumentSound, PhraseId,
+    ChainEntry, ChainId, Claim, CustomInstrument, Filters, InstrumentSound, OwnedFile, PhraseId,
     PicotronTarget, Project, SfxInstrument, SongRowMarks, Step, TargetCart, WaveformInstrument,
 };
 use pikutracker_core::project_file::{self, FORMAT_VERSION, Migration, ProjectFileError};
@@ -139,6 +139,16 @@ fn fixture_v2_project() -> Project {
     let mut project = fixture_project();
     project.set_picotron_target(Some(PicotronTarget {
         path: "../picotron/music.p64".to_owned(),
+        owned_files: vec![
+            OwnedFile {
+                name: "sfx/1.sfx".to_owned(),
+                hash: "2fd4e1c67a2d28fced849ee1bb76e7391b93eb12".to_owned(),
+            },
+            OwnedFile {
+                name: "sfx/2_boss.sfx".to_owned(),
+                hash: "de9f2c7fd25e1b3afad3e85a0bd17d9b100db4b3".to_owned(),
+            },
+        ],
     }));
     project
 }
@@ -149,6 +159,17 @@ fn the_version_2_fixture_loads_to_the_expected_project_with_its_picotron_target(
         project_file::parse(FIXTURE_V2).unwrap(),
         fixture_v2_project()
     );
+}
+
+#[test]
+fn a_picotron_target_saved_without_owned_files_owns_none() {
+    let start = FIXTURE_V2.find("        owned_files: [").unwrap();
+    let end = FIXTURE_V2[start..].find("],\n").unwrap() + start + "],\n".len();
+    let text = format!("{}{}", &FIXTURE_V2[..start], &FIXTURE_V2[end..]);
+
+    let project = project_file::parse(&text).unwrap();
+
+    assert_eq!(project.picotron_target().unwrap().owned_files, []);
 }
 
 #[test]
@@ -276,6 +297,12 @@ fn random_project(random: &mut SeededRandom) -> Project {
     if random.flip() {
         project.set_picotron_target(Some(PicotronTarget {
             path: format!("carts/{}.p64", random.below(256)),
+            owned_files: (0..random.below(4))
+                .map(|index| OwnedFile {
+                    name: format!("sfx/{}.sfx", index + 1),
+                    hash: format!("{:040x}", random.below(256)),
+                })
+                .collect(),
         }));
     }
     for _ in 0..4 {
