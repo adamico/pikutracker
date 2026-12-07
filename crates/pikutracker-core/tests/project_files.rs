@@ -439,7 +439,7 @@ fn a_newer_file_is_refused_with_a_clear_message_and_changes_nothing() {
 
     assert_eq!(
         status_line(&app),
-        "! CANNOT OPEN NEW.PTRK: MADE BY A NEWER PIKUTRACKER: FORMAT 99, THIS VERSION READS UP TO 1"
+        "! CANNOT OPEN NEW.PTRK: MADE BY A NEWER PIKUTRACKER: FORMAT 99, THIS VERSION READS UP TO 2"
     );
     assert_eq!(app.project(), &before);
 

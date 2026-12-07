@@ -1,18 +1,46 @@
 use crate::project::{
     CART_SLOTS, CHAIN_ENTRIES, ChainEntry, ChainId, Claim, CustomInstrument, Filters,
-    InstrumentSound, MAX_FILTER_LEVEL, MAX_INSTRUMENT_NAME, MAX_STEPS, NOTE_NAMES, Phrase,
-    PhraseId, Project, SONG_ROWS, SfxInstrument, SongRowMarks, Step, TRACKS, TargetCart,
-    WAVEFORM_SAMPLES, WaveformInstrument, slot_of_custom_instrument,
+    InstrumentSound, MAX_FILTER_LEVEL, MAX_INSTRUMENT_NAME, MAX_STEPS, NOTE_NAMES, OwnedFile,
+    Phrase, PhraseId, PicotronTarget, Project, SONG_ROWS, SfxInstrument, SongRowMarks, Step,
+    TRACKS, TargetCart, WAVEFORM_SAMPLES, WaveformInstrument, is_tune_name,
+    slot_of_custom_instrument,
 };
 use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 pub type Migration = fn(&str) -> Result<String, String>;
 
-const MIGRATIONS: [Migration; FORMAT_VERSION as usize - 1] = [];
+const MIGRATIONS: [Migration; FORMAT_VERSION as usize - 1] = [with_a_picotron_target];
+
+const VERSION_FIELD: &str = "version";
+
+fn with_a_picotron_target(text: &str) -> Result<String, String> {
+    with_version(text, 2)
+}
+
+fn with_version(text: &str, version: u32) -> Result<String, String> {
+    let after_field = text
+        .match_indices(VERSION_FIELD)
+        .map(|(at, _)| at + VERSION_FIELD.len())
+        .find(|&after| text[after..].trim_start().starts_with(':'))
+        .ok_or_else(|| "NO FORMAT VERSION".to_owned())?;
+    let digits_start = after_field
+        + text[after_field..]
+            .find(|ch: char| ch.is_ascii_digit())
+            .ok_or_else(|| "NO FORMAT VERSION".to_owned())?;
+    let digits_end = digits_start
+        + text[digits_start..]
+            .find(|ch: char| !ch.is_ascii_digit())
+            .unwrap_or(text.len() - digits_start);
+    Ok(format!(
+        "{}{version}{}",
+        &text[..digits_start],
+        &text[digits_end..]
+    ))
+}
 
 const SILENT_TOKEN: &str = "--- - - -";
 const EMPTY_CELL: &str = "--";
@@ -98,6 +126,8 @@ struct ProjectDocument {
     version: u32,
     default_speed: u8,
     target_cart: Option<TargetCartDocument>,
+    #[serde(default)]
+    picotron_target: Option<PicotronTargetDocument>,
     song: Vec<SongRowDocument>,
     chains: Vec<ChainDocument>,
     phrases: Vec<PhraseDocument>,
@@ -109,6 +139,19 @@ struct TargetCartDocument {
     path: String,
     claim: ClaimDocument,
     claimed_bytes_hash: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PicotronTargetDocument {
+    path: String,
+    #[serde(default)]
+    owned_files: Vec<OwnedFileDocument>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct OwnedFileDocument {
+    path: String,
+    hash: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -133,6 +176,8 @@ struct SongRowDocument {
     loop_back: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     stop: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
 }
 
 #[expect(clippy::trivially_copy_pass_by_ref)]
@@ -223,6 +268,19 @@ impl ProjectDocument {
             version: FORMAT_VERSION,
             default_speed: project.default_speed(),
             target_cart: project.target_cart().map(TargetCartDocument::from_cart),
+            picotron_target: project
+                .picotron_target()
+                .map(|target| PicotronTargetDocument {
+                    path: target.path.clone(),
+                    owned_files: target
+                        .owned_files
+                        .iter()
+                        .map(|file| OwnedFileDocument {
+                            path: file.path.clone(),
+                            hash: file.hash.clone(),
+                        })
+                        .collect(),
+                }),
             song,
             chains,
             phrases,
@@ -240,6 +298,19 @@ impl ProjectDocument {
                 .map(TargetCartDocument::into_cart)
                 .transpose()?,
         );
+        project.set_picotron_target(self.picotron_target.map(|target| {
+            PicotronTarget {
+                path: target.path,
+                owned_files: target
+                    .owned_files
+                    .into_iter()
+                    .map(|file| OwnedFile {
+                        path: file.path,
+                        hash: file.hash,
+                    })
+                    .collect(),
+            }
+        }));
 
         for row in self.song {
             row.read_into(&mut project)?;
@@ -253,6 +324,7 @@ impl ProjectDocument {
         for instrument in self.instruments {
             instrument.read_into(&mut project)?;
         }
+        project.drop_tune_names_off_tune_starts();
         Ok(project)
     }
 }
@@ -309,11 +381,13 @@ impl SongRowDocument {
             .collect();
         let marks = project.song_row_marks(row);
         let has_marks = marks != SongRowMarks::default();
-        (has_marks || cells.iter().any(Option::is_some)).then(|| Self {
+        let name = project.tune_name(row).map(str::to_owned);
+        (has_marks || name.is_some() || cells.iter().any(Option::is_some)).then(|| Self {
             row: row as u16,
             loop_start: marks.loop_start,
             loop_back: marks.loop_back,
             stop: marks.stop,
+            name,
             tracks: cells
                 .iter()
                 .map(|cell| {
@@ -350,6 +424,10 @@ impl SongRowDocument {
                 stop: self.stop,
             },
         );
+        if let Some(name) = self.name {
+            require(is_tune_name(&name), "BAD TUNE NAME")?;
+            project.set_tune_name(row, Some(name));
+        }
         Ok(())
     }
 }

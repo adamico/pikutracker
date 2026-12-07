@@ -1,0 +1,241 @@
+use super::App;
+use super::exporting::{LOCATE, failure_report, failure_summary};
+use super::file_conversations::Asked;
+use super::files::{Accepted, FileRequest, OVERWRITE, cannot_use, shown_name};
+use super::key_hints::{
+    ExportFailureHints, PicotronLossHints, export_failure_hints, picotron_loss_hints,
+};
+use super::messages::{Location, LogItem, Report, Severity};
+use super::panes::file_list::Purpose;
+use crate::picotron_cart::PicotronCart;
+use crate::picotron_export::{
+    self, NotOwnedFile, PICOTRON_CART_EXTENSION, PicotronExportError, PicotronExported,
+    PicotronLoss,
+};
+use crate::project::{OwnedFile, PicotronTarget};
+use crate::wording::{counted, counted_irregular};
+use std::path::{Path, PathBuf};
+
+const DELETE: &str = "DELETE";
+const KEEP: &str = "KEEP";
+
+#[derive(Debug)]
+pub(super) struct PendingPicotronExport {
+    pub(super) path: PathBuf,
+    pub(super) exported: PicotronExported,
+}
+
+#[derive(Debug)]
+pub(super) struct FinishedPicotronExport {
+    owned_files: Vec<OwnedFile>,
+    report: Report,
+}
+
+fn not_owned_report(files: &[NotOwnedFile], hints: &ExportFailureHints) -> Report {
+    let items = files
+        .iter()
+        .map(|file| {
+            LogItem::new(Severity::Failure, file.to_string())
+                .with_hint(&hints.go_to_song)
+                .in_place(Location::SongCell {
+                    song_row: file.tune_first_row,
+                    track: 0,
+                })
+        })
+        .collect();
+    Report::failure(failure_summary(files.len())).with_items(items)
+}
+
+fn loss_item(loss: &PicotronLoss, hints: &PicotronLossHints) -> LogItem {
+    let hint = match loss {
+        PicotronLoss::CustomInstrument { .. } => &hints.go_to_note,
+        PicotronLoss::Filters { .. } => &hints.go_to_phrase,
+    };
+    LogItem::new(Severity::Warning, loss.to_string())
+        .with_hint(hint)
+        .in_place(Location::Step(loss.place()))
+}
+
+impl App {
+    pub(super) fn picotron_export(&mut self) {
+        let Some(target) = self.project.picotron_target() else {
+            self.browse(Purpose::PicotronTarget);
+            return;
+        };
+        let path = self.target_cart_path(&target.path);
+        self.files
+            .ask(FileRequest::ReadBytes { path }, Asked::PicotronReading);
+    }
+
+    pub(super) fn finish_reading_picotron_target(&mut self, path: PathBuf, original: &[u8]) {
+        match picotron_export::export(&self.project, original) {
+            Ok(exported) => {
+                self.ask_about_changed_leftovers(PendingPicotronExport { path, exported });
+            }
+            Err(PicotronExportError::Refused(failures)) => {
+                let hints = export_failure_hints(self.keyboard.keymap());
+                self.report(failure_report(&shown_name(&path), &failures, &hints));
+            }
+            Err(PicotronExportError::NotOwned(files)) => {
+                let hints = export_failure_hints(self.keyboard.keymap());
+                self.report(not_owned_report(&files, &hints));
+            }
+            Err(PicotronExportError::UnreadableCart(error)) => {
+                self.report(Report::failure(cannot_use(&path, &error.to_string())));
+            }
+        }
+    }
+
+    fn ask_about_changed_leftovers(&mut self, pending: PendingPicotronExport) {
+        if pending.exported.changed_leftovers.is_empty() {
+            self.ask_about_changed_files(pending);
+            return;
+        }
+        let text = format!(
+            "{} CHANGED IN {}, NO LONGER A TUNE",
+            files_text(&pending.exported.changed_leftovers),
+            shown_name(&pending.path),
+        );
+        self.ask_or_decline(
+            text,
+            DELETE,
+            KEEP,
+            Accepted::DeletePicotronLeftovers(Box::new(pending)),
+        );
+    }
+
+    pub(super) fn ask_about_changed_files(&mut self, pending: PendingPicotronExport) {
+        if pending.exported.changed_files.is_empty() {
+            self.write_picotron_target(pending);
+            return;
+        }
+        let text = format!(
+            "{} CHANGED IN {}",
+            files_text(&pending.exported.changed_files),
+            shown_name(&pending.path),
+        );
+        self.ask(
+            text,
+            OVERWRITE,
+            Accepted::OverwritePicotronFiles(Box::new(pending)),
+        );
+    }
+
+    pub(super) fn keep_picotron_leftovers(&mut self, leftovers: &[String]) {
+        if let Some(target) = self.project.picotron_target() {
+            let mut target = target.clone();
+            target
+                .owned_files
+                .retain(|file| !leftovers.contains(&file.path));
+            self.project.set_picotron_target(Some(target));
+        }
+        self.picotron_export();
+    }
+
+    pub(super) fn write_picotron_target(&mut self, pending: PendingPicotronExport) {
+        let PendingPicotronExport { path, exported } = pending;
+        let written = format!(
+            "EXPORTED TO {}: {}",
+            shown_name(&path),
+            counted(exported.owned_files.len(), "FILE"),
+        );
+        let report = if exported.losses.is_empty() {
+            Report::info(format!("{written}."))
+        } else {
+            let hints = picotron_loss_hints(self.keyboard.keymap());
+            let items = exported
+                .losses
+                .iter()
+                .map(|loss| loss_item(loss, &hints))
+                .collect();
+            Report::warning(format!(
+                "{written}, {}.",
+                counted_irregular(exported.losses.len(), "LOSS", "LOSSES")
+            ))
+            .with_items(items)
+        };
+        self.files.ask(
+            FileRequest::WriteBytes {
+                path,
+                contents: exported.cart_bytes,
+            },
+            Asked::PicotronWriting(FinishedPicotronExport {
+                owned_files: exported.owned_files,
+                report,
+            }),
+        );
+    }
+
+    pub(super) fn finish_writing_picotron_target(&mut self, finished: FinishedPicotronExport) {
+        if let Some(target) = self.project.picotron_target() {
+            let mut target = target.clone();
+            target.owned_files = finished.owned_files;
+            self.project.set_picotron_target(Some(target));
+        }
+        self.report(finished.report);
+    }
+
+    pub(super) fn new_picotron_cart_name(&self) -> String {
+        self.project_path
+            .as_deref()
+            .and_then(Path::file_stem)
+            .map_or_else(String::new, |stem| {
+                format!("{}{PICOTRON_CART_EXTENSION}", stem.to_string_lossy())
+            })
+    }
+
+    pub(super) fn make_new_picotron_cart(&mut self, path: PathBuf) {
+        let contents = PicotronCart::new_cart_bytes();
+        self.files.ask(
+            FileRequest::WriteBytes { path, contents },
+            Asked::MakingPicotronCart,
+        );
+    }
+
+    pub(super) fn finish_making_picotron_cart(&mut self, path: PathBuf) {
+        self.adopt_picotron_target(&path);
+        self.finish_reading_picotron_target(path, &PicotronCart::new_cart_bytes());
+    }
+
+    pub(super) fn pick_picotron_cart(&mut self, path: PathBuf) {
+        self.files
+            .ask(FileRequest::ReadBytes { path }, Asked::PickingPicotronCart);
+    }
+
+    pub(super) fn finish_picking_picotron_cart(&mut self, path: PathBuf, contents: &[u8]) {
+        if let Err(error) = PicotronCart::read(contents) {
+            self.overlays.close_file_list();
+            self.report(Report::failure(cannot_use(&path, &error.to_string())));
+            return;
+        }
+        self.adopt_picotron_target(&path);
+        self.finish_reading_picotron_target(path, contents);
+    }
+
+    fn adopt_picotron_target(&mut self, path: &Path) {
+        self.overlays.close_file_list();
+        self.project.set_picotron_target(Some(PicotronTarget {
+            path: self.path_from_project(path),
+            owned_files: Vec::new(),
+        }));
+    }
+
+    pub(super) fn ask_to_locate_picotron_cart(&mut self, path: &Path) {
+        let text = format!("{} NOT FOUND", shown_name(path));
+        self.ask(text, LOCATE, Accepted::LocatePicotronCart);
+    }
+
+    pub(super) fn locate_picotron_cart(&mut self, path: &Path) {
+        self.overlays.close_file_list();
+        let Some(mut target) = self.project.picotron_target().cloned() else {
+            return;
+        };
+        target.path = self.path_from_project(path);
+        self.project.set_picotron_target(Some(target));
+        self.picotron_export();
+    }
+}
+
+fn files_text(files: &[String]) -> String {
+    files.join(", ").to_uppercase()
+}

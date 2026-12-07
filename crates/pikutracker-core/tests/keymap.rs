@@ -40,6 +40,7 @@ fn the_pc_tracker_preset_matches_the_keys_table() {
         (Key::Char('s'), CTRL_SHIFT, Action::SaveAs),
         (Key::Char('i'), CTRL, Action::Import),
         (Key::Char('e'), CTRL, Action::Export),
+        (Key::Char('e'), CTRL_SHIFT, Action::PicotronExport),
         (Key::Char('n'), CTRL_SHIFT, Action::NewUnused),
         (Key::Char('c'), CTRL, Action::Copy),
         (Key::Char('x'), CTRL, Action::Cut),

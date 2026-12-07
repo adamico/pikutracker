@@ -23,6 +23,7 @@ pub(super) fn bindings() -> Vec<Binding> {
         (Key::Char('r'), CTRL, Action::ToggleLoopStart),
         (Key::Char('r'), CTRL_SHIFT, Action::ToggleLoopBack),
         (Key::Char('p'), CTRL, Action::ToggleStop),
+        (Key::Char('n'), ALT, Action::NameTune),
         (Key::Char('t'), ALT, Action::ScaleSpeed),
         (Key::Up, CTRL, nudge(true, false)),
         (Key::Down, CTRL, nudge(false, false)),

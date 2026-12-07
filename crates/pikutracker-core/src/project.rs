@@ -1,9 +1,11 @@
 mod change;
 mod song_order;
+mod tunes;
 mod usage;
 
 pub(crate) use change::ProjectChange;
 pub use song_order::SongRowMarks;
+pub use tunes::{MAX_TUNE_NAME, Tune, is_tune_name, is_tune_name_char};
 pub use usage::UnusedItems;
 
 use std::collections::BTreeMap;
@@ -481,6 +483,18 @@ pub struct TargetCart {
     pub claimed_bytes_hash: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PicotronTarget {
+    pub path: String,
+    pub owned_files: Vec<OwnedFile>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnedFile {
+    pub path: String,
+    pub hash: String,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Track(usize);
 
@@ -530,8 +544,10 @@ pub struct Project {
     chains: Vec<Chain>,
     song: Vec<[Option<ChainId>; TRACKS]>,
     song_marks: Vec<SongRowMarks>,
+    tune_names: Vec<Option<String>>,
     default_speed: u8,
     target_cart: Option<TargetCart>,
+    picotron_target: Option<PicotronTarget>,
     custom_instruments: BTreeMap<u8, CustomInstrument>,
 }
 
@@ -542,8 +558,10 @@ impl Default for Project {
             chains: vec![Chain::default(); ID_COUNT],
             song: vec![[None; TRACKS]; SONG_ROWS],
             song_marks: vec![SongRowMarks::default(); SONG_ROWS],
+            tune_names: vec![None; SONG_ROWS],
             default_speed: DEFAULT_SPEED,
             target_cart: None,
+            picotron_target: None,
             custom_instruments: BTreeMap::new(),
         }
     }
@@ -626,6 +644,14 @@ impl Project {
 
     pub fn set_target_cart(&mut self, target_cart: Option<TargetCart>) {
         self.target_cart = target_cart;
+    }
+
+    pub const fn picotron_target(&self) -> Option<&PicotronTarget> {
+        self.picotron_target.as_ref()
+    }
+
+    pub fn set_picotron_target(&mut self, picotron_target: Option<PicotronTarget>) {
+        self.picotron_target = picotron_target;
     }
 
     pub fn custom_instruments(&self) -> impl Iterator<Item = (u8, &CustomInstrument)> {

@@ -10,7 +10,7 @@ use crate::project::{ChainRowPlace, Claim, SongPlace};
 use crate::wording::counted;
 use std::path::{Path, PathBuf};
 
-const LOCATE: &str = "LOCATE";
+pub(super) const LOCATE: &str = "LOCATE";
 
 #[derive(Debug)]
 pub(super) struct FinishedExport {
@@ -97,7 +97,11 @@ fn changed_slots_text(changed: &Slots) -> String {
     .join(" AND ")
 }
 
-fn failure_report(
+pub(super) fn failure_summary(problems: usize) -> String {
+    format!("EXPORT FAILED: {}", counted(problems, "PROBLEM"))
+}
+
+pub(super) fn failure_report(
     cart_name: &str,
     failures: &[ExportFailure],
     hints: &ExportFailureHints,
@@ -105,7 +109,7 @@ fn failure_report(
     let summary = if failures.contains(&ExportFailure::EmptyClaim) {
         format!("EXPORT FAILED: NO CLAIM IN {cart_name}")
     } else {
-        format!("EXPORT FAILED: {}", counted(failures.len(), "PROBLEM"))
+        failure_summary(failures.len())
     };
     let items = failures
         .iter()

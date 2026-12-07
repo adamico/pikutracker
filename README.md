@@ -48,7 +48,7 @@ The workflow and the optional M8-style keys come from the Dirtywave M8; its [ope
 
 ## Getting started
 
-When nothing else is shown, the status line at the bottom shows the Project's name, with `*` while it has unsaved changes. Questions, lists and dialogs on the status line name the keys that answer them, as bound under the active Preset and `config.ron`. Ctrl+S saves the Project as one `.ptrk` file. Ctrl+E Exports it into a Cart. The first Export opens the Cart view: press Enter on its Cart field, then pick a Cart or type a name to create a New Cart, an empty `.p8` file next to the Project.
+When nothing else is shown, the status line at the bottom shows the Project's name, with `*` while it has unsaved changes. Questions, lists and dialogs on the status line name the keys that answer them, as bound under the active Preset and `config.ron`. Ctrl+S saves the Project as one `.ptrk` file. Ctrl+E Exports it into a Cart. The first Export opens the Cart view: press Enter on its Cart field, then pick a Cart or type a name to create a New Cart, an empty `.p8` file next to the Project. Ctrl+Shift+E is Picotron Export: the first one opens the File list to pick a `.p64` Picotron Cart or type a name to create one, and the music goes into its `sfx/` folder, one file per Tune. Alt+N names the Tune under the Song cursor; its file is then `N_name.sfx` instead of `N.sfx`, and the Song pane shows the name beside the Tune's first row and in its title.
 
 ## Default shortcuts
 
@@ -64,6 +64,7 @@ These are the keys of the default PcTracker preset. The M8-style column applies 
 | Save as | Ctrl+Shift+S | same |
 | Import a Cart or MIDI file | Ctrl+I | same |
 | Export into a Cart | Ctrl+E | same |
+| Picotron Export into a Picotron Cart | Ctrl+Shift+E | same |
 | Quit | Ctrl+Q | same |
 
 ### Moving around
@@ -102,6 +103,7 @@ These are the keys of the default PcTracker preset. The M8-style column applies 
 | Set or clear Loop start on the Song row | Ctrl+R | X+R |
 | Set or clear Loop back on the Song row | Ctrl+Shift+R | X+B |
 | Set or clear Stop on the Song row | Ctrl+P | X+P |
+| Name the Tune holding the Song row, or clear its name | Alt+N | X+N |
 | Set one Speed on every Phrase in the selection, or else the Song | Ctrl+Shift+T | same |
 | Scale Speeds by a ratio, keeping Phrases in time | Alt+T | Z+T |
 | Purge unused Chains and Phrases | Ctrl+Shift+P | same |

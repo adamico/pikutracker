@@ -91,7 +91,18 @@ pub struct Sfx<'a> {
     bytes: &'a [u8; SFX_BYTES],
 }
 
-impl Sfx<'_> {
+impl<'a> Sfx<'a> {
+    pub const fn new(bytes: &'a [u8; SFX_BYTES]) -> Self {
+        Self { bytes }
+    }
+
+    pub fn played_length(self) -> usize {
+        match (self.loop_start(), self.loop_end()) {
+            (start, 0) if start > 0 => usize::from(start).min(SFX_NOTES),
+            _ => SFX_NOTES,
+        }
+    }
+
     pub fn note(self, index: usize) -> CartNote {
         let word = u16::from_le_bytes([self.bytes[index * 2], self.bytes[index * 2 + 1]]);
         CartNote {

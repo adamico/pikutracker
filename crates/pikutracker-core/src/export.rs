@@ -4,11 +4,12 @@ use crate::cart::{
 };
 use crate::project::{
     ChainEntry, ChainRowPlace, Claim, CustomInstrument, Filters, InstrumentSound, MAX_PITCH,
-    MAX_STEPS, Phrase, Project, SongRowMarks, TRACKS, custom_instrument_of_slot,
+    MAX_STEPS, Phrase, PhraseId, Project, SongRowMarks, TRACKS, custom_instrument_of_slot,
     slot_of_custom_instrument,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::ops::{Range, RangeInclusive};
 
 const FULL_LENGTH: usize = 32;
 
@@ -104,25 +105,49 @@ enum Ending {
     Loop { start: u8, end: u8 },
 }
 
-type CompiledPattern = [Option<usize>; TRACKS];
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SfxOrigin {
+    pub phrase: PhraseId,
+    pub transpose: i8,
+    pub steps: Range<usize>,
+    pub chain_row: ChainRowPlace,
+    pub track: usize,
+}
 
-#[derive(Default)]
-struct CompiledSong {
-    instruments: BTreeMap<u8, [u8; SFX_BYTES]>,
-    sfx: Vec<[u8; SFX_BYTES]>,
-    patterns: Vec<CompiledPattern>,
-    marks: Vec<SongRowMarks>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompiledSfx {
+    pub bytes: [u8; SFX_BYTES],
+    pub origins: Vec<SfxOrigin>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CompiledPattern {
+    pub sfx: [Option<usize>; TRACKS],
+    pub marks: SongRowMarks,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CompiledSong {
+    pub instruments: BTreeMap<u8, [u8; SFX_BYTES]>,
+    pub sfx: Vec<CompiledSfx>,
+    pub patterns: Vec<CompiledPattern>,
 }
 
 impl CompiledSong {
-    fn sfx_index(&mut self, sfx: [u8; SFX_BYTES]) -> usize {
-        self.sfx
+    fn sfx_index(&mut self, bytes: [u8; SFX_BYTES], origin: SfxOrigin) -> usize {
+        let index = self
+            .sfx
             .iter()
-            .position(|known| *known == sfx)
+            .position(|known| known.bytes == bytes)
             .unwrap_or_else(|| {
-                self.sfx.push(sfx);
+                self.sfx.push(CompiledSfx {
+                    bytes,
+                    origins: Vec::new(),
+                });
                 self.sfx.len() - 1
-            })
+            });
+        self.sfx[index].origins.push(origin);
+        index
     }
 }
 
@@ -220,6 +245,31 @@ pub struct ExportNeeds {
     pub patterns: usize,
 }
 
+pub fn compile(
+    project: &Project,
+    song_rows: RangeInclusive<usize>,
+) -> Result<CompiledSong, Vec<ExportFailure>> {
+    let mut failures = Vec::new();
+    let song_patterns = song_row_range_patterns(project, song_rows);
+    if song_patterns.iter().all(|place| place.chain_row.is_none()) {
+        failures.push(ExportFailure::EmptySong);
+    }
+    let song = compile_song(project, &song_patterns, &mut failures);
+    if failures.is_empty() {
+        Ok(song)
+    } else {
+        Err(failures)
+    }
+}
+
+pub fn fits_a_new_cart(project: &Project) -> Result<(), Vec<ExportFailure>> {
+    let whole_cart = Claim {
+        sfx: (0..SLOTS as u8).collect(),
+        first_and_last_pattern: Some((0, SLOTS as u8 - 1)),
+    };
+    export(project, &whole_cart, &Cart::new_cart_bytes()).map(|_| ())
+}
+
 pub fn needs(project: &Project) -> ExportNeeds {
     let song = compile_song(project, &song_patterns(project), &mut Vec::new());
     ExportNeeds {
@@ -239,7 +289,14 @@ fn song_patterns(project: &Project) -> Vec<SongPattern> {
     let Some(last_row) = project.last_played_song_row() else {
         return Vec::new();
     };
-    (0..=last_row)
+    song_row_range_patterns(project, 0..=last_row)
+}
+
+fn song_row_range_patterns(
+    project: &Project,
+    song_rows: RangeInclusive<usize>,
+) -> Vec<SongPattern> {
+    song_rows
         .flat_map(|song_row| song_row_patterns(project, song_row))
         .collect()
 }
@@ -291,8 +348,10 @@ fn compile_song(
         ..CompiledSong::default()
     };
     for (row, place) in rows.iter().zip(song_patterns) {
-        let mut pattern = [None; TRACKS];
-        song.marks.push(place.marks);
+        let mut pattern = CompiledPattern {
+            sfx: [None; TRACKS],
+            marks: place.marks,
+        };
         let (Some(row), Some(chain_row)) = (row, place.chain_row) else {
             song.patterns.push(pattern);
             continue;
@@ -313,7 +372,14 @@ fn compile_song(
             }
             let ending = row.ending(project, track);
             let sfx = bake_sfx(phrase, entry.transpose(), ending);
-            pattern[track] = Some(song.sfx_index(sfx));
+            let origin = SfxOrigin {
+                phrase: entry.phrase(),
+                transpose: entry.transpose(),
+                steps: 0..phrase.length(),
+                chain_row,
+                track,
+            };
+            pattern.sfx[track] = Some(song.sfx_index(sfx, origin));
         }
         song.patterns.push(pattern);
     }
@@ -522,29 +588,27 @@ fn place_song(song: &CompiledSong, slots: &ClaimedSlots, cart: &mut Cart) {
         cart.set_sfx_bytes(slot, *sfx);
     }
     for (index, &slot) in phrase_slots.iter().enumerate() {
-        let sfx = song.sfx.get(index).unwrap_or(blank.sfx_bytes(slot));
+        let sfx = song
+            .sfx
+            .get(index)
+            .map_or(blank.sfx_bytes(slot), |sfx| &sfx.bytes);
         cart.set_sfx_bytes(slot, *sfx);
     }
     for (index, &slot) in slots.patterns.iter().enumerate() {
         let bytes = song.patterns.get(index).map_or_else(
             || blank.pattern_bytes(slot),
-            |pattern| pattern_bytes(song, index, pattern, &phrase_slots),
+            |pattern| pattern_bytes(pattern, &phrase_slots),
         );
         cart.set_pattern_bytes(slot, bytes);
     }
 }
 
-fn pattern_bytes(
-    song: &CompiledSong,
-    index: usize,
-    pattern: &CompiledPattern,
-    sfx_slots: &[u8],
-) -> [u8; TRACKS] {
+fn pattern_bytes(pattern: &CompiledPattern, sfx_slots: &[u8]) -> [u8; TRACKS] {
     let mut bytes = [0; TRACKS];
     for (channel, byte) in bytes.iter_mut().enumerate() {
-        *byte = pattern[channel].map_or(disabled_channel_byte(channel), |sfx| sfx_slots[sfx]);
+        *byte = pattern.sfx[channel].map_or(disabled_channel_byte(channel), |sfx| sfx_slots[sfx]);
     }
-    let marks = song.marks[index];
+    let marks = pattern.marks;
     if marks.loop_start {
         bytes[LOOP_START_CHANNEL] |= FLAG;
     }

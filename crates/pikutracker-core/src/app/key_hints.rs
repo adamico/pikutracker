@@ -4,6 +4,7 @@ use crate::keymap::{HINT_GAP, KeyHint, Keymap};
 pub(super) const UP_DOWN: [Action; 2] =
     [Action::Move(Direction::Up), Action::Move(Direction::Down)];
 pub(super) const CONFIRM: [Action; 1] = [Action::Confirm];
+const CANCEL: [Action; 1] = [Action::Cancel];
 const CART: [Action; 1] = [Action::ToggleCart];
 pub(super) const PICK: &str = "PICK";
 pub(super) const CHOOSE: &str = "CHOOSE";
@@ -12,9 +13,26 @@ const EDIT_CLAIM: &str = "EDIT CLAIM";
 const PICKS_ONE: &str = "PICKS ONE";
 const GO_TO_NOTE: &str = "GO TO NOTE";
 const GO_TO_SONG: &str = "GO TO SONG";
+const GO_TO_PHRASE: &str = "GO TO PHRASE";
 
 pub(super) fn asked(keymap: &Keymap, context: KeyContext, question: &str, answer: &str) -> String {
     format!("{question}{HINT_GAP}{}", answers(keymap, context, answer))
+}
+
+pub(super) fn asked_or_declined(
+    keymap: &Keymap,
+    question: &str,
+    answer: &str,
+    declined: &str,
+) -> String {
+    let answers = keymap.hint_line(
+        KeyContext::Navigation,
+        &[
+            KeyHint::labelled(&CONFIRM, answer),
+            KeyHint::labelled(&CANCEL, declined),
+        ],
+    );
+    format!("{question}{HINT_GAP}{answers}")
 }
 
 fn answers(keymap: &Keymap, context: KeyContext, answer: &str) -> String {
@@ -85,6 +103,24 @@ pub(super) fn export_failure_hints(keymap: &Keymap) -> ExportFailureHints {
         edit_claim: edit_claim_hint(keymap),
         go_to_note: confirm(GO_TO_NOTE),
         go_to_song: confirm(GO_TO_SONG),
+    }
+}
+
+pub(super) struct PicotronLossHints {
+    pub go_to_note: String,
+    pub go_to_phrase: String,
+}
+
+pub(super) fn picotron_loss_hints(keymap: &Keymap) -> PicotronLossHints {
+    let confirm = |label| {
+        keymap.hint_line(
+            KeyContext::Navigation,
+            &[KeyHint::labelled(&CONFIRM, label)],
+        )
+    };
+    PicotronLossHints {
+        go_to_note: confirm(GO_TO_NOTE),
+        go_to_phrase: confirm(GO_TO_PHRASE),
     }
 }
 

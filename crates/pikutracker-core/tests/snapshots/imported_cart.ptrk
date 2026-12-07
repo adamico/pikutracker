@@ -1,5 +1,5 @@
 (
-    version: 1,
+    version: 2,
     default_speed: 16,
     target_cart: Some((
         path: "demo.p8",
@@ -15,6 +15,7 @@
         ),
         claimed_bytes_hash: Some("S00=8637da37 S01=c7656c7c P00=152b7aad P01=7b89dece"),
     )),
+    picotron_target: None,
     song: [
         (
             row: 0,

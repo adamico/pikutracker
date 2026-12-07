@@ -1,5 +1,6 @@
 use super::exporting::FinishedExport;
 use super::files::{FileRequest, FileResponse};
+use super::picotron_exporting::FinishedPicotronExport;
 use crate::project::Project;
 use std::path::PathBuf;
 
@@ -14,6 +15,10 @@ pub(super) enum Asked {
     CartViewReading,
     PickingCart,
     MakingCart,
+    PicotronReading,
+    PicotronWriting(FinishedPicotronExport),
+    PickingPicotronCart,
+    MakingPicotronCart,
     SettingAsideState { state_file: PathBuf },
     SettingAsideConfig,
 }

@@ -17,11 +17,13 @@ mod messages;
 mod overlays;
 mod panes;
 mod paths;
+mod picotron_exporting;
 mod restructure;
 mod selection;
 mod shown;
 mod status_line;
 mod transport;
+mod tune_names;
 
 pub use action::{Action, Direction, KeyContext};
 pub use files::{DirectoryEntry, FileRequest, FileResponse};
@@ -361,6 +363,7 @@ impl App {
         let song_cursor = (self.song.row(), self.song.track());
         let from_the_multitrack = self.focus == Focus::RightSlot;
         self.perform(action);
+        self.project.drop_tune_names_off_tune_starts();
         if !from_the_multitrack && song_cursor != (self.song.row(), self.song.track()) {
             self.show_the_song_cursor_in_the_multitrack();
         }
@@ -434,6 +437,10 @@ impl App {
                 self.transport.project_changed(&self.project);
                 return;
             }
+            Some(Overlay::TuneNameEntry(_)) => {
+                self.use_tune_name_entry(action);
+                return;
+            }
             Some(Overlay::Question(_)) => {
                 self.answer_question(action);
                 self.transport.project_changed(&self.project);
@@ -466,6 +473,7 @@ impl App {
             Action::SaveAs => self.save_as(),
             Action::Import => self.import(),
             Action::Export => self.export(),
+            Action::PicotronExport => self.picotron_export(),
             Action::ToggleLog => self.toggle_log(),
             Action::ToggleCart => self.toggle_cart(),
             Action::Undo => self.undo(),
@@ -526,6 +534,7 @@ impl App {
                 self.song
                     .change_marks(&mut self.project, SongRowMarks::toggle_stop);
             }
+            Action::NameTune => self.ask_for_tune_name(),
             Action::Clear => self.clear_cells(),
             Action::PianoKey(key) if self.focus == Focus::Phrase => {
                 self.edit_phrase(|pane, phrase| pane.enter_note(phrase, key));

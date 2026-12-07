@@ -188,6 +188,10 @@ The Export into the Project's Target Cart, writing only inside the Claim.
 The Export into the Project's Picotron Target. It keeps the Project's structure where Picotron has an equivalent and lists what it lost, without promising the same sound.
 _Avoid_: Conversion, port
 
+**Loss**:
+Something a Picotron Export could not carry over: a Custom Instrument, written as a triangle placeholder named after it, or a Phrase's filters, dropped. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
+_Avoid_: Error, failure (those stop an Export)
+
 **Target Cart**:
 The one Cart a Project Exports into, if any. A Project can have no Target Cart, for example after a MIDI Import.
 _Avoid_: Linked cart, output cart
@@ -195,6 +199,10 @@ _Avoid_: Linked cart, output cart
 **Picotron Target**:
 The one Picotron Cart a Project Exports into, if any, and the music files in it that the Project owns: one per Tune. The Project owns those files and nothing else in the Picotron Cart. A Project can have a Picotron Target, a Target Cart, both or neither.
 _Avoid_: Picotron cart (when meaning the files the Project owns)
+
+**Leftover file**:
+A music file the Project owns in its Picotron Target that no longer matches any Tune, for example after two Tunes merge. Picotron Export deletes it, asking first if it was changed in Picotron.
+_Avoid_: Orphan, stale file
 
 **New Cart**:
 A `.p8` Cart the tracker made itself to be a Project's Target Cart, rather than one the user picked. Once made, it is an ordinary Target Cart.

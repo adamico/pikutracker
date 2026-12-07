@@ -1,5 +1,5 @@
 (
-    version: 1,
+    version: 2,
     default_speed: 16,
     target_cart: Some((
         path: "advent26.p8",
@@ -24,6 +24,7 @@
         ),
         claimed_bytes_hash: Some("S00=d2b1865a S01=56086dfc S02=f8209ccb S03=42696ceb S04=c00bf84b S05=e30fdd1a S06=239203af S07=20f8ad19 S08=fa838e88 S09=5fccc881 S0A=b5cb2525 P00=a3875964 P01=37dac29e P02=2dbb9708 P03=1de677d6 P04=a8564ec9 P05=59d05e29 P06=3874a9f9"),
     )),
+    picotron_target: None,
     song: [
         (
             row: 0,
