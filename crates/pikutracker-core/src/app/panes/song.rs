@@ -199,8 +199,7 @@ impl SongPane {
             .and_then(|playhead| playhead.chain_row)
             .map(|place| place.song_row);
         draw_title(grid, area.column, area.row, "SONG", focused);
-        let tunes = project.tunes();
-        let cursor_tune = tunes.iter().find(|tune| tune.contains(self.row));
+        let cursor_tune = project.tune_at(self.row);
         if let Some(name) = cursor_tune.and_then(|tune| project.tune_name(tune.first_row())) {
             let shown = fitted(name, area.width - TITLE_NAME_COLUMN);
             grid.put(area.column + TITLE_NAME_COLUMN, area.row, &shown, HEADING);
@@ -216,6 +215,7 @@ impl SongPane {
             );
         }
 
+        let tunes = project.tunes();
         let visible = area.rows - HEADER_ROWS;
         let top = self.top_row(visible);
         for offset in 0..visible {

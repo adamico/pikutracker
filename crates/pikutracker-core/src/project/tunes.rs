@@ -13,11 +13,16 @@ pub fn is_tune_name(name: &str) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tune {
+    number: usize,
     first_row: usize,
     last_row: usize,
 }
 
 impl Tune {
+    pub const fn number(self) -> usize {
+        self.number
+    }
+
     pub const fn first_row(self) -> usize {
         self.first_row
     }
@@ -44,6 +49,7 @@ impl Project {
             return first
                 .zip(last)
                 .map(|(first_row, last_row)| Tune {
+                    number: 1,
                     first_row,
                     last_row,
                 })
@@ -84,6 +90,7 @@ impl Project {
             if self.song_row_is_empty(row) {
                 if let Some(first_row) = first_row.take() {
                     tunes.push(Tune {
+                        number: tunes.len() + 1,
                         first_row,
                         last_row: row - 1,
                     });
@@ -94,6 +101,7 @@ impl Project {
             let marks = self.song_row_marks(row);
             if marks.stop || marks.loop_back {
                 tunes.push(Tune {
+                    number: tunes.len() + 1,
                     first_row: first,
                     last_row: row,
                 });
@@ -102,6 +110,7 @@ impl Project {
         }
         if let Some(first_row) = first_row {
             tunes.push(Tune {
+                number: tunes.len() + 1,
                 first_row,
                 last_row: SONG_ROWS - 1,
             });

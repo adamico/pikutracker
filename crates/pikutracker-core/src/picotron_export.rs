@@ -141,17 +141,16 @@ fn music_files(project: &Project) -> Result<MusicFiles, Vec<ExportFailure>> {
     let mut files = Vec::new();
     let mut found_losses = Vec::new();
     let mut failures = Vec::new();
-    for (index, tune) in tunes.into_iter().enumerate() {
+    for tune in tunes {
         match export::compile(project, tune.rows()) {
             Ok(song) => {
                 let mut image = music_image(&song);
                 losses::place_placeholders(&mut image, &song, project);
                 losses::add_losses(&mut found_losses, &song, project);
-                let tune_number = index + 1;
                 files.push(MusicFile {
-                    path: music_file_path(tune_number, project.tune_name(tune.first_row())),
+                    path: music_file_path(tune.number(), project.tune_name(tune.first_row())),
                     bytes: image.to_music_file(MUSIC_FILE_METADATA),
-                    tune_number,
+                    tune_number: tune.number(),
                     tune_first_row: tune.first_row(),
                 });
             }

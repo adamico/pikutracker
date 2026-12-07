@@ -53,20 +53,14 @@ impl TuneNameEntry {
 
 impl App {
     pub(super) fn ask_for_tune_name(&mut self) {
-        let tunes = self.project.tunes();
-        let row = self.song.row();
-        let Some((index, tune)) = tunes
-            .iter()
-            .enumerate()
-            .find(|(_, tune)| tune.contains(row))
-        else {
+        let Some(tune) = self.project.tune_at(self.song.row()) else {
             self.remark = Some(NO_TUNE_HERE.into());
             return;
         };
         let name = self.project.tune_name(tune.first_row()).unwrap_or_default();
         self.overlays
             .open(Overlay::TuneNameEntry(TuneNameEntry::new(
-                index + 1,
+                tune.number(),
                 tune.first_row(),
                 name,
             )));
