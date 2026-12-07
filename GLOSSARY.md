@@ -161,15 +161,32 @@ _Avoid_: Sample, sound
 One of the Cart's 64 music entries: up to 4 SFX played together on PICO-8's channels, plus loop-start, loop-back and stop flags.
 _Avoid_: Music (ambiguous), frame
 
+### Picotron side
+
+**Picotron Cart**:
+A Picotron cartridge file (`.p64`). It holds its music in separate files beside its code and graphics. A bare "Cart" always means a PICO-8 Cart.
+_Avoid_: p64, Picotron cartridge file
+
 ### Between them
 
 **Export**:
-Compiling a Project into a Cart's SFX and Patterns. May lose information the Cart cannot hold.
+Compiling a Project into something another program plays: a Cart (Cart Export) or a Picotron Cart (Picotron Export). May lose information the destination cannot hold.
 _Avoid_: Save (saving writes the Project)
+
+**Cart Export**:
+The Export into the Project's Target Cart, writing only inside the Claim.
+
+**Picotron Export**:
+The Export into the Project's Picotron Target. It keeps the Project's structure where Picotron has an equivalent and lists what it lost, without promising the same sound.
+_Avoid_: Conversion, port
 
 **Target Cart**:
 The one Cart a Project Exports into, if any. A Project can have no Target Cart, for example after a MIDI Import.
 _Avoid_: Linked cart, output cart
+
+**Picotron Target**:
+The one music file inside one Picotron Cart that a Project Exports into, if any. The Project owns that whole file and nothing else in the Picotron Cart. A Project can have a Picotron Target, a Target Cart, both or neither.
+_Avoid_: Picotron cart (when meaning the file the Project owns)
 
 **New Cart**:
 A `.p8` Cart the tracker made itself to be a Project's Target Cart, rather than one the user picked. Once made, it is an ordinary Target Cart.
