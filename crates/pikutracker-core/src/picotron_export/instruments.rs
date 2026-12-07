@@ -52,20 +52,20 @@ pub struct BuiltInInstrument {
     pub filter: Option<Filter>,
 }
 
-const PLACEHOLDER_SHAPES: u16 = 5;
+const PROVISIONAL_SHAPES: u16 = 5;
 const WAVE_POSITIONS: u16 = 0x100;
 
-const fn placeholder_position(shape: u16) -> u8 {
-    (shape * (WAVE_POSITIONS / PLACEHOLDER_SHAPES)) as u8
+const fn provisional_position(shape: u16) -> u8 {
+    (shape * (WAVE_POSITIONS / PROVISIONAL_SHAPES)) as u8
 }
 
-pub const PLACEHOLDER_TRIANGLE_POSITION: u8 = placeholder_position(0);
-pub const PLACEHOLDER_TILTED_SAW_POSITION: u8 = placeholder_position(1);
-pub const PLACEHOLDER_SAW_POSITION: u8 = placeholder_position(2);
-pub const PLACEHOLDER_SQUARE_POSITION: u8 = placeholder_position(3);
-pub const PLACEHOLDER_PULSE_POSITION: u8 = placeholder_position(4);
-pub const PLACEHOLDER_NOISE_POSITION: u8 = 0;
-pub const PLACEHOLDER_NOISE_CUTOFF: u8 = 0x40;
+pub const PROVISIONAL_TRIANGLE_POSITION: u8 = provisional_position(0);
+pub const PROVISIONAL_TILTED_SAW_POSITION: u8 = provisional_position(1);
+pub const PROVISIONAL_SAW_POSITION: u8 = provisional_position(2);
+pub const PROVISIONAL_SQUARE_POSITION: u8 = provisional_position(3);
+pub const PROVISIONAL_PULSE_POSITION: u8 = provisional_position(4);
+pub const PROVISIONAL_NOISE_POSITION: u8 = 0;
+pub const PROVISIONAL_NOISE_CUTOFF: u8 = 0x40;
 
 const FULL_VOLUME: u8 = 0x30;
 const HALF_VOLUME: u8 = FULL_VOLUME / 2;
@@ -84,9 +84,9 @@ const fn on_default_wavetable(wave_position: u8) -> Oscillator {
     }
 }
 
-const TRIANGLE: Oscillator = on_default_wavetable(PLACEHOLDER_TRIANGLE_POSITION);
+const TRIANGLE: Oscillator = on_default_wavetable(PROVISIONAL_TRIANGLE_POSITION);
 
-const fn single(name: &'static str, oscillators: &'static [Oscillator]) -> BuiltInInstrument {
+const fn unfiltered(name: &'static str, oscillators: &'static [Oscillator]) -> BuiltInInstrument {
     BuiltInInstrument {
         name,
         oscillators,
@@ -94,19 +94,21 @@ const fn single(name: &'static str, oscillators: &'static [Oscillator]) -> Built
     }
 }
 
+pub(super) const TRIANGLE_INSTRUMENT: BuiltInInstrument = unfiltered("triangle", &[TRIANGLE]);
+
 pub const BUILT_IN_INSTRUMENTS: [BuiltInInstrument; 8] = [
-    single("triangle", &[TRIANGLE]),
-    single(
+    TRIANGLE_INSTRUMENT,
+    unfiltered(
         "tilted saw",
-        &[on_default_wavetable(PLACEHOLDER_TILTED_SAW_POSITION)],
+        &[on_default_wavetable(PROVISIONAL_TILTED_SAW_POSITION)],
     ),
-    single("saw", &[on_default_wavetable(PLACEHOLDER_SAW_POSITION)]),
-    single(
+    unfiltered("saw", &[on_default_wavetable(PROVISIONAL_SAW_POSITION)]),
+    unfiltered(
         "square",
-        &[on_default_wavetable(PLACEHOLDER_SQUARE_POSITION)],
+        &[on_default_wavetable(PROVISIONAL_SQUARE_POSITION)],
     ),
-    single("pulse", &[on_default_wavetable(PLACEHOLDER_PULSE_POSITION)]),
-    single(
+    unfiltered("pulse", &[on_default_wavetable(PROVISIONAL_PULSE_POSITION)]),
+    unfiltered(
         "organ",
         &[
             TRIANGLE,
@@ -120,16 +122,16 @@ pub const BUILT_IN_INSTRUMENTS: [BuiltInInstrument; 8] = [
         name: "noise",
         oscillators: &[Oscillator {
             wavetable: Wavetable::Noise,
-            wave_position: PLACEHOLDER_NOISE_POSITION,
+            wave_position: PROVISIONAL_NOISE_POSITION,
             semitones: 0,
             detune: Detune::NONE,
             volume: FULL_VOLUME,
         }],
         filter: Some(Filter {
-            cutoff: PLACEHOLDER_NOISE_CUTOFF,
+            cutoff: PROVISIONAL_NOISE_CUTOFF,
         }),
     },
-    single(
+    unfiltered(
         "phaser",
         &[
             TRIANGLE,

@@ -1,11 +1,11 @@
-use super::instruments::{BUILT_IN_INSTRUMENTS, built_in_instrument};
+use super::instruments::{BuiltInInstrument, TRIANGLE_INSTRUMENT, built_in_instrument};
 use crate::cart::Sfx;
 use crate::export::{CompiledSong, SfxOrigin};
 use crate::picotron_cart::MusicImage;
 use crate::project::{Filters, PhraseId, Project, SongPlace, custom_instrument_of_slot};
 use std::fmt;
 
-const PLACEHOLDER_SHAPE: usize = 0;
+const PLACEHOLDER: BuiltInInstrument = TRIANGLE_INSTRUMENT;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PicotronLoss {
@@ -62,7 +62,11 @@ impl fmt::Display for PicotronLoss {
                 if let Some(name) = name {
                     write!(formatter, "{name} ")?;
                 }
-                write!(formatter, "IS A TRIANGLE PLACEHOLDER")
+                write!(
+                    formatter,
+                    "IS A {} PLACEHOLDER",
+                    PLACEHOLDER.name.to_uppercase()
+                )
             }
             Self::Filters {
                 phrase, filters, ..
@@ -79,7 +83,7 @@ impl fmt::Display for PicotronLoss {
 pub(super) fn place_placeholders(image: &mut MusicImage, song: &CompiledSong, project: &Project) {
     for &slot in song.instruments.keys() {
         let instrument = custom_instrument_of_slot(slot);
-        let mut placeholder = built_in_instrument(&BUILT_IN_INSTRUMENTS[PLACEHOLDER_SHAPE]);
+        let mut placeholder = built_in_instrument(&PLACEHOLDER);
         placeholder.set_name(custom_instrument_name(project, instrument).unwrap_or_default());
         image.set_instrument(usize::from(instrument), &placeholder);
     }

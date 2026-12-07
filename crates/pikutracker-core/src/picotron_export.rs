@@ -3,7 +3,7 @@ mod losses;
 mod translate;
 
 pub use instruments::{
-    BUILT_IN_INSTRUMENTS, BuiltInInstrument, Detune, Filter, Oscillator, PLACEHOLDER_NOISE_CUTOFF,
+    BUILT_IN_INSTRUMENTS, BuiltInInstrument, Detune, Filter, Oscillator, PROVISIONAL_NOISE_CUTOFF,
     Wavetable, built_in_instrument,
 };
 pub use losses::PicotronLoss;
