@@ -53,6 +53,27 @@ These choices were made when the Song was first split into Tunes ([#126](https:/
 - Every file was named `N.sfx` until Tune names came, as set out under Tune names below.
 - The note-timeline check plays each pattern of the file once, in order, ignoring loops. A note onset is a row with a pitch and a volume above 0, unless the row just before played the same pitch, which makes it a held note. A row with no volume, or volume 0, ends the note: the hand conversion leaves a row unset where the Project has a silent Step. Onsets are compared per channel, in Ticks, with the total Ticks.
 
+## Note and pattern mapping
+
+These choices were made while completing the mapping ([#125](https://github.com/adamico/pikutracker/issues/125)).
+
+- Effects 1 to 7 are written as the ASCII codes of their letters (`s` 0x73, `v` 0x76, `-` 0x2D, `<` 0x3C, `>` 0x3E, `a` 0x61, `b` 0x62), with parameter 0, and no effect as 0x00. These are the bytes in the music files Picotron saved in the owner's `picotunes_v1.p64`; `-` is the only one not seen there.
+- A silent Step is volume 0 with pitch, instrument, effect and parameter left as on an empty row (0xFF, 0xFF, 0x00, 0x00). Its pitch is dropped, so an effect 1 slide after a silent Step no longer starts from that pitch, as [ADR 0002](0002-step-is-one-pico8-note.md) says PICO-8 does.
+- A note is held, with pitch and instrument unset and only its volume and effect written, when the note that plays before it is not silent and has the same pitch, instrument and Custom Instrument bit, the rule [ADR 0002](0002-step-is-one-pico8-note.md) gives for PICO-8. At a loop start the note before it is both the row above and the loop's last row, so it is held only when both hold it. Row 0 always sets its pitch.
+- A track loops when its SFX does (loop start below loop end). It gets the same loop start and loop end, read as PICO-8 reads them, with the end excluded, and its length is the loop end, as [ADR 0022](0022-phrases-loop-as-sfx-do.md) gives a Phrase's length. Any other SFX gives a track of its played length with loop start and end 0. So the silent loops of [ADR 0005](0005-chain-rows-play-in-lockstep.md) come through: a shorter Phrase left of the longest one loops on one silent row at its length, and a full Phrase loops on a silent row 32, which Picotron's 64-row tracks can hold. That Picotron reads its loop end the way PICO-8 does, and that a looping track does not set its pattern's length, is checked with the rest of the encoding ([#130](https://github.com/adamico/pikutracker/issues/130)).
+- A pattern's flow byte is 0x1 for Loop start, 0x2 for Loop back and 0x4 for Stop, on the same patterns as Cart Export's flags: Loop start on a Song row's first Chain row, Loop back and Stop on its last.
+- Notes past a track's length stay empty rows, though Cart Export keeps the pitches an arpeggio there may read.
+
+## Losses in the Log
+
+These choices were made when losses and refusals reached the Log ([#129](https://github.com/adamico/pikutracker/issues/129)).
+
+- A loss is a warning, not a failure: the music file is written, and the status line reads `! EXPORTED TO X.P64: N FILES, M LOSSES.` with the Log pointer. An Export with no losses keeps its plain info line.
+- A Custom Instrument's placeholder is the triangle Built-in Instrument with the Custom Instrument's name in its 16-byte name field; a Custom Instrument with no name leaves the field empty, as slot 8 + k already says which one it is. Its notes play slot 8 + k. Only Custom Instruments the compiler places in an SFX slot get a placeholder and a loss, so those played only on silent Steps are left out, as Cart Export leaves them out of the Claim.
+- A Custom Instrument loss reads `INSTRUMENT 9 BASS IS A TRIANGLE PLACEHOLDER` and jumps to the first Step that plays it in Song order, preferring an audible one. A filter loss reads `PHRASE 03 LOSES NOIZ, REVERB`, names every filter the Phrase uses, and jumps to the Phrase's first Step where it first plays. Both come from the compiler's SFX origins, so a Phrase played at several places is still one item.
+- Custom Instrument losses come first, by instrument number, then filter losses in the order their Phrases first play. Across several Tunes, a Custom Instrument or a Phrase is still listed once.
+- A refusal is Cart Export's report, item for item, and nothing is written.
+
 ## Tune names
 
 These choices were made when Tunes got names ([#127](https://github.com/adamico/pikutracker/issues/127)).
@@ -63,4 +84,3 @@ These choices were made when Tunes got names ([#127](https://github.com/adamico/
 - After every action, a name on a row that is no longer the first row of a Tune is dropped, inside that action's undo step. So a merge keeps the first name and drops the second, a split leaves the second part unnamed, and undoing the split or merge brings the dropped name back. A dropped name does not come back when the Tunes split again at the same place. The same rule runs when a `.ptrk` is opened, so a name off a Tune's first row is dropped there too.
 - The Song pane is 19 columns wide, and only 3 are free right of T4. That gutter shows the first 3 letters of the name on the Tune's first row, and the pane's title shows the whole name of the Tune under the Song cursor. The pane keeps its width, so the column budget of the other panes is unchanged.
 - Tune names are saved in `.ptrk` format version 2 as an optional `name` on the Song row, and a row with only a name is written too. The version stays 2: version 2 has not been released, so no file of it without the field can be in anyone's hands, and a version 2 file without names still reads as before. A name that could not be typed is refused as damage. Version 1 files migrate as before, with no names.
-
