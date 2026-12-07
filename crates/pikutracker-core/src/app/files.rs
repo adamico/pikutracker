@@ -3,9 +3,9 @@ use super::messages::Report;
 use super::overlays::Overlay;
 use super::panes::file_list::{Choice, FileList, Purpose};
 use super::paths::{relative_path, resolved};
+use super::picotron_exporting::PendingPicotronExport;
 use super::{Action, App, Focus};
 use crate::export::Exported;
-use crate::picotron_export::PicotronExported;
 use crate::project::Project;
 use crate::project_file;
 use std::path::{Path, PathBuf};
@@ -75,8 +75,8 @@ pub(super) enum Accepted {
     PurgeUnused,
     OverwriteCart(PathBuf, Box<Exported>),
     LocateCart,
-    DeletePicotronLeftovers(PathBuf, Box<PicotronExported>),
-    OverwritePicotronFiles(PathBuf, Box<PicotronExported>),
+    DeletePicotronLeftovers(Box<PendingPicotronExport>),
+    OverwritePicotronFiles(Box<PendingPicotronExport>),
     LocatePicotronCart,
 }
 
@@ -422,9 +422,9 @@ impl App {
             Action::Cancel => {
                 let leftovers = match self.overlays.top() {
                     Some(Overlay::Question(Question {
-                        accepted: Accepted::DeletePicotronLeftovers(_, exported),
+                        accepted: Accepted::DeletePicotronLeftovers(pending),
                         ..
-                    })) => Some(exported.changed_leftovers.clone()),
+                    })) => Some(pending.exported.changed_leftovers.clone()),
                     _ => None,
                 };
                 self.overlays.close_question();
@@ -445,11 +445,11 @@ impl App {
                             self.write_target(path, *exported);
                         }
                         Accepted::LocateCart => self.browse(Purpose::LocateCart),
-                        Accepted::DeletePicotronLeftovers(path, exported) => {
-                            self.ask_about_changed_files(path, *exported);
+                        Accepted::DeletePicotronLeftovers(pending) => {
+                            self.ask_about_changed_files(*pending);
                         }
-                        Accepted::OverwritePicotronFiles(path, exported) => {
-                            self.write_picotron_target(path, *exported);
+                        Accepted::OverwritePicotronFiles(pending) => {
+                            self.write_picotron_target(*pending);
                         }
                         Accepted::LocatePicotronCart => self.browse(Purpose::LocatePicotronCart),
                     }

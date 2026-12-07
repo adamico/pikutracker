@@ -20,6 +20,12 @@ const DELETE: &str = "DELETE";
 const KEEP: &str = "KEEP";
 
 #[derive(Debug)]
+pub(super) struct PendingPicotronExport {
+    pub(super) path: PathBuf,
+    pub(super) exported: PicotronExported,
+}
+
+#[derive(Debug)]
 pub(super) struct FinishedPicotronExport {
     owned_files: Vec<OwnedFile>,
     report: Report,
@@ -63,7 +69,9 @@ impl App {
 
     pub(super) fn finish_reading_picotron_target(&mut self, path: PathBuf, original: &[u8]) {
         match picotron_export::export(&self.project, original) {
-            Ok(exported) => self.ask_about_changed_leftovers(path, exported),
+            Ok(exported) => {
+                self.ask_about_changed_leftovers(PendingPicotronExport { path, exported });
+            }
             Err(PicotronExportError::Refused(failures)) => {
                 let hints = export_failure_hints(self.keyboard.keymap());
                 self.report(failure_report(&shown_name(&path), &failures, &hints));
@@ -78,38 +86,38 @@ impl App {
         }
     }
 
-    fn ask_about_changed_leftovers(&mut self, path: PathBuf, exported: PicotronExported) {
-        if exported.changed_leftovers.is_empty() {
-            self.ask_about_changed_files(path, exported);
+    fn ask_about_changed_leftovers(&mut self, pending: PendingPicotronExport) {
+        if pending.exported.changed_leftovers.is_empty() {
+            self.ask_about_changed_files(pending);
             return;
         }
         let text = format!(
             "{} CHANGED IN {}, NO LONGER A TUNE",
-            files_text(&exported.changed_leftovers),
-            shown_name(&path),
+            files_text(&pending.exported.changed_leftovers),
+            shown_name(&pending.path),
         );
         self.ask_or_decline(
             text,
             DELETE,
             KEEP,
-            Accepted::DeletePicotronLeftovers(path, Box::new(exported)),
+            Accepted::DeletePicotronLeftovers(Box::new(pending)),
         );
     }
 
-    pub(super) fn ask_about_changed_files(&mut self, path: PathBuf, exported: PicotronExported) {
-        if exported.changed_files.is_empty() {
-            self.write_picotron_target(path, exported);
+    pub(super) fn ask_about_changed_files(&mut self, pending: PendingPicotronExport) {
+        if pending.exported.changed_files.is_empty() {
+            self.write_picotron_target(pending);
             return;
         }
         let text = format!(
             "{} CHANGED IN {}",
-            files_text(&exported.changed_files),
-            shown_name(&path),
+            files_text(&pending.exported.changed_files),
+            shown_name(&pending.path),
         );
         self.ask(
             text,
             OVERWRITE,
-            Accepted::OverwritePicotronFiles(path, Box::new(exported)),
+            Accepted::OverwritePicotronFiles(Box::new(pending)),
         );
     }
 
@@ -124,7 +132,8 @@ impl App {
         self.picotron_export();
     }
 
-    pub(super) fn write_picotron_target(&mut self, path: PathBuf, exported: PicotronExported) {
+    pub(super) fn write_picotron_target(&mut self, pending: PendingPicotronExport) {
+        let PendingPicotronExport { path, exported } = pending;
         let written = format!(
             "EXPORTED TO {}: {}",
             shown_name(&path),
