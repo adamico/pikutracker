@@ -29,6 +29,14 @@ _Avoid_: Loop end
 **Stop**:
 A mark on a Song row: playback stops after that row, even when the row also has a Loop back. It becomes PICO-8's flag of the same name on the last Pattern of that row.
 
+**Tune**:
+A run of Song rows that a game starts on its own. A Tune begins at Song row 00 or after a Stop, a Loop back or an empty Song row, and runs until the next of those. Tunes follow from the marks and are never set by hand. When a Loop back returns to a row before the start of its own Tune, the whole Song is one Tune.
+_Avoid_: Song (that is the whole arrangement), section, segment, cue
+
+**Tune name**:
+An optional name for a Tune, kept on its first Song row.
+_Avoid_: Title
+
 **Track**:
 One of the Song's 4 vertical lanes, played by one voice. Track 1 plays on PICO-8's first channel, Track 2 on the second, and so on.
 _Avoid_: Channel (that is PICO-8's word)
@@ -185,8 +193,8 @@ The one Cart a Project Exports into, if any. A Project can have no Target Cart, 
 _Avoid_: Linked cart, output cart
 
 **Picotron Target**:
-The one music file inside one Picotron Cart that a Project Exports into, if any. The Project owns that whole file and nothing else in the Picotron Cart. A Project can have a Picotron Target, a Target Cart, both or neither.
-_Avoid_: Picotron cart (when meaning the file the Project owns)
+The one Picotron Cart a Project Exports into, if any, and the music files in it that the Project owns: one per Tune. The Project owns those files and nothing else in the Picotron Cart. A Project can have a Picotron Target, a Target Cart, both or neither.
+_Avoid_: Picotron cart (when meaning the files the Project owns)
 
 **New Cart**:
 A `.p8` Cart the tracker made itself to be a Project's Target Cart, rather than one the user picked. Once made, it is an ordinary Target Cart.
