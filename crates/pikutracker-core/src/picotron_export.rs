@@ -1,10 +1,12 @@
 mod instruments;
+mod losses;
 mod translate;
 
 pub use instruments::{
     BUILT_IN_INSTRUMENTS, BuiltInInstrument, Detune, Filter, Oscillator, PLACEHOLDER_NOISE_CUTOFF,
     Wavetable, built_in_instrument,
 };
+pub use losses::PicotronLoss;
 pub use translate::music_image;
 
 use crate::export::{self, ExportFailure};
@@ -20,6 +22,7 @@ const MUSIC_FILE_METADATA: &str = "pod";
 pub struct PicotronExported {
     pub cart_bytes: Vec<u8>,
     pub music_files: Vec<String>,
+    pub losses: Vec<PicotronLoss>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,11 +41,16 @@ pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, Pi
         .ok_or_else(|| PicotronExportError::Refused(vec![ExportFailure::EmptySong]))?;
     let song = export::compile(project, 0..=last_row).map_err(PicotronExportError::Refused)?;
     let mut cart = PicotronCart::read(original).map_err(PicotronExportError::UnreadableCart)?;
+    let mut found_losses = Vec::new();
     let path = music_file_path(1);
-    let file = music_image(&song).to_music_file(MUSIC_FILE_METADATA);
+    let mut image = music_image(&song);
+    losses::place_placeholders(&mut image, &song, project);
+    losses::add_losses(&mut found_losses, &song, project);
+    let file = image.to_music_file(MUSIC_FILE_METADATA);
     cart.set_section(Section::binary(&path, &file));
     Ok(PicotronExported {
         cart_bytes: cart.write(),
         music_files: vec![path],
+        losses: found_losses,
     })
 }

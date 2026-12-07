@@ -4,6 +4,7 @@ use crate::export::{CompiledPattern, CompiledSong};
 use crate::picotron_cart::{
     MusicImage, PATTERN_CHANNELS, PicotronPattern, PicotronRow, PicotronTrack,
 };
+use crate::project::custom_instrument_of_slot;
 
 const PITCH_OFFSET: u8 = 24;
 const VOLUME_SCALE: u8 = 8;
@@ -29,7 +30,11 @@ fn track(sfx: Sfx<'_>) -> PicotronTrack {
         let note = sfx.note(index);
         *row = PicotronRow {
             pitch: note.pitch + PITCH_OFFSET,
-            instrument: note.instrument,
+            instrument: if note.custom {
+                custom_instrument_of_slot(note.instrument)
+            } else {
+                note.instrument
+            },
             volume: note.volume * VOLUME_SCALE,
             effect: 0,
             parameter: 0,

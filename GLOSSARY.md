@@ -188,6 +188,10 @@ The Export into the Project's Target Cart, writing only inside the Claim.
 The Export into the Project's Picotron Target. It keeps the Project's structure where Picotron has an equivalent and lists what it lost, without promising the same sound.
 _Avoid_: Conversion, port
 
+**Loss**:
+Something a Picotron Export could not carry over: a Custom Instrument, written as a triangle placeholder named after it, or a Phrase's filters, dropped. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
+_Avoid_: Error, failure (those stop an Export)
+
 **Target Cart**:
 The one Cart a Project Exports into, if any. A Project can have no Target Cart, for example after a MIDI Import.
 _Avoid_: Linked cart, output cart

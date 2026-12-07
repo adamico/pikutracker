@@ -2,20 +2,30 @@ use super::App;
 use super::exporting::failure_report;
 use super::file_conversations::Asked;
 use super::files::{FileRequest, cannot_use, shown_name};
-use super::key_hints::export_failure_hints;
-use super::messages::Report;
+use super::key_hints::{PicotronLossHints, export_failure_hints, picotron_loss_hints};
+use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
 use crate::picotron_cart::PicotronCart;
 use crate::picotron_export::{
-    self, PICOTRON_CART_EXTENSION, PicotronExportError, PicotronExported,
+    self, PICOTRON_CART_EXTENSION, PicotronExportError, PicotronExported, PicotronLoss,
 };
 use crate::project::PicotronTarget;
-use crate::wording::counted;
+use crate::wording::{counted, counted_irregular};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
 pub(super) struct FinishedPicotronExport {
     report: Report,
+}
+
+fn loss_item(loss: &PicotronLoss, hints: &PicotronLossHints) -> LogItem {
+    let hint = match loss {
+        PicotronLoss::CustomInstrument { .. } => &hints.go_to_note,
+        PicotronLoss::Filters { .. } => &hints.go_to_phrase,
+    };
+    LogItem::new(Severity::Warning, loss.to_string())
+        .with_hint(hint)
+        .in_place(Location::Step(loss.place()))
 }
 
 impl App {
@@ -43,11 +53,26 @@ impl App {
     }
 
     fn write_picotron_target(&mut self, path: PathBuf, exported: PicotronExported) {
-        let report = Report::info(format!(
-            "EXPORTED TO {}: {}.",
+        let written = format!(
+            "EXPORTED TO {}: {}",
             shown_name(&path),
             counted(exported.music_files.len(), "FILE"),
-        ));
+        );
+        let report = if exported.losses.is_empty() {
+            Report::info(format!("{written}."))
+        } else {
+            let hints = picotron_loss_hints(self.keyboard.keymap());
+            let items = exported
+                .losses
+                .iter()
+                .map(|loss| loss_item(loss, &hints))
+                .collect();
+            Report::warning(format!(
+                "{written}, {}.",
+                counted_irregular(exported.losses.len(), "LOSS", "LOSSES")
+            ))
+            .with_items(items)
+        };
         self.files.ask(
             FileRequest::WriteBytes {
                 path,
