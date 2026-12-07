@@ -5,11 +5,11 @@ use picotron_support::{
     CART_NAME, answer_listing, in_folder, mark, new_picotron_cart, note, one_write,
     picotron_export, picotron_export_requests, project_playing, type_name, with_target,
 };
-use pikutracker_core::app::{Action, App, Direction, FileRequest, FileResponse};
+use pikutracker_core::app::{Action, App, Direction, FileRequest, FileResponse, layout};
 use pikutracker_core::picotron_cart::{PicotronCart, Section};
 use pikutracker_core::project::{Project, SongRowMarks};
 use pikutracker_core::project_file;
-use support::status_line;
+use support::{pane_text, status_line};
 
 const STOP: SongRowMarks = SongRowMarks {
     loop_start: false,
@@ -144,18 +144,71 @@ fn esc_leaves_the_edited_file_and_the_owned_list_alone() {
     assert_eq!(app.project().picotron_target().cloned(), owned);
 }
 
-#[test]
-fn a_file_the_project_does_not_own_asks_before_it_is_overwritten() {
-    let mut app = with_target(two_tunes(), CART_NAME);
-    let theirs = with(&new_picotron_cart(), "sfx/1.sfx", b"another project's tune");
+fn log_items(app: &App) -> Vec<String> {
+    let mut items: Vec<String> = Vec::new();
+    for row in 1..layout::RIGHT_SLOT.rows {
+        let line = pane_text(app, layout::RIGHT_SLOT, row);
+        let line = line.trim();
+        if let Some(text) = line.strip_prefix("ERR ") {
+            items.push(text.trim().to_owned());
+        } else if let Some(item) = items.last_mut().filter(|_| !line.is_empty()) {
+            item.push(' ');
+            item.push_str(line);
+        }
+    }
+    items
+}
 
+fn refused_by_their_file(path: &str) -> (App, Vec<FileRequest>) {
+    let mut app = with_target(two_tunes(), CART_NAME);
+    let theirs = with(&new_picotron_cart(), path, b"another project's tune");
     let requests = picotron_export_requests(&mut app, &theirs);
+    (app, requests)
+}
+
+#[test]
+fn a_file_the_project_does_not_own_refuses_the_export_and_writes_nothing() {
+    let (app, requests) = refused_by_their_file("sfx/2.sfx");
 
     assert_eq!(requests, []);
-    assert_eq!(
-        status(&app),
-        "SFX/1.SFX CHANGED IN MUSIC.P64  ENTER OVERWRITE  ESC CANCEL"
+    assert!(
+        status(&app).contains("EXPORT FAILED: 1 PROBLEM"),
+        "{}",
+        status(&app)
     );
+    assert_eq!(
+        log_items(&app),
+        ["SFX/2.SFX IS NOT THIS PROJECT'S: NAME TUNE 2 TO WRITE ANOTHER FILE ENTER GO TO SONG"]
+    );
+    assert_eq!(app.project().picotron_target().unwrap().owned_files, []);
+}
+
+#[test]
+fn enter_on_a_file_the_project_does_not_own_goes_to_its_tune() {
+    let (mut app, _) = refused_by_their_file("sfx/2.sfx");
+    app.apply(Action::FocusNext);
+
+    app.apply(Action::Confirm);
+
+    let song: Vec<String> = (0..4)
+        .map(|row| pane_text(&app, layout::SONG, row))
+        .collect();
+    assert!(
+        song.iter().any(|line| line.starts_with("01 [01]")),
+        "{song:?}"
+    );
+}
+
+#[test]
+fn a_file_the_project_does_not_own_holding_what_the_export_writes_is_taken_over() {
+    let mut app = with_target(two_tunes(), CART_NAME);
+    let (_, cart) = exported_two_tunes();
+    let theirs = without(&cart, "sfx/2.sfx");
+
+    let written = picotron_export(&mut app, &theirs);
+
+    assert_eq!(written, cart);
+    assert_eq!(owned_names(&app), ["sfx/1.sfx", "sfx/2.sfx"]);
 }
 
 #[test]

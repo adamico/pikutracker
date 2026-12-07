@@ -3,7 +3,7 @@ mod picotron_support;
 use picotron_support::{CART_NAME, MUSIC_FILE, picotron_export_requests, with_target};
 use pikutracker_core::app::FileRequest;
 use pikutracker_core::picotron_cart::{PicotronCart, base64};
-use pikutracker_core::picotron_export::export;
+use pikutracker_core::picotron_export::{PicotronExportError, PicotronExported, export};
 use pikutracker_core::project::OwnedFile;
 use pikutracker_core::project::{
     ChainEntry, ChainId, PhraseId, PicotronTarget, Project, SongRowMarks, Step,
@@ -139,17 +139,34 @@ fn without_the_music_files(cart: &[u8], music_files: &[String]) -> Vec<u8> {
     cart.write()
 }
 
+fn refused_paths(error: PicotronExportError, case: u64) -> Vec<String> {
+    match error {
+        PicotronExportError::NotOwned(files) => files.into_iter().map(|file| file.path).collect(),
+        error => panic!("case {case}: {error:?}"),
+    }
+}
+
 #[test]
-fn picotron_export_changes_no_section_but_its_music_files() {
+fn picotron_export_changes_no_section_but_its_music_files_and_never_one_it_does_not_own() {
+    let (mut written_cases, mut refused_cases) = (0, 0);
     for case in 0..CASES {
         let mut rng = Rng::new(case);
         let project = random_project(&mut rng);
         let original = random_picotron_cart(&mut rng);
+        let before = PicotronCart::read(&original).unwrap();
 
-        let exported = export(&project, &original).unwrap_or_else(|error| {
-            panic!("case {case}: {error:?}");
-        });
+        let exported = match export(&project, &original) {
+            Ok(exported) => exported,
+            Err(error) => {
+                refused_cases += 1;
+                for path in refused_paths(error, case) {
+                    assert!(before.section(&path).is_some(), "case {case}: {path}");
+                }
+                continue;
+            }
+        };
 
+        written_cases += 1;
         assert_eq!(
             without_the_music_files(&exported.cart_bytes, &exported.music_files),
             without_the_music_files(&original, &exported.music_files),
@@ -157,7 +174,25 @@ fn picotron_export_changes_no_section_but_its_music_files() {
         );
         let written = PicotronCart::read(&exported.cart_bytes).unwrap();
         assert!(written.section(MUSIC_FILE).is_some(), "case {case}");
+        for path in &exported.music_files {
+            assert!(
+                before
+                    .section(path)
+                    .is_none_or(|held| Some(held) == written.section(path)),
+                "case {case}: {path}"
+            );
+        }
     }
+    assert!(written_cases > CASES / 10, "{written_cases}");
+    assert!(refused_cases > CASES / 10, "{refused_cases}");
+}
+
+fn first_export(project: &Project, cart: &[u8], case: u64) -> PicotronExported {
+    export(project, cart).unwrap_or_else(|error| {
+        let theirs = refused_paths(error, case);
+        export(project, &without_the_music_files(cart, &theirs))
+            .unwrap_or_else(|error| panic!("case {case}: {error:?}"))
+    })
 }
 
 fn owning(mut project: Project, owned: &[OwnedFile]) -> Project {
@@ -173,19 +208,30 @@ fn paths(files: &[OwnedFile]) -> Vec<&str> {
 }
 
 #[test]
-fn a_second_export_changes_only_the_files_it_owns_or_asks_about() {
+fn a_second_export_changes_only_the_files_it_owns() {
     let mut cases_deleting_files = 0;
     for case in 0..CASES {
         let mut rng = Rng::new(case);
-        let first = export(&random_project(&mut rng), &random_picotron_cart(&mut rng))
-            .unwrap_or_else(|error| panic!("case {case}: {error:?}"));
+        let first = first_export(
+            &random_project(&mut rng),
+            &random_picotron_cart(&mut rng),
+            case,
+        );
         let owned = first.owned_files.clone();
         let project = owning(random_project(&mut rng), &owned);
-
-        let second = export(&project, &first.cart_bytes)
-            .unwrap_or_else(|error| panic!("case {case}: {error:?}"));
-
         let before = PicotronCart::read(&first.cart_bytes).unwrap();
+
+        let second = match export(&project, &first.cart_bytes) {
+            Ok(second) => second,
+            Err(error) => {
+                for path in refused_paths(error, case) {
+                    assert!(before.section(&path).is_some(), "case {case}: {path}");
+                    assert!(!paths(&owned).contains(&path.as_str()), "case {case}");
+                }
+                continue;
+            }
+        };
+
         let after = PicotronCart::read(&second.cart_bytes).unwrap();
         let written = paths(&second.owned_files);
         let untouched = |path: &str| !written.contains(&path) && !paths(&owned).contains(&path);
@@ -211,9 +257,9 @@ fn a_second_export_changes_only_the_files_it_owns_or_asks_about() {
             let overwritten = before
                 .section(path)
                 .is_some_and(|held| Some(held) != after.section(path));
-            assert_eq!(
-                overwritten,
-                second.changed_files.iter().any(|changed| changed == path),
+            assert!(!overwritten, "case {case}: {path}");
+            assert!(
+                !second.changed_files.iter().any(|changed| changed == path),
                 "case {case}: {path}"
             );
         }

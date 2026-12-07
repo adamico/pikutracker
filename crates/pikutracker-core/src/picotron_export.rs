@@ -12,6 +12,7 @@ pub use translate::music_image;
 use crate::export::{self, ExportFailure};
 use crate::picotron_cart::{PicotronCart, PicotronCartError, Section};
 use crate::project::{OwnedFile, Project};
+use std::fmt;
 
 pub const PICOTRON_CART_EXTENSION: &str = ".p64";
 pub const MUSIC_FOLDER: &str = "sfx/";
@@ -31,7 +32,26 @@ pub struct PicotronExported {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PicotronExportError {
     Refused(Vec<ExportFailure>),
+    NotOwned(Vec<NotOwnedFile>),
     UnreadableCart(PicotronCartError),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotOwnedFile {
+    pub path: String,
+    pub tune_number: usize,
+    pub tune_first_row: usize,
+}
+
+impl fmt::Display for NotOwnedFile {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "{} IS NOT THIS PROJECT'S: NAME TUNE {} TO WRITE ANOTHER FILE",
+            self.path.to_uppercase(),
+            self.tune_number
+        )
+    }
 }
 
 pub fn music_file_path(tune_number: usize, tune_name: Option<&str>) -> String {
@@ -48,14 +68,23 @@ pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, Pi
         .picotron_target()
         .map_or(&[][..], |target| &target.owned_files);
     let mut changed_files = Vec::new();
+    let mut not_owned = Vec::new();
     let mut owned_files = Vec::new();
-    for (path, file) in &files {
-        let section = Section::binary(path, file);
+    for file in &files {
+        let path = &file.path;
+        let section = Section::binary(path, &file.bytes);
         if let Some(held) = cart.section(path)
             && *held != section
-            && !is_unchanged(owned, held)
         {
-            changed_files.push(path.clone());
+            if !owned.iter().any(|owned| owned.name == *path) {
+                not_owned.push(NotOwnedFile {
+                    path: path.clone(),
+                    tune_number: file.tune_number,
+                    tune_first_row: file.tune_first_row,
+                });
+            } else if !is_unchanged(owned, held) {
+                changed_files.push(path.clone());
+            }
         }
         owned_files.push(OwnedFile {
             name: path.clone(),
@@ -63,10 +92,13 @@ pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, Pi
         });
         cart.set_section(section);
     }
+    if !not_owned.is_empty() {
+        return Err(PicotronExportError::NotOwned(not_owned));
+    }
     let mut changed_leftovers = Vec::new();
     for leftover in owned
         .iter()
-        .filter(|file| !files.iter().any(|(path, _)| *path == file.name))
+        .filter(|owned| !files.iter().any(|file| file.path == owned.name))
     {
         if let Some(held) = cart.section(&leftover.name) {
             if held.hash() != leftover.hash {
@@ -77,7 +109,7 @@ pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, Pi
     }
     Ok(PicotronExported {
         cart_bytes: cart.write(),
-        music_files: files.into_iter().map(|(path, _)| path).collect(),
+        music_files: files.into_iter().map(|file| file.path).collect(),
         losses,
         owned_files,
         changed_files,
@@ -91,7 +123,14 @@ fn is_unchanged(owned: &[OwnedFile], held: &Section) -> bool {
         .any(|file| file.name == held.path() && file.hash == held.hash())
 }
 
-type MusicFiles = (Vec<(String, Vec<u8>)>, Vec<PicotronLoss>);
+struct MusicFile {
+    path: String,
+    bytes: Vec<u8>,
+    tune_number: usize,
+    tune_first_row: usize,
+}
+
+type MusicFiles = (Vec<MusicFile>, Vec<PicotronLoss>);
 
 fn music_files(project: &Project) -> Result<MusicFiles, Vec<ExportFailure>> {
     let tunes = project.tunes();
@@ -107,10 +146,13 @@ fn music_files(project: &Project) -> Result<MusicFiles, Vec<ExportFailure>> {
                 let mut image = music_image(&song);
                 losses::place_placeholders(&mut image, &song, project);
                 losses::add_losses(&mut found_losses, &song, project);
-                files.push((
-                    music_file_path(index + 1, project.tune_name(tune.first_row())),
-                    image.to_music_file(MUSIC_FILE_METADATA),
-                ));
+                let tune_number = index + 1;
+                files.push(MusicFile {
+                    path: music_file_path(tune_number, project.tune_name(tune.first_row())),
+                    bytes: image.to_music_file(MUSIC_FILE_METADATA),
+                    tune_number,
+                    tune_first_row: tune.first_row(),
+                });
             }
             Err(tune_failures) => failures.extend(tune_failures),
         }

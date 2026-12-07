@@ -1,13 +1,16 @@
 use super::App;
-use super::exporting::{LOCATE, failure_report};
+use super::exporting::{LOCATE, failure_report, failure_summary};
 use super::file_conversations::Asked;
 use super::files::{Accepted, FileRequest, OVERWRITE, cannot_use, shown_name};
-use super::key_hints::{PicotronLossHints, export_failure_hints, picotron_loss_hints};
+use super::key_hints::{
+    ExportFailureHints, PicotronLossHints, export_failure_hints, picotron_loss_hints,
+};
 use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
 use crate::picotron_cart::PicotronCart;
 use crate::picotron_export::{
-    self, PICOTRON_CART_EXTENSION, PicotronExportError, PicotronExported, PicotronLoss,
+    self, NotOwnedFile, PICOTRON_CART_EXTENSION, PicotronExportError, PicotronExported,
+    PicotronLoss,
 };
 use crate::project::{OwnedFile, PicotronTarget};
 use crate::wording::{counted, counted_irregular};
@@ -20,6 +23,21 @@ const KEEP: &str = "KEEP";
 pub(super) struct FinishedPicotronExport {
     owned_files: Vec<OwnedFile>,
     report: Report,
+}
+
+fn not_owned_report(files: &[NotOwnedFile], hints: &ExportFailureHints) -> Report {
+    let items = files
+        .iter()
+        .map(|file| {
+            LogItem::new(Severity::Failure, file.to_string())
+                .with_hint(&hints.go_to_song)
+                .in_place(Location::SongCell {
+                    song_row: file.tune_first_row,
+                    track: 0,
+                })
+        })
+        .collect();
+    Report::failure(failure_summary(files.len())).with_items(items)
 }
 
 fn loss_item(loss: &PicotronLoss, hints: &PicotronLossHints) -> LogItem {
@@ -49,6 +67,10 @@ impl App {
             Err(PicotronExportError::Refused(failures)) => {
                 let hints = export_failure_hints(self.keyboard.keymap());
                 self.report(failure_report(&shown_name(&path), &failures, &hints));
+            }
+            Err(PicotronExportError::NotOwned(files)) => {
+                let hints = export_failure_hints(self.keyboard.keymap());
+                self.report(not_owned_report(&files, &hints));
             }
             Err(PicotronExportError::UnreadableCart(error)) => {
                 self.report(Report::failure(cannot_use(&path, &error.to_string())));
