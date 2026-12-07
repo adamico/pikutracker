@@ -37,7 +37,7 @@ fn owned_names(app: &App) -> Vec<String> {
         .unwrap()
         .owned_files
         .iter()
-        .map(|file| file.name.clone())
+        .map(|file| file.path.clone())
         .collect()
 }
 

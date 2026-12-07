@@ -141,11 +141,11 @@ fn fixture_v2_project() -> Project {
         path: "../picotron/music.p64".to_owned(),
         owned_files: vec![
             OwnedFile {
-                name: "sfx/1.sfx".to_owned(),
+                path: "sfx/1.sfx".to_owned(),
                 hash: "2fd4e1c67a2d28fced849ee1bb76e7391b93eb12".to_owned(),
             },
             OwnedFile {
-                name: "sfx/2_boss.sfx".to_owned(),
+                path: "sfx/2_boss.sfx".to_owned(),
                 hash: "de9f2c7fd25e1b3afad3e85a0bd17d9b100db4b3".to_owned(),
             },
         ],
@@ -300,7 +300,7 @@ fn random_project(random: &mut SeededRandom) -> Project {
             path: format!("carts/{}.p64", random.below(256)),
             owned_files: (0..random.below(4))
                 .map(|index| OwnedFile {
-                    name: format!("sfx/{}.sfx", index + 1),
+                    path: format!("sfx/{}.sfx", index + 1),
                     hash: format!("{:040x}", random.below(256)),
                 })
                 .collect(),

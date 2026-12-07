@@ -76,7 +76,7 @@ pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, Pi
         if let Some(held) = cart.section(path)
             && *held != section
         {
-            if !owned.iter().any(|owned| owned.name == *path) {
+            if !owned.iter().any(|owned| owned.path == *path) {
                 not_owned.push(NotOwnedFile {
                     path: path.clone(),
                     tune_number: file.tune_number,
@@ -87,7 +87,7 @@ pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, Pi
             }
         }
         owned_files.push(OwnedFile {
-            name: path.clone(),
+            path: path.clone(),
             hash: section.hash(),
         });
         cart.set_section(section);
@@ -98,13 +98,13 @@ pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, Pi
     let mut changed_leftovers = Vec::new();
     for leftover in owned
         .iter()
-        .filter(|owned| !files.iter().any(|file| file.path == owned.name))
+        .filter(|owned| !files.iter().any(|file| file.path == owned.path))
     {
-        if let Some(held) = cart.section(&leftover.name) {
+        if let Some(held) = cart.section(&leftover.path) {
             if held.hash() != leftover.hash {
-                changed_leftovers.push(leftover.name.clone());
+                changed_leftovers.push(leftover.path.clone());
             }
-            cart.remove_section(&leftover.name);
+            cart.remove_section(&leftover.path);
         }
     }
     Ok(PicotronExported {
@@ -120,7 +120,7 @@ pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, Pi
 fn is_unchanged(owned: &[OwnedFile], held: &Section) -> bool {
     owned
         .iter()
-        .any(|file| file.name == held.path() && file.hash == held.hash())
+        .any(|file| file.path == held.path() && file.hash == held.hash())
 }
 
 struct MusicFile {

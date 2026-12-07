@@ -311,7 +311,7 @@ fn renaming_a_tune_and_exporting_again_deletes_its_unedited_old_file() {
         .unwrap()
         .owned_files
         .iter()
-        .map(|file| file.name.as_str())
+        .map(|file| file.path.as_str())
         .collect();
     assert_eq!(owned, ["sfx/1.sfx", "sfx/2_boss_fight.sfx"]);
 }

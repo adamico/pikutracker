@@ -118,7 +118,7 @@ impl App {
             let mut target = target.clone();
             target
                 .owned_files
-                .retain(|file| !leftovers.contains(&file.name));
+                .retain(|file| !leftovers.contains(&file.path));
             self.project.set_picotron_target(Some(target));
         }
         self.picotron_export();

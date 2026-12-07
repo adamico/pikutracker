@@ -204,7 +204,7 @@ fn owning(mut project: Project, owned: &[OwnedFile]) -> Project {
 }
 
 fn paths(files: &[OwnedFile]) -> Vec<&str> {
-    files.iter().map(|file| file.name.as_str()).collect()
+    files.iter().map(|file| file.path.as_str()).collect()
 }
 
 #[test]
@@ -250,8 +250,8 @@ fn a_second_export_changes_only_the_files_it_owns() {
             cases_deleting_files += 1;
         }
         for file in &owned {
-            let gone = after.section(&file.name).is_none();
-            assert_eq!(gone, !written.contains(&file.name.as_str()), "case {case}");
+            let gone = after.section(&file.path).is_none();
+            assert_eq!(gone, !written.contains(&file.path.as_str()), "case {case}");
         }
         for path in written.iter().filter(|path| !paths(&owned).contains(path)) {
             let overwritten = before

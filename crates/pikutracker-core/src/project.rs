@@ -491,7 +491,7 @@ pub struct PicotronTarget {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnedFile {
-    pub name: String,
+    pub path: String,
     pub hash: String,
 }
 

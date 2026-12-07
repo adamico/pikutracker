@@ -150,7 +150,7 @@ struct PicotronTargetDocument {
 
 #[derive(Serialize, Deserialize)]
 struct OwnedFileDocument {
-    name: String,
+    path: String,
     hash: String,
 }
 
@@ -276,7 +276,7 @@ impl ProjectDocument {
                         .owned_files
                         .iter()
                         .map(|file| OwnedFileDocument {
-                            name: file.name.clone(),
+                            path: file.path.clone(),
                             hash: file.hash.clone(),
                         })
                         .collect(),
@@ -305,7 +305,7 @@ impl ProjectDocument {
                     .owned_files
                     .into_iter()
                     .map(|file| OwnedFile {
-                        name: file.name,
+                        path: file.path,
                         hash: file.hash,
                     })
                     .collect(),
