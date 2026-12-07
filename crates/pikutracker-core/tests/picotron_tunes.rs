@@ -2,12 +2,13 @@ mod picotron_support;
 mod support;
 
 use picotron_support::{
-    CART_NAME, PICOTUNES, exported, mark, music_image, new_picotron_cart, note, picotron_export,
-    project_playing, with_target,
+    CART_NAME, PICOTUNES, exported, is_set, mark, music_files, music_image, new_picotron_cart,
+    note, picotron_export, played_rows, playing_patterns, playing_tracks, plays, project_playing,
+    with_target,
 };
 use pikutracker_core::cart::Cart;
 use pikutracker_core::cart_import::import;
-use pikutracker_core::picotron_cart::{MusicImage, PicotronCart, PicotronRow};
+use pikutracker_core::picotron_cart::MusicImage;
 use pikutracker_core::project::{Project, SongRowMarks, Tune};
 use support::status_line;
 
@@ -27,20 +28,8 @@ const LOOP_BACK: SongRowMarks = SongRowMarks {
     stop: false,
 };
 
-fn music_files(cart: &[u8]) -> Vec<String> {
-    PicotronCart::read(cart)
-        .unwrap()
-        .sections()
-        .iter()
-        .map(|section| section.path().to_owned())
-        .filter(|path| path.starts_with("sfx/") && path.ends_with(".sfx"))
-        .collect()
-}
-
 fn first_pitches(image: &MusicImage) -> Vec<u8> {
-    (0..)
-        .map(|index| image.pattern(index))
-        .take_while(|pattern| pattern.channel_mask != 0)
+    playing_patterns(image)
         .map(|pattern| image.track(usize::from(pattern.tracks[0])).rows[0].pitch)
         .collect()
 }
@@ -146,36 +135,29 @@ struct Timeline {
     ticks: usize,
 }
 
-fn is_set(byte: u8) -> bool {
-    byte != PicotronRow::EMPTY
-}
-
 fn timeline(image: &MusicImage) -> Timeline {
     let mut onsets: [Vec<(usize, u8)>; SOUNDING_CHANNELS] = Default::default();
     let mut sounding: [Option<u8>; SOUNDING_CHANNELS] = [None; SOUNDING_CHANNELS];
     let mut start = 0;
-    for pattern in (0..)
-        .map(|index| image.pattern(index))
-        .take_while(|pattern| pattern.channel_mask != 0)
-    {
+    for pattern in playing_patterns(image) {
+        let tracks = playing_tracks(image, pattern);
         let mut length = 0;
         for (channel, channel_onsets) in onsets.iter_mut().enumerate() {
-            if pattern.channel_mask & (1 << channel) == 0 {
+            let Some(track) = &tracks[channel] else {
                 sounding[channel] = None;
                 continue;
-            }
-            let track = image.track(usize::from(pattern.tracks[channel]));
+            };
             let speed = usize::from(track.speed);
             if length == 0 {
                 length = usize::from(track.length) * speed;
             }
-            for (index, row) in track.rows[..usize::from(track.length)].iter().enumerate() {
-                let plays = is_set(row.volume) && row.volume > 0;
-                let held = plays && (!is_set(row.pitch) || sounding[channel] == Some(row.pitch));
-                if plays && !held && is_set(row.pitch) {
+            for (index, row) in played_rows(track).iter().enumerate() {
+                let audible = plays(row);
+                let held = audible && (!is_set(row.pitch) || sounding[channel] == Some(row.pitch));
+                if audible && !held && is_set(row.pitch) {
                     channel_onsets.push((start + index * speed, row.pitch));
                 }
-                if !plays {
+                if !audible {
                     sounding[channel] = None;
                 } else if is_set(row.pitch) {
                     sounding[channel] = Some(row.pitch);
