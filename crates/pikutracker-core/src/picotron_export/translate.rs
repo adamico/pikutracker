@@ -4,6 +4,7 @@ use crate::export::{CompiledPattern, CompiledSong};
 use crate::picotron_cart::{
     MusicImage, PATTERN_CHANNELS, PicotronPattern, PicotronRow, PicotronTrack,
 };
+use crate::project::custom_instrument_of_slot;
 
 const PITCH_OFFSET: u8 = 24;
 const VOLUME_SCALE: u8 = 8;
@@ -77,7 +78,12 @@ fn picotron_row(note: CartNote, held: bool) -> PicotronRow {
     let (pitch, instrument) = if held {
         (PicotronRow::EMPTY, PicotronRow::EMPTY)
     } else {
-        (note.pitch + PITCH_OFFSET, note.instrument)
+        let instrument = if note.custom {
+            custom_instrument_of_slot(note.instrument)
+        } else {
+            note.instrument
+        };
+        (note.pitch + PITCH_OFFSET, instrument)
     };
     PicotronRow {
         pitch,
