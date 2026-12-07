@@ -149,7 +149,7 @@ fn timeline(image: &MusicImage) -> Timeline {
             };
             let speed = usize::from(track.speed);
             if length == 0 {
-                length = usize::from(track.length) * speed;
+                length = track.played_length() * speed;
             }
             for (index, row) in played_rows(track).iter().enumerate() {
                 let audible = plays(row);
