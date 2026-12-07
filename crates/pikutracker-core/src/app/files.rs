@@ -6,7 +6,7 @@ use super::paths::{relative_path, resolved};
 use super::picotron_exporting::PendingPicotronExport;
 use super::{Action, App, Focus};
 use crate::export::Exported;
-use crate::project::Project;
+use crate::project::{PicotronTarget, Project, TargetCart};
 use crate::project_file;
 use std::path::{Path, PathBuf};
 
@@ -108,6 +108,31 @@ pub(super) fn shown_name(path: &Path) -> String {
         .unwrap_or(path.as_os_str())
         .to_string_lossy()
         .to_uppercase()
+}
+
+trait LinkedFile: Clone {
+    fn path_mut(&mut self) -> &mut String;
+}
+
+impl LinkedFile for TargetCart {
+    fn path_mut(&mut self) -> &mut String {
+        &mut self.path
+    }
+}
+
+impl LinkedFile for PicotronTarget {
+    fn path_mut(&mut self) -> &mut String {
+        &mut self.path
+    }
+}
+
+fn moved<T: LinkedFile>(
+    linked: Option<&T>,
+    new_path: impl FnOnce(&str) -> Option<String>,
+) -> Option<T> {
+    let mut linked = linked?.clone();
+    *linked.path_mut() = new_path(linked.path_mut())?;
+    Some(linked)
 }
 
 pub(super) fn folder_of(path: &Path) -> PathBuf {
@@ -377,33 +402,23 @@ impl App {
             relative_path(folder, &self.target_cart_path(path))
                 .map(|path| path.to_string_lossy().into_owned())
         };
-        if let Some(mut target) = self.project.target_cart().cloned()
-            && let Some(path) = rebased(&target.path)
-        {
-            target.path = path;
+        if let Some(target) = moved(self.project.target_cart(), rebased) {
             project.set_target_cart(Some(target));
         }
-        if let Some(mut target) = self.project.picotron_target().cloned()
-            && let Some(path) = rebased(&target.path)
-        {
-            target.path = path;
+        if let Some(target) = moved(self.project.picotron_target(), rebased) {
             project.set_picotron_target(Some(target));
         }
         project
     }
 
     fn adopt_saved_cart_path(&mut self, saved: &Project) {
-        if let (Some(saved), Some(current)) = (saved.target_cart(), self.project.target_cart()) {
-            let mut current = current.clone();
-            current.path.clone_from(&saved.path);
-            self.project.set_target_cart(Some(current));
+        let saved_cart = saved.target_cart().map(|target| target.path.clone());
+        if let Some(target) = moved(self.project.target_cart(), |_| saved_cart) {
+            self.project.set_target_cart(Some(target));
         }
-        if let (Some(saved), Some(current)) =
-            (saved.picotron_target(), self.project.picotron_target())
-        {
-            let mut current = current.clone();
-            current.path.clone_from(&saved.path);
-            self.project.set_picotron_target(Some(current));
+        let saved_picotron = saved.picotron_target().map(|target| target.path.clone());
+        if let Some(target) = moved(self.project.picotron_target(), |_| saved_picotron) {
+            self.project.set_picotron_target(Some(target));
         }
     }
 
