@@ -139,12 +139,16 @@ impl App {
                 Asked::ExportReading => self.finish_reading_target(path, &contents),
                 Asked::CartViewReading => self.show_cart_in_view(&contents),
                 Asked::PickingCart => self.finish_picking_cart(&path, &contents),
+                Asked::PicotronReading => self.finish_reading_picotron_target(path, &contents),
+                Asked::PickingPicotronCart => self.finish_picking_picotron_cart(path, &contents),
                 _ => {}
             },
             (FileResponse::Written { path }, asked) => match asked {
                 Asked::Saving(project) => self.finish_saving(path, *project),
                 Asked::ExportWriting(finished) => self.finish_writing_target(finished),
                 Asked::MakingCart => self.finish_making_cart(&path),
+                Asked::PicotronWriting(finished) => self.finish_writing_picotron_target(finished),
+                Asked::MakingPicotronCart => self.finish_making_picotron_cart(path),
                 _ => {}
             },
             (FileResponse::Renamed { .. }, Asked::SettingAsideState { state_file }) => {
@@ -199,15 +203,20 @@ impl App {
                 format!("CANNOT IMPORT {name}: {reason}")
             }
             Asked::Saving(_) => format!("CANNOT SAVE {name}: {reason}"),
-            Asked::ExportReading | Asked::ExportWriting(_) => {
+            Asked::ExportReading
+            | Asked::ExportWriting(_)
+            | Asked::PicotronReading
+            | Asked::PicotronWriting(_) => {
                 format!("CANNOT EXPORT TO {name}: {reason}")
             }
             Asked::CartViewReading => {
                 self.show_unreadable_cart_in_view(reason);
                 return;
             }
-            Asked::PickingCart => cannot_use(path, &reason),
-            Asked::MakingCart => format!("CANNOT CREATE {name}: {reason}"),
+            Asked::PickingCart | Asked::PickingPicotronCart => cannot_use(path, &reason),
+            Asked::MakingCart | Asked::MakingPicotronCart => {
+                format!("CANNOT CREATE {name}: {reason}")
+            }
             Asked::SettingAsideState { .. } => format!(
                 "CANNOT RENAME {name} TO {name}.BAD: {reason}. RECENT PROJECTS ARE NOT SAVED THIS SESSION"
             ),
@@ -297,6 +306,7 @@ impl App {
     pub(super) fn browse(&mut self, purpose: Purpose) {
         let name = match purpose {
             Purpose::TargetCart => self.new_cart_name(),
+            Purpose::PicotronTarget => self.new_picotron_cart_name(),
             _ => self
                 .project_path
                 .as_deref()
@@ -304,7 +314,9 @@ impl App {
                 .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
         };
         let directory = match purpose {
-            Purpose::TargetCart | Purpose::LocateCart => self.target_cart_folder().to_path_buf(),
+            Purpose::TargetCart | Purpose::LocateCart | Purpose::PicotronTarget => {
+                self.target_cart_folder().to_path_buf()
+            }
             Purpose::Open | Purpose::SaveAs | Purpose::Import => self.directory.clone(),
         };
         let recent = match purpose {
@@ -315,9 +327,11 @@ impl App {
                 .filter(|recent| Some(recent.as_path()) != self.project_path.as_deref())
                 .cloned()
                 .collect(),
-            Purpose::SaveAs | Purpose::Import | Purpose::TargetCart | Purpose::LocateCart => {
-                Vec::new()
-            }
+            Purpose::SaveAs
+            | Purpose::Import
+            | Purpose::TargetCart
+            | Purpose::LocateCart
+            | Purpose::PicotronTarget => Vec::new(),
         };
         let list = FileList::new(purpose, directory.clone(), name).with_recent(recent);
         self.overlays.open(Overlay::FileList(list));
@@ -331,13 +345,24 @@ impl App {
 
     fn project_saved_in(&self, folder: &Path) -> Project {
         let mut project = self.project.clone();
-        let moved = resolved(self.target_cart_folder()) != resolved(folder);
-        if let Some(mut target) = self.project.target_cart().cloned().filter(|_| moved) {
-            let cart = self.target_cart_path(&target.path);
-            if let Some(path) = relative_path(folder, &cart) {
-                target.path = path.to_string_lossy().into_owned();
-                project.set_target_cart(Some(target));
-            }
+        if resolved(self.target_cart_folder()) == resolved(folder) {
+            return project;
+        }
+        let rebased = |path: &str| {
+            relative_path(folder, &self.target_cart_path(path))
+                .map(|path| path.to_string_lossy().into_owned())
+        };
+        if let Some(mut target) = self.project.target_cart().cloned()
+            && let Some(path) = rebased(&target.path)
+        {
+            target.path = path;
+            project.set_target_cart(Some(target));
+        }
+        if let Some(mut target) = self.project.picotron_target().cloned()
+            && let Some(path) = rebased(&target.path)
+        {
+            target.path = path;
+            project.set_picotron_target(Some(target));
         }
         project
     }
@@ -347,6 +372,13 @@ impl App {
             let mut current = current.clone();
             current.path.clone_from(&saved.path);
             self.project.set_target_cart(Some(current));
+        }
+        if let (Some(saved), Some(current)) =
+            (saved.picotron_target(), self.project.picotron_target())
+        {
+            let mut current = current.clone();
+            current.path.clone_from(&saved.path);
+            self.project.set_picotron_target(Some(current));
         }
     }
 
@@ -418,6 +450,8 @@ impl App {
             Choice::LocatedCart(path) => self.locate_target_cart(&path),
             Choice::NewCart(path) => self.make_new_cart(path),
             Choice::RefusedPngNewCart => self.remark = Some(ONLY_P8_NEW_CARTS.into()),
+            Choice::PicotronTarget(path) => self.pick_picotron_cart(path),
+            Choice::NewPicotronCart(path) => self.make_new_picotron_cart(path),
             Choice::Save { path, exists: true } => {
                 let text = format!("{} EXISTS", shown_name(&path));
                 self.ask(text, OVERWRITE, Accepted::SaveOver(path));

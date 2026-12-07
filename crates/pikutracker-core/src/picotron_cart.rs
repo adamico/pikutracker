@@ -5,7 +5,8 @@ mod pod;
 mod pxu;
 
 pub use music::{
-    MUSIC_IMAGE_BYTES, MusicImage, PicotronInstrument, PicotronPattern, PicotronRow, PicotronTrack,
+    INSTRUMENT_BYTES, MUSIC_IMAGE_BYTES, MusicImage, PATTERN_CHANNELS, PicotronInstrument,
+    PicotronPattern, PicotronRow, PicotronTrack, TRACK_ROWS,
 };
 pub use pod::Pod;
 pub use pxu::{PxuVariant, Userdata};
@@ -13,6 +14,8 @@ pub use pxu::{PxuVariant, Userdata};
 use std::fmt;
 
 const HEADER: &[u8] = b"picotron cartridge";
+const NEW_CART_PREAMBLE: &[u8] = b"picotron cartridge // www.picotron.net\nversion 2\n\n";
+const NEW_CART_FOLDERS: [&str; 3] = ["gfx/", "map/", "sfx/"];
 const SECTION_MARK: &[u8] = b":: ";
 const END_PATH: &[u8] = b"[eoc]";
 const BINARY_MARK: &[u8] = b"b64$";
@@ -87,6 +90,21 @@ pub struct PicotronCart {
 }
 
 impl PicotronCart {
+    pub fn new_cart_bytes() -> Vec<u8> {
+        let cart = Self {
+            preamble: NEW_CART_PREAMBLE.to_vec(),
+            sections: NEW_CART_FOLDERS
+                .iter()
+                .map(|folder| Section {
+                    path: (*folder).to_owned(),
+                    body: Vec::new(),
+                })
+                .collect(),
+            ending: [SECTION_MARK, END_PATH, b"\n"].concat(),
+        };
+        cart.write()
+    }
+
     pub fn read(bytes: &[u8]) -> Result<Self, PicotronCartError> {
         if !bytes.starts_with(HEADER) {
             return Err(PicotronCartError::NotAPicotronCart);

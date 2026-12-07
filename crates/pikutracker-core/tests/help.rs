@@ -270,6 +270,7 @@ fn help_leaves_out_the_keys_that_work_anywhere() {
             "SAVE AS",
             "IMPORT",
             "EXPORT",
+            "PICOTRON EXPORT",
             "QUIT",
             "CART",
             "LOG",

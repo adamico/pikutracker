@@ -41,6 +41,7 @@
         // "SaveAs": "Ctrl+Shift+S",
         // "Import": "Ctrl+I",
         // "Export": "Ctrl+E",
+        // "PicotronExport": "Ctrl+Shift+E",
         // "Quit": "Ctrl+Q",
 
         // Editing

@@ -1,7 +1,7 @@
 use crate::app::{Action, Direction};
 use crate::project::TRACKS;
 
-const UNIT_ACTIONS: [Action; 46] = [
+const UNIT_ACTIONS: [Action; 47] = [
     Action::FocusNext,
     Action::FocusPrevious,
     Action::NewProject,
@@ -10,6 +10,7 @@ const UNIT_ACTIONS: [Action; 46] = [
     Action::SaveAs,
     Action::Import,
     Action::Export,
+    Action::PicotronExport,
     Action::Quit,
     Action::NewUnused,
     Action::StartSelection,

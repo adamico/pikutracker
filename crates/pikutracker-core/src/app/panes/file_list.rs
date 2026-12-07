@@ -3,6 +3,7 @@ use crate::app::Direction;
 use crate::app::files::DirectoryEntry;
 use crate::app::importing::{ImportKind, PNG_CART_EXTENSION, TEXT_CART_EXTENSION, import_kind};
 use crate::app::layout::Area;
+use crate::picotron_export::PICOTRON_CART_EXTENSION;
 use crate::screen::grid::{Grid, Style};
 use crate::screen::palette::Colour;
 use std::path::{Component, Path, PathBuf};
@@ -24,11 +25,12 @@ pub enum Purpose {
     Import,
     TargetCart,
     LocateCart,
+    PicotronTarget,
 }
 
 impl Purpose {
     pub fn takes_a_name(self) -> bool {
-        matches!(self, Self::SaveAs | Self::TargetCart)
+        matches!(self, Self::SaveAs | Self::TargetCart | Self::PicotronTarget)
     }
 
     fn lists(self, name: &str) -> bool {
@@ -36,6 +38,7 @@ impl Purpose {
             Self::Open | Self::SaveAs => is_project_file(name),
             Self::Import => import_kind(name).is_some(),
             Self::TargetCart | Self::LocateCart => import_kind(name) == Some(ImportKind::Cart),
+            Self::PicotronTarget => is_picotron_cart(name),
         }
     }
 }
@@ -50,6 +53,8 @@ pub enum Choice {
     LocatedCart(PathBuf),
     NewCart(PathBuf),
     RefusedPngNewCart,
+    PicotronTarget(PathBuf),
+    NewPicotronCart(PathBuf),
     Save { path: PathBuf, exists: bool },
 }
 
@@ -145,6 +150,7 @@ impl FileList {
         let Some(index) = self.picked.checked_sub(self.name_rows()) else {
             return match self.purpose {
                 Purpose::TargetCart => self.new_cart_choice(),
+                Purpose::PicotronTarget => self.new_picotron_cart_choice(),
                 _ => self.save_choice(),
             };
         };
@@ -162,6 +168,7 @@ impl FileList {
                 Purpose::Import => Choice::Import(self.directory.join(&row.name)),
                 Purpose::TargetCart => Choice::TargetCart(self.directory.join(&row.name)),
                 Purpose::LocateCart => Choice::LocatedCart(self.directory.join(&row.name)),
+                Purpose::PicotronTarget => Choice::PicotronTarget(self.directory.join(&row.name)),
                 Purpose::SaveAs => {
                     self.name.clone_from(&row.name);
                     self.picked = 0;
@@ -195,18 +202,35 @@ impl FileList {
         if lower.ends_with(PNG_CART_EXTENSION) {
             return Choice::RefusedPngNewCart;
         }
-        let file_name = if lower.ends_with(TEXT_CART_EXTENSION) {
+        match self.existing_or_new(TEXT_CART_EXTENSION) {
+            Ok(existing) => Choice::TargetCart(existing),
+            Err(new) => Choice::NewCart(new),
+        }
+    }
+
+    fn new_picotron_cart_choice(&self) -> Choice {
+        if self.name.is_empty() || !self.listed {
+            return Choice::Stay;
+        }
+        match self.existing_or_new(PICOTRON_CART_EXTENSION) {
+            Ok(existing) => Choice::PicotronTarget(existing),
+            Err(new) => Choice::NewPicotronCart(new),
+        }
+    }
+
+    fn existing_or_new(&self, extension: &str) -> Result<PathBuf, PathBuf> {
+        let file_name = if self.name.to_lowercase().ends_with(extension) {
             self.name.clone()
         } else {
-            format!("{}{TEXT_CART_EXTENSION}", self.name)
+            format!("{}{extension}", self.name)
         };
         let existing = self
             .rows
             .iter()
             .find(|row| !row.is_directory && row.name.eq_ignore_ascii_case(&file_name));
         match existing {
-            Some(row) => Choice::TargetCart(self.directory.join(&row.name)),
-            None => Choice::NewCart(self.directory.join(file_name)),
+            Some(row) => Ok(self.directory.join(&row.name)),
+            None => Err(self.directory.join(file_name)),
         }
     }
 
@@ -217,6 +241,7 @@ impl FileList {
             Purpose::Import => "IMPORT FILE",
             Purpose::TargetCart => "TARGET CART",
             Purpose::LocateCart => "LOCATE CART",
+            Purpose::PicotronTarget => "PICOTRON TARGET",
         };
         draw_title(grid, area.column, 0, title, true);
         let mut row = 1;
@@ -268,6 +293,10 @@ fn parent_row() -> Row {
         name: PARENT.to_owned(),
         is_directory: true,
     }
+}
+
+fn is_picotron_cart(name: &str) -> bool {
+    name.to_lowercase().ends_with(PICOTRON_CART_EXTENSION)
 }
 
 fn is_project_file(name: &str) -> bool {

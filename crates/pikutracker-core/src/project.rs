@@ -481,6 +481,11 @@ pub struct TargetCart {
     pub claimed_bytes_hash: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PicotronTarget {
+    pub path: String,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Track(usize);
 
@@ -532,6 +537,7 @@ pub struct Project {
     song_marks: Vec<SongRowMarks>,
     default_speed: u8,
     target_cart: Option<TargetCart>,
+    picotron_target: Option<PicotronTarget>,
     custom_instruments: BTreeMap<u8, CustomInstrument>,
 }
 
@@ -544,6 +550,7 @@ impl Default for Project {
             song_marks: vec![SongRowMarks::default(); SONG_ROWS],
             default_speed: DEFAULT_SPEED,
             target_cart: None,
+            picotron_target: None,
             custom_instruments: BTreeMap::new(),
         }
     }
@@ -626,6 +633,14 @@ impl Project {
 
     pub fn set_target_cart(&mut self, target_cart: Option<TargetCart>) {
         self.target_cart = target_cart;
+    }
+
+    pub const fn picotron_target(&self) -> Option<&PicotronTarget> {
+        self.picotron_target.as_ref()
+    }
+
+    pub fn set_picotron_target(&mut self, picotron_target: Option<PicotronTarget>) {
+        self.picotron_target = picotron_target;
     }
 
     pub fn custom_instruments(&self) -> impl Iterator<Item = (u8, &CustomInstrument)> {

@@ -99,7 +99,7 @@ fn changed_slots_text(changed: &Slots) -> String {
     .join(" AND ")
 }
 
-fn failure_report(
+pub(super) fn failure_report(
     cart_name: &str,
     failures: &[ExportFailure],
     hints: &ExportFailureHints,

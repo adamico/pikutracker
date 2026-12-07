@@ -58,6 +58,7 @@ pub(super) fn common_presses() -> Vec<(Key, Modifiers, Action)> {
         (Key::Char('s'), CTRL_SHIFT, Action::SaveAs),
         (Key::Char('i'), CTRL, Action::Import),
         (Key::Char('e'), CTRL, Action::Export),
+        (Key::Char('e'), CTRL_SHIFT, Action::PicotronExport),
         (Key::Char('q'), CTRL, Action::Quit),
         (Key::Char('d'), CTRL_SHIFT, Action::DeepClone),
         (Key::Char('z'), CTRL, Action::Undo),

@@ -4,16 +4,16 @@ pub const MUSIC_IMAGE_BYTES: usize = 0x40000;
 
 const PATTERNS_AT: usize = 0x100;
 const PATTERN_BYTES: usize = 20;
-const PATTERN_CHANNELS: usize = 8;
+pub const PATTERN_CHANNELS: usize = 8;
 const PATTERN_FLOW_BYTE: usize = 8;
 const PATTERN_CHANNEL_MASK_BYTE: usize = 9;
 const INSTRUMENTS_AT: usize = 0x10000;
-const INSTRUMENT_BYTES: usize = 0x200;
+pub const INSTRUMENT_BYTES: usize = 0x200;
 const INSTRUMENT_NAME_AT: usize = 0x1F0;
 const INSTRUMENT_NAME_BYTES: usize = 16;
 const TRACKS_AT: usize = 0x20000;
 const TRACK_HEADER_BYTES: usize = 8;
-const TRACK_ROWS: usize = 64;
+pub const TRACK_ROWS: usize = 64;
 const TRACK_COLUMNS: usize = 5;
 const TRACK_BYTES: usize = TRACK_HEADER_BYTES + TRACK_ROWS * TRACK_COLUMNS;
 const TRACK_SPEED_BYTE: usize = 2;
@@ -21,6 +21,11 @@ const TRACK_LOOP_START_BYTE: usize = 3;
 const TRACK_LOOP_END_BYTE: usize = 4;
 const TRACK_HEADER_TAIL_AT: usize = 5;
 const TRACK_HEADER_TAIL_BYTES: usize = TRACK_HEADER_BYTES - TRACK_HEADER_TAIL_AT;
+const MUSIC_HEADER: [u8; 0x28] = [
+    0x40, 0x00, 0x00, 0x02, 0x40, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x40, 0x00, 0x10, 0x00, 0x10, 0x00,
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PicotronPattern {
@@ -72,6 +77,13 @@ pub struct PicotronRow {
 
 impl PicotronRow {
     pub const EMPTY: u8 = 0xFF;
+    pub const BLANK: Self = Self {
+        pitch: Self::EMPTY,
+        instrument: Self::EMPTY,
+        volume: Self::EMPTY,
+        effect: 0,
+        parameter: 0,
+    };
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,6 +97,17 @@ pub struct PicotronTrack {
 }
 
 impl PicotronTrack {
+    pub fn new(length: u16, speed: u8) -> Self {
+        Self {
+            length,
+            speed,
+            loop_start: 0,
+            loop_end: 0,
+            rows: [PicotronRow::BLANK; TRACK_ROWS],
+            header_tail: [0; TRACK_HEADER_TAIL_BYTES],
+        }
+    }
+
     fn read(bytes: &[u8]) -> Self {
         let column =
             |column: usize, row: usize| bytes[TRACK_HEADER_BYTES + column * TRACK_ROWS + row];
@@ -131,6 +154,12 @@ pub struct PicotronInstrument {
 }
 
 impl PicotronInstrument {
+    pub fn new(bytes: [u8; INSTRUMENT_BYTES]) -> Self {
+        Self {
+            bytes: bytes.to_vec(),
+        }
+    }
+
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
@@ -158,6 +187,12 @@ pub struct MusicImage {
 }
 
 impl MusicImage {
+    pub fn blank() -> Self {
+        let mut bytes = vec![0; MUSIC_IMAGE_BYTES];
+        bytes[..MUSIC_HEADER.len()].copy_from_slice(&MUSIC_HEADER);
+        Self { bytes }
+    }
+
     pub fn read(bytes: &[u8]) -> Result<Self, PicotronCartError> {
         if bytes.len() == MUSIC_IMAGE_BYTES {
             Ok(Self {

@@ -17,6 +17,7 @@ mod messages;
 mod overlays;
 mod panes;
 mod paths;
+mod picotron_exporting;
 mod restructure;
 mod selection;
 mod shown;
@@ -466,6 +467,7 @@ impl App {
             Action::SaveAs => self.save_as(),
             Action::Import => self.import(),
             Action::Export => self.export(),
+            Action::PicotronExport => self.picotron_export(),
             Action::ToggleLog => self.toggle_log(),
             Action::ToggleCart => self.toggle_cart(),
             Action::Undo => self.undo(),

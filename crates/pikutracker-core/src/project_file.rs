@@ -1,18 +1,45 @@
 use crate::project::{
     CART_SLOTS, CHAIN_ENTRIES, ChainEntry, ChainId, Claim, CustomInstrument, Filters,
     InstrumentSound, MAX_FILTER_LEVEL, MAX_INSTRUMENT_NAME, MAX_STEPS, NOTE_NAMES, Phrase,
-    PhraseId, Project, SONG_ROWS, SfxInstrument, SongRowMarks, Step, TRACKS, TargetCart,
-    WAVEFORM_SAMPLES, WaveformInstrument, slot_of_custom_instrument,
+    PhraseId, PicotronTarget, Project, SONG_ROWS, SfxInstrument, SongRowMarks, Step, TRACKS,
+    TargetCart, WAVEFORM_SAMPLES, WaveformInstrument, slot_of_custom_instrument,
 };
 use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 pub type Migration = fn(&str) -> Result<String, String>;
 
-const MIGRATIONS: [Migration; FORMAT_VERSION as usize - 1] = [];
+const MIGRATIONS: [Migration; FORMAT_VERSION as usize - 1] = [with_a_picotron_target];
+
+const VERSION_FIELD: &str = "version";
+
+fn with_a_picotron_target(text: &str) -> Result<String, String> {
+    with_version(text, 2)
+}
+
+fn with_version(text: &str, version: u32) -> Result<String, String> {
+    let after_field = text
+        .match_indices(VERSION_FIELD)
+        .map(|(at, _)| at + VERSION_FIELD.len())
+        .find(|&after| text[after..].trim_start().starts_with(':'))
+        .ok_or_else(|| "NO FORMAT VERSION".to_owned())?;
+    let digits_start = after_field
+        + text[after_field..]
+            .find(|ch: char| ch.is_ascii_digit())
+            .ok_or_else(|| "NO FORMAT VERSION".to_owned())?;
+    let digits_end = digits_start
+        + text[digits_start..]
+            .find(|ch: char| !ch.is_ascii_digit())
+            .unwrap_or(text.len() - digits_start);
+    Ok(format!(
+        "{}{version}{}",
+        &text[..digits_start],
+        &text[digits_end..]
+    ))
+}
 
 const SILENT_TOKEN: &str = "--- - - -";
 const EMPTY_CELL: &str = "--";
@@ -98,6 +125,8 @@ struct ProjectDocument {
     version: u32,
     default_speed: u8,
     target_cart: Option<TargetCartDocument>,
+    #[serde(default)]
+    picotron_target: Option<PicotronTargetDocument>,
     song: Vec<SongRowDocument>,
     chains: Vec<ChainDocument>,
     phrases: Vec<PhraseDocument>,
@@ -109,6 +138,11 @@ struct TargetCartDocument {
     path: String,
     claim: ClaimDocument,
     claimed_bytes_hash: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PicotronTargetDocument {
+    path: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -223,6 +257,11 @@ impl ProjectDocument {
             version: FORMAT_VERSION,
             default_speed: project.default_speed(),
             target_cart: project.target_cart().map(TargetCartDocument::from_cart),
+            picotron_target: project
+                .picotron_target()
+                .map(|target| PicotronTargetDocument {
+                    path: target.path.clone(),
+                }),
             song,
             chains,
             phrases,
@@ -239,6 +278,10 @@ impl ProjectDocument {
             self.target_cart
                 .map(TargetCartDocument::into_cart)
                 .transpose()?,
+        );
+        project.set_picotron_target(
+            self.picotron_target
+                .map(|target| PicotronTarget { path: target.path }),
         );
 
         for row in self.song {

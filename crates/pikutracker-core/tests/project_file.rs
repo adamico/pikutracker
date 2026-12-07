@@ -1,10 +1,11 @@
 use pikutracker_core::project::{
-    ChainEntry, ChainId, Claim, CustomInstrument, Filters, InstrumentSound, PhraseId, Project,
-    SfxInstrument, SongRowMarks, Step, TargetCart, WaveformInstrument,
+    ChainEntry, ChainId, Claim, CustomInstrument, Filters, InstrumentSound, PhraseId,
+    PicotronTarget, Project, SfxInstrument, SongRowMarks, Step, TargetCart, WaveformInstrument,
 };
 use pikutracker_core::project_file::{self, FORMAT_VERSION, Migration, ProjectFileError};
 
 const FIXTURE: &str = include_str!("fixtures/project_v1.ptrk");
+const FIXTURE_V2: &str = include_str!("fixtures/project_v2.ptrk");
 
 fn step(pitch: u8, instrument: u8, volume: u8, effect: u8) -> Step {
     Step::new(pitch, instrument, volume, effect).unwrap()
@@ -134,6 +135,39 @@ fn the_comprehensive_fixture_loads_to_the_expected_project() {
     assert_eq!(project_file::parse(FIXTURE).unwrap(), fixture_project());
 }
 
+fn fixture_v2_project() -> Project {
+    let mut project = fixture_project();
+    project.set_picotron_target(Some(PicotronTarget {
+        path: "../picotron/music.p64".to_owned(),
+    }));
+    project
+}
+
+#[test]
+fn the_version_2_fixture_loads_to_the_expected_project_with_its_picotron_target() {
+    assert_eq!(
+        project_file::parse(FIXTURE_V2).unwrap(),
+        fixture_v2_project()
+    );
+}
+
+#[test]
+fn a_version_1_file_migrates_to_a_project_with_no_picotron_target() {
+    assert_eq!(FORMAT_VERSION, 2);
+    assert_eq!(
+        project_file::parse(FIXTURE).unwrap().picotron_target(),
+        None
+    );
+}
+
+#[test]
+fn a_version_1_file_saves_again_as_the_current_version() {
+    let text = project_file::write(&project_file::parse(FIXTURE).unwrap());
+
+    assert_eq!(project_file::parse(&text).unwrap(), fixture_project());
+    assert!(text.contains(&format!("version: {FORMAT_VERSION},")));
+}
+
 #[test]
 fn the_format_version_comes_first_as_an_integer() {
     let text = project_file::write(&Project::new());
@@ -200,7 +234,7 @@ fn an_empty_project_survives_a_save_and_reload() {
 
 #[test]
 fn the_fixture_project_survives_a_save_and_reload() {
-    let project = fixture_project();
+    let project = fixture_v2_project();
 
     assert_eq!(
         project_file::parse(&project_file::write(&project)).unwrap(),
@@ -239,6 +273,11 @@ fn random_step(random: &mut SeededRandom) -> Step {
 fn random_project(random: &mut SeededRandom) -> Project {
     let mut project = Project::new();
     project.set_default_speed(i32::from(random.below(255)) + 1);
+    if random.flip() {
+        project.set_picotron_target(Some(PicotronTarget {
+            path: format!("carts/{}.p64", random.below(256)),
+        }));
+    }
     for _ in 0..4 {
         let marks = SongRowMarks {
             loop_start: random.flip(),
@@ -338,15 +377,15 @@ fn a_newer_version_is_refused_with_a_clear_message() {
     assert_eq!(error, ProjectFileError::Newer { found: 99 });
     assert_eq!(
         error.to_string(),
-        "MADE BY A NEWER PIKUTRACKER: FORMAT 99, THIS VERSION READS UP TO 1"
+        "MADE BY A NEWER PIKUTRACKER: FORMAT 99, THIS VERSION READS UP TO 2"
     );
 }
 
 #[test]
 fn a_newer_version_is_refused_even_when_its_contents_are_unknown() {
-    let error = project_file::parse("(version: 2, tomorrow: [1, 2, 3])").unwrap_err();
+    let error = project_file::parse("(version: 3, tomorrow: [1, 2, 3])").unwrap_err();
 
-    assert_eq!(error, ProjectFileError::Newer { found: 2 });
+    assert_eq!(error, ProjectFileError::Newer { found: 3 });
 }
 
 #[test]

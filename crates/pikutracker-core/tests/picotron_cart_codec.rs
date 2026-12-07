@@ -1,6 +1,6 @@
 use pikutracker_core::picotron_cart::{
-    MUSIC_IMAGE_BYTES, MusicImage, PicotronCart, PicotronPattern, PicotronRow, Pod, PxuVariant,
-    Section, Userdata, base64, lz4,
+    MUSIC_IMAGE_BYTES, MusicImage, PicotronCart, PicotronPattern, PicotronRow, PicotronTrack, Pod,
+    PxuVariant, Section, Userdata, base64, lz4,
 };
 
 const PICOTUNES: &[u8] = include_bytes!("fixtures/picotron/picotunes_v1.p64");
@@ -358,4 +358,51 @@ fn removing_a_music_file_keeps_every_other_section() {
     let written = PicotronCart::read(&cart.write()).unwrap();
     assert_eq!(written.section("sfx/9_evil.sfx"), None);
     assert_eq!(written.sections().len(), 22);
+}
+
+fn picotrons_blank_music_file() -> MusicImage {
+    let cart = PicotronCart::read(PICOTUNES).unwrap();
+    let file = cart.section("sfx/0.sfx").unwrap().file().unwrap();
+    MusicImage::from_music_file(&file).unwrap()
+}
+
+#[test]
+fn a_blank_music_image_starts_with_the_header_picotron_writes() {
+    let blank = MusicImage::blank();
+
+    assert_eq!(blank.bytes().len(), MUSIC_IMAGE_BYTES);
+    assert_eq!(
+        blank.bytes()[..0x100],
+        picotrons_blank_music_file().bytes()[..0x100]
+    );
+}
+
+#[test]
+fn a_new_track_is_blank_as_picotron_makes_one() {
+    assert_eq!(
+        PicotronTrack::new(64, 16),
+        picotrons_blank_music_file().track(0)
+    );
+}
+
+fn folders(cart: &PicotronCart) -> Vec<&str> {
+    cart.sections()
+        .iter()
+        .map(Section::path)
+        .filter(|path| path.ends_with('/'))
+        .collect()
+}
+
+#[test]
+fn a_new_picotron_cart_holds_only_the_header_and_folders_picotron_writes() {
+    let bytes = PicotronCart::new_cart_bytes();
+    let new = PicotronCart::read(&bytes).unwrap();
+    let saved = PicotronCart::read(PICOTUNES).unwrap();
+
+    assert_eq!(folders(&new), folders(&saved));
+    assert_eq!(new.sections().len(), folders(&saved).len());
+    let preamble = b"picotron cartridge // www.picotron.net\nversion 2\n\n";
+    assert!(bytes.starts_with(preamble));
+    assert!(PICOTUNES.starts_with(preamble));
+    assert!(bytes.ends_with(b":: [eoc]\n"));
 }
