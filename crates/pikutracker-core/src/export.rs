@@ -47,12 +47,6 @@ pub enum ExportFailure {
         song_row: usize,
         chain_row: usize,
     },
-    TooManySfx {
-        needed: usize,
-    },
-    TooManyPatterns {
-        needed: usize,
-    },
     MissingInstrumentSlot {
         instrument: u8,
         slot: u8,
@@ -77,12 +71,6 @@ impl fmt::Display for ExportFailure {
                     formatter,
                     "NEEDS {needed} PATTERNS, THE CLAIM HAS {claimed}"
                 )
-            }
-            Self::TooManySfx { needed } => {
-                write!(formatter, "NEEDS {needed} SFX, A CART HOLDS {SLOTS}")
-            }
-            Self::TooManyPatterns { needed } => {
-                write!(formatter, "NEEDS {needed} PATTERNS, A CART HOLDS {SLOTS}")
             }
             Self::NoteOutOfRange {
                 phrase,
@@ -267,20 +255,19 @@ pub fn compile(
         failures.push(ExportFailure::EmptySong);
     }
     let song = compile_song(project, &song_patterns, &mut failures);
-    let sfx_needed = song.instruments.len() + song.sfx.len();
-    if sfx_needed > SLOTS {
-        failures.push(ExportFailure::TooManySfx { needed: sfx_needed });
-    }
-    if song.patterns.len() > SLOTS {
-        failures.push(ExportFailure::TooManyPatterns {
-            needed: song.patterns.len(),
-        });
-    }
     if failures.is_empty() {
         Ok(song)
     } else {
         Err(failures)
     }
+}
+
+pub fn fits_a_new_cart(project: &Project) -> Result<(), Vec<ExportFailure>> {
+    let whole_cart = Claim {
+        sfx: (0..SLOTS as u8).collect(),
+        first_and_last_pattern: Some((0, SLOTS as u8 - 1)),
+    };
+    export(project, &whole_cart, &Cart::new_cart_bytes()).map(|_| ())
 }
 
 pub fn needs(project: &Project) -> ExportNeeds {

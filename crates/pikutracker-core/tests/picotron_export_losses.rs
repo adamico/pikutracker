@@ -9,7 +9,7 @@ use pikutracker_core::app::{
     Action, App, Direction, FileRequest, FileResponse, KeyContext, layout,
 };
 use pikutracker_core::project::{
-    ChainId, Claim, CustomInstrument, PhraseId, Project, SongRowMarks, TargetCart,
+    ChainId, Claim, CustomInstrument, PhraseId, Project, SongRowMarks, Step, TargetCart,
 };
 use support::{HEADER, pane_text, status_line};
 
@@ -255,4 +255,63 @@ fn a_loss_in_several_tunes_is_listed_once_with_instruments_first() {
             "PHRASE 00 LOSES NOIZ ENTER GO TO PHRASE",
         ]
     );
+}
+
+fn two_tunes_needing_65_sfx_and_patterns() -> Project {
+    let steps: Vec<[Step; 1]> = (0..65u8)
+        .map(|row| [note(row % 48, 0, 1 + row / 48)])
+        .collect();
+    let phrases: Vec<(u8, &[Step])> = (0..65u8)
+        .zip(&steps)
+        .map(|(row, steps)| (row, &steps[..]))
+        .collect();
+    let song: Vec<[Option<u8>; 4]> = (0..65u8).map(|row| [Some(row), None, None, None]).collect();
+    let mut project = project_playing(&phrases, &song);
+    project.set_song_row_marks(
+        31,
+        SongRowMarks {
+            stop: true,
+            ..SongRowMarks::default()
+        },
+    );
+    project
+}
+
+fn claiming_a_whole_cart(mut project: Project) -> Project {
+    project.set_target_cart(Some(TargetCart {
+        path: "game.p8".to_owned(),
+        claim: Claim {
+            sfx: (0..64).collect(),
+            first_and_last_pattern: Some((0, 63)),
+        },
+        claimed_bytes_hash: None,
+    }));
+    project
+}
+
+#[test]
+fn a_song_too_big_for_a_cart_is_refused_though_each_tune_fits() {
+    let project = two_tunes_needing_65_sfx_and_patterns();
+    let expected = cart_export_log(claiming_a_whole_cart(project.clone()));
+    let mut app = with_target(project, CART_NAME);
+
+    let requests = picotron_export_requests(&mut app, &new_picotron_cart());
+
+    assert_eq!(requests, []);
+    assert!(
+        status_line(&app).contains("EXPORT FAILED: 2 PROBLEMS"),
+        "{}",
+        status_line(&app)
+    );
+    let shown: Vec<String> = log_lines(&app)
+        .iter()
+        .map(|line| line.trim().to_owned())
+        .collect();
+    let shown = shown.join(" ");
+    assert!(shown.contains("NEEDS 65 SFX, THE CLAIM HAS 64"), "{shown}");
+    assert!(
+        shown.contains("NEEDS 65 PATTERNS, THE CLAIM HAS 64"),
+        "{shown}"
+    );
+    assert_eq!(log_lines(&app), expected);
 }

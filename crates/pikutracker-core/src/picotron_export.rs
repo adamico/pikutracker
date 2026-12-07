@@ -133,6 +133,7 @@ struct MusicFile {
 type MusicFiles = (Vec<MusicFile>, Vec<PicotronLoss>);
 
 fn music_files(project: &Project) -> Result<MusicFiles, Vec<ExportFailure>> {
+    export::fits_a_new_cart(project)?;
     let tunes = project.tunes();
     if tunes.is_empty() {
         return Err(vec![ExportFailure::EmptySong]);

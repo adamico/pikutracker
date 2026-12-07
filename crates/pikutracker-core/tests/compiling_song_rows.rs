@@ -137,21 +137,16 @@ fn a_range_that_plays_nothing_is_refused() {
 }
 
 #[test]
-fn a_range_needing_more_than_64_sfx_or_patterns_is_refused() {
+fn a_range_needing_more_than_64_sfx_or_patterns_compiles() {
     let mut project = Project::new();
     for row in 0..65u8 {
         write_phrase(&mut project, row, 16, i32::from(row) + 1);
         place(&mut project, usize::from(row), 0, row, row);
     }
 
-    assert!(compile(&project, 1..=64).is_ok());
-    assert_eq!(
-        compile(&project, 0..=64).unwrap_err(),
-        [
-            ExportFailure::TooManySfx { needed: 65 },
-            ExportFailure::TooManyPatterns { needed: 65 },
-        ]
-    );
+    let song = compile(&project, 0..=64).unwrap();
+
+    assert_eq!((song.sfx.len(), song.patterns.len()), (65, 65));
 }
 
 #[test]
