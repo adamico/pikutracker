@@ -18,7 +18,7 @@
         ],
     )),
     song: [
-        (row: 0, tracks: "00 -- -- 01", loop_start: true),
+        (row: 0, tracks: "00 -- -- 01", loop_start: true, name: Some("title_theme")),
         (row: 1, tracks: "-- -- -- --", loop_back: true),
         (row: 2, tracks: "-- -- -- FF", loop_start: true, loop_back: true, stop: true),
     ],

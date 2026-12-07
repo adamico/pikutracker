@@ -117,6 +117,8 @@ impl Project {
         self.song[row] = [None; TRACKS];
         self.song_marks[row..].rotate_right(1);
         self.song_marks[row] = SongRowMarks::default();
+        self.tune_names[row..].rotate_right(1);
+        self.tune_names[row] = None;
     }
 
     pub fn move_song_cells(
@@ -142,6 +144,8 @@ impl Project {
         self.song[SONG_ROWS - 1] = [None; TRACKS];
         self.song_marks[row..].rotate_left(1);
         self.song_marks[SONG_ROWS - 1] = SongRowMarks::default();
+        self.tune_names[row..].rotate_left(1);
+        self.tune_names[SONG_ROWS - 1] = None;
     }
 
     pub fn unused_items(&self) -> UnusedItems {

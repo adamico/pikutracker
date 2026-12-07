@@ -296,7 +296,10 @@ const fn repeats_while_held(action: Action) -> bool {
 }
 
 const fn typing_a_name(context: KeyContext) -> bool {
-    matches!(context, KeyContext::FileName | KeyContext::InstrumentName)
+    matches!(
+        context,
+        KeyContext::FileName | KeyContext::InstrumentName | KeyContext::TuneName
+    )
 }
 
 fn typed_by(trigger: Trigger) -> bool {

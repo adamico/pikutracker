@@ -415,6 +415,7 @@ fn help_lists_the_song_panes_pc_tracker_keys() {
             ("LOOP START", "^R"),
             ("LOOP BACK", "^SHIFT+R"),
             ("STOP", "^P"),
+            ("TUNE NAME", "ALT+N"),
             ("CHANGE SPEED", "^SHIFT+T"),
             ("SCALE SPEED", "ALT+T"),
             ("PLAY", "SPACE"),
@@ -439,6 +440,7 @@ fn help_lists_the_song_panes_m8_style_keys() {
             ("LOOP START", "X+R"),
             ("LOOP BACK", "X+B"),
             ("STOP", "X+P"),
+            ("TUNE NAME", "X+N"),
             ("SCALE SPEED", "Z+T"),
         ],
     );
@@ -452,7 +454,7 @@ fn only_the_song_pane_lists_deep_clone_and_the_song_row_marks() {
         app.apply(Action::ToggleHelp);
 
         let names = help_names(&app);
-        for name in ["DEEP CLONE", "LOOP START", "LOOP BACK", "STOP"] {
+        for name in ["DEEP CLONE", "LOOP START", "LOOP BACK", "STOP", "TUNE NAME"] {
             assert!(
                 !names.iter().any(|shown| shown == name),
                 "{name} in {names:#?}"

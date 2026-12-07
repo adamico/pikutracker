@@ -18,6 +18,8 @@ const HEADER_ROWS: usize = 2;
 const MARK_COLUMN: usize = 2;
 const FIRST_TRACK_COLUMN: usize = 4;
 const TRACK_WIDTH: usize = 3;
+const TUNE_NAME_COLUMN: usize = FIRST_TRACK_COLUMN + TRACKS * TRACK_WIDTH;
+const TITLE_NAME_COLUMN: usize = 5;
 
 fn track_header(track_mix: &TrackMix, track: usize) -> (char, Style) {
     if track_mix.is_soloed(track) {
@@ -197,6 +199,12 @@ impl SongPane {
             .and_then(|playhead| playhead.chain_row)
             .map(|place| place.song_row);
         draw_title(grid, area.column, area.row, "SONG", focused);
+        let tunes = project.tunes();
+        let cursor_tune = tunes.iter().find(|tune| tune.contains(self.row));
+        if let Some(name) = cursor_tune.and_then(|tune| project.tune_name(tune.first_row())) {
+            let shown = fitted(name, area.width - TITLE_NAME_COLUMN);
+            grid.put(area.column + TITLE_NAME_COLUMN, area.row, &shown, HEADING);
+        }
         for track in 0..TRACKS {
             let column = area.column + FIRST_TRACK_COLUMN + track * TRACK_WIDTH;
             let (letter, style) = track_header(track_mix, track);
@@ -223,6 +231,13 @@ impl SongPane {
             );
             let mark = mark_text(project.song_row_marks(song_row));
             grid.put(area.column + MARK_COLUMN, row, mark, LOOP_MARK);
+            if let Some(name) = project
+                .tune_name(song_row)
+                .filter(|_| tunes.iter().any(|tune| tune.first_row() == song_row))
+            {
+                let shown = fitted(name, area.width - TUNE_NAME_COLUMN);
+                grid.put(area.column + TUNE_NAME_COLUMN, row, &shown, LOOP_MARK);
+            }
             for track in 0..TRACKS {
                 let column = area.column + FIRST_TRACK_COLUMN + track * TRACK_WIDTH;
                 let is_cursor = focused && song_row == self.row && track == self.track;
@@ -235,6 +250,13 @@ impl SongPane {
             }
         }
     }
+}
+
+fn fitted(name: &str, width: usize) -> String {
+    name.chars()
+        .take(width)
+        .collect::<String>()
+        .to_ascii_uppercase()
 }
 
 fn draw_progress_bars(

@@ -9,12 +9,14 @@ use super::panes::file_list::FileList;
 use super::panes::help::HelpList;
 use super::panes::instrument::InstrumentView;
 use super::panes::midi_dialog::MidiDialog;
+use super::tune_names::{self, TuneNameEntry};
 use crate::keymap::Keymap;
 use crate::project::Project;
 
 #[derive(Debug)]
 pub(super) enum Overlay {
     SpeedEntry(SpeedEntry),
+    TuneNameEntry(TuneNameEntry),
     Question(Question),
     MidiDialog(Box<MidiDialog>),
     FileList(FileList),
@@ -27,12 +29,16 @@ impl Overlay {
     }
 
     fn sits_on_the_status_line(&self) -> bool {
-        matches!(self, Overlay::SpeedEntry(_) | Overlay::Question(_))
+        matches!(
+            self,
+            Overlay::SpeedEntry(_) | Overlay::TuneNameEntry(_) | Overlay::Question(_)
+        )
     }
 
     fn key_context(&self, project: &Project) -> KeyContext {
         match self {
             Overlay::SpeedEntry(_) => KeyContext::SpeedEntry,
+            Overlay::TuneNameEntry(_) => KeyContext::TuneName,
             Overlay::Question(_) => KeyContext::Navigation,
             Overlay::MidiDialog(_) => KeyContext::MidiImport,
             Overlay::FileList(list) if list.purpose().takes_a_name() => KeyContext::FileName,
@@ -44,7 +50,7 @@ impl Overlay {
     fn help(&self, away_from_focus: Area) -> Option<(HelpList, Area)> {
         match self {
             Overlay::SpeedEntry(_) => Some((HelpList::SpeedEntry, away_from_focus)),
-            Overlay::Question(_) | Overlay::InstrumentView(_) => None,
+            Overlay::Question(_) | Overlay::TuneNameEntry(_) | Overlay::InstrumentView(_) => None,
             Overlay::MidiDialog(dialog) => {
                 let keys = dialog.help_list();
                 let area = if keys == HelpList::MidiDrumKit {
@@ -68,6 +74,12 @@ impl Overlay {
                 KeyContext::SpeedEntry,
                 entry.text(),
                 change_speed::APPLY,
+            )),
+            Overlay::TuneNameEntry(entry) => Some(key_hints::asked(
+                keymap,
+                KeyContext::TuneName,
+                entry.text(),
+                tune_names::NAME,
             )),
             Overlay::Question(question) => Some(key_hints::asked_or_declined(
                 keymap,
@@ -208,6 +220,7 @@ impl Overlays {
     }
 
     overlay_access!(SpeedEntry, SpeedEntry, close: close_speed_entry, take: take_speed_entry, get: speed_entry);
+    overlay_access!(TuneNameEntry, TuneNameEntry, close: close_tune_name_entry, take: take_tune_name_entry, get: tune_name_entry);
     overlay_access!(Question, Question, close: close_question, take: take_question);
     overlay_access!(MidiDialog, Box<MidiDialog>, close: close_midi_dialog, take: take_midi_dialog, get: midi_dialog);
     overlay_access!(FileList, FileList, close: close_file_list, get: file_list);

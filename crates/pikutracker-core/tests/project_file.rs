@@ -150,11 +150,12 @@ fn fixture_v2_project() -> Project {
             },
         ],
     }));
+    project.set_tune_name(0, Some("title_theme".to_owned()));
     project
 }
 
 #[test]
-fn the_version_2_fixture_loads_to_the_expected_project_with_its_picotron_target() {
+fn the_version_2_fixture_loads_to_the_expected_project_with_its_picotron_target_and_tune_name() {
     assert_eq!(
         project_file::parse(FIXTURE_V2).unwrap(),
         fixture_v2_project()
@@ -340,6 +341,12 @@ fn random_project(random: &mut SeededRandom) -> Project {
             *phrase.step_mut(index) = random_step(random);
         }
     }
+    for tune in project.tunes() {
+        if random.flip() {
+            let name = format!("tune_{}", random.below(256));
+            project.set_tune_name(tune.first_row(), Some(name));
+        }
+    }
     project
 }
 
@@ -472,4 +479,27 @@ fn values_outside_their_limits_are_refused() {
             "{from} -> {to}: {result:?}"
         );
     }
+}
+
+#[test]
+fn a_tune_name_that_could_not_be_typed_is_refused() {
+    let named = "name: Some(\"title_theme\")";
+    assert!(FIXTURE_V2.contains(named));
+    for bad in ["\"Title\"", "\"two words\"", "\"\"", "\"fifteen_letters\""] {
+        let text = FIXTURE_V2.replacen(named, &format!("name: Some({bad})"), 1);
+        let result = project_file::parse(&text);
+        assert!(
+            matches!(result, Err(ProjectFileError::Damaged(_))),
+            "{bad}: {result:?}"
+        );
+    }
+}
+
+#[test]
+fn a_tune_name_off_the_first_row_of_a_tune_is_dropped_on_opening() {
+    let text = FIXTURE_V2.replacen("stop: true)", "stop: true, name: Some(\"stray\"))", 1);
+    let project = project_file::parse(&text).unwrap();
+
+    assert_eq!(project.tune_name(2), None);
+    assert_eq!(project.tune_name(0), Some("title_theme"));
 }

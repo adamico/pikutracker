@@ -1,7 +1,7 @@
 use crate::app::{Action, Direction};
 use crate::project::TRACKS;
 
-const UNIT_ACTIONS: [Action; 47] = [
+const UNIT_ACTIONS: [Action; 48] = [
     Action::FocusNext,
     Action::FocusPrevious,
     Action::NewProject,
@@ -40,6 +40,7 @@ const UNIT_ACTIONS: [Action; 47] = [
     Action::ToggleLoopStart,
     Action::ToggleLoopBack,
     Action::ToggleStop,
+    Action::NameTune,
     Action::Confirm,
     Action::Cancel,
     Action::Backspace,

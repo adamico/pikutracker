@@ -34,8 +34,11 @@ pub enum PicotronExportError {
     UnreadableCart(PicotronCartError),
 }
 
-pub fn music_file_path(tune_number: usize) -> String {
-    format!("{MUSIC_FOLDER}{tune_number}{MUSIC_FILE_EXTENSION}")
+pub fn music_file_path(tune_number: usize, tune_name: Option<&str>) -> String {
+    match tune_name {
+        Some(name) => format!("{MUSIC_FOLDER}{tune_number}_{name}{MUSIC_FILE_EXTENSION}"),
+        None => format!("{MUSIC_FOLDER}{tune_number}{MUSIC_FILE_EXTENSION}"),
+    }
 }
 
 pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, PicotronExportError> {
@@ -105,7 +108,7 @@ fn music_files(project: &Project) -> Result<MusicFiles, Vec<ExportFailure>> {
                 losses::place_placeholders(&mut image, &song, project);
                 losses::add_losses(&mut found_losses, &song, project);
                 files.push((
-                    music_file_path(index + 1),
+                    music_file_path(index + 1, project.tune_name(tune.first_row())),
                     image.to_music_file(MUSIC_FILE_METADATA),
                 ));
             }

@@ -2,7 +2,8 @@ use crate::project::{
     CART_SLOTS, CHAIN_ENTRIES, ChainEntry, ChainId, Claim, CustomInstrument, Filters,
     InstrumentSound, MAX_FILTER_LEVEL, MAX_INSTRUMENT_NAME, MAX_STEPS, NOTE_NAMES, OwnedFile,
     Phrase, PhraseId, PicotronTarget, Project, SONG_ROWS, SfxInstrument, SongRowMarks, Step,
-    TRACKS, TargetCart, WAVEFORM_SAMPLES, WaveformInstrument, slot_of_custom_instrument,
+    TRACKS, TargetCart, WAVEFORM_SAMPLES, WaveformInstrument, is_tune_name,
+    slot_of_custom_instrument,
 };
 use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
@@ -175,6 +176,8 @@ struct SongRowDocument {
     loop_back: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     stop: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
 }
 
 #[expect(clippy::trivially_copy_pass_by_ref)]
@@ -321,6 +324,7 @@ impl ProjectDocument {
         for instrument in self.instruments {
             instrument.read_into(&mut project)?;
         }
+        project.drop_tune_names_off_tune_starts();
         Ok(project)
     }
 }
@@ -377,11 +381,13 @@ impl SongRowDocument {
             .collect();
         let marks = project.song_row_marks(row);
         let has_marks = marks != SongRowMarks::default();
-        (has_marks || cells.iter().any(Option::is_some)).then(|| Self {
+        let name = project.tune_name(row).map(str::to_owned);
+        (has_marks || name.is_some() || cells.iter().any(Option::is_some)).then(|| Self {
             row: row as u16,
             loop_start: marks.loop_start,
             loop_back: marks.loop_back,
             stop: marks.stop,
+            name,
             tracks: cells
                 .iter()
                 .map(|cell| {
@@ -418,6 +424,10 @@ impl SongRowDocument {
                 stop: self.stop,
             },
         );
+        if let Some(name) = self.name {
+            require(is_tune_name(&name), "BAD TUNE NAME")?;
+            project.set_tune_name(row, Some(name));
+        }
         Ok(())
     }
 }
