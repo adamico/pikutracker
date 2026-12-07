@@ -8,7 +8,9 @@ use picotron_support::{
 use pikutracker_core::app::{
     Action, App, Direction, FileRequest, FileResponse, KeyContext, layout,
 };
-use pikutracker_core::project::{ChainId, Claim, CustomInstrument, PhraseId, Project, TargetCart};
+use pikutracker_core::project::{
+    ChainId, Claim, CustomInstrument, PhraseId, Project, SongRowMarks, TargetCart,
+};
 use support::{HEADER, pane_text, status_line};
 
 fn log_lines(app: &App) -> Vec<String> {
@@ -216,4 +218,41 @@ fn a_refused_picotron_export_writes_nothing_and_logs_what_cart_export_logs() {
         "{expected:?}"
     );
     assert_eq!(log_lines(&app), expected);
+}
+
+#[test]
+fn a_loss_in_several_tunes_is_listed_once_with_instruments_first() {
+    let mut project = project_playing(
+        &[(0, &[note(12, 0, 5)]), (1, &[note(14, 9, 5)])],
+        &[[Some(0), None, None, None], [Some(0), Some(1), None, None]],
+    );
+    project.set_song_row_marks(
+        0,
+        SongRowMarks {
+            stop: true,
+            ..SongRowMarks::default()
+        },
+    );
+    project.set_custom_instrument(9, named("BASS"));
+    project
+        .phrase_mut(PhraseId::new(0))
+        .filters_mut()
+        .set_noiz(true);
+
+    let image = music_image(&exported(project.clone()), "sfx/2.sfx");
+    let app = exported_in_app(project);
+
+    assert_eq!(image.instrument(9).name(), "BASS");
+    assert!(
+        status_line(&app).starts_with("! EXPORTED TO MUSIC.P64: 2 FILES, 2 LOSSES."),
+        "{}",
+        status_line(&app)
+    );
+    assert_eq!(
+        log_items(&app),
+        [
+            "INSTRUMENT 9 BASS IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
+            "PHRASE 00 LOSES NOIZ ENTER GO TO PHRASE",
+        ]
+    );
 }

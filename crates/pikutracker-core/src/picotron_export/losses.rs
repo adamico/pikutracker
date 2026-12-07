@@ -29,6 +29,13 @@ impl PicotronLoss {
         }
     }
 
+    const fn listing_order(&self) -> (u8, u8) {
+        match self {
+            Self::CustomInstrument { instrument, .. } => (0, *instrument),
+            Self::Filters { .. } => (1, 0),
+        }
+    }
+
     fn is_listed_in(&self, losses: &[Self]) -> bool {
         losses.iter().any(|listed| match (self, listed) {
             (
@@ -93,6 +100,7 @@ pub(super) fn add_losses(losses: &mut Vec<PicotronLoss>, song: &CompiledSong, pr
             losses.push(loss);
         }
     }
+    losses.sort_by_key(PicotronLoss::listing_order);
 }
 
 fn filter_losses(song: &CompiledSong, project: &Project) -> Vec<PicotronLoss> {
