@@ -50,5 +50,17 @@ These choices were made when the Song was first split into Tunes ([#126](https:/
 - When the whole Song is one Tune, it runs from the first Song row that plays to the last. Empty Song rows inside it are compiled as empty patterns, as Cart Export does.
 - Tunes are found by one function of the Project, `Project::tunes`, with `Project::tune_at` for the Tune holding a Song row. Picotron Export uses it, and the Song pane's gutter and Tune name editing are meant to use it too.
 - Each Tune is compiled on its own. The refusals of every Tune are listed together, and any refusal writes nothing.
-- Until Tune names exist ([#127](https://github.com/adamico/pikutracker/issues/127)), every file is named `N.sfx`.
+- Every file was named `N.sfx` until Tune names came, as set out under Tune names below.
 - The note-timeline check plays each pattern of the file once, in order, ignoring loops. A note onset is a row with a pitch and a volume above 0, unless the row just before played the same pitch, which makes it a held note. A row with no volume, or volume 0, ends the note: the hand conversion leaves a row unset where the Project has a silent Step. Onsets are compared per channel, in Ticks, with the total Ticks.
+
+## Tune names
+
+These choices were made when Tunes got names ([#127](https://github.com/adamico/pikutracker/issues/127)).
+
+- A Tune name is set from a status-line entry, opened by Tune name (Alt+N in PcTracker, X+N in M8Style, rebound as `NameTune`), as Speed is ([ADR 0010](0010-messages-without-modal-boxes.md)). Like the Song row marks, the key works on the Song cursor's row from any pane, and Help lists it with the Song pane's keys. The entry starts from the Tune's current name; Enter sets what is typed, an empty name clears it, and Esc changes nothing. Only Enter is an edit, so setting, changing and clearing are each one undo step.
+- A name is 1 to 14 characters from `a`-`z`, `0`-`9`, `_` and `-`. Capitals are typed as lower case and other characters are ignored, so every name makes a file name that sorts and reads the same on any system. 14 is the room the Song pane's title has for it.
+- The Project keeps an optional name per Song row, beside its marks. Insert and Delete shift names with the rows and Move leaves them, as they do marks ([ADR 0021](0021-moving-rows-leaves-the-song-loop-row.md), [ADR 0023](0023-the-song-mirrors-the-carts-pattern-list.md)), so deleting a Tune's first row takes its name.
+- After every action, a name on a row that is no longer the first row of a Tune is dropped, inside that action's undo step. So a merge keeps the first name and drops the second, a split leaves the second part unnamed, and undoing the split or merge brings the dropped name back. A dropped name does not come back when the Tunes split again at the same place. The same rule runs when a `.ptrk` is opened, so a name off a Tune's first row is dropped there too.
+- The Song pane is 19 columns wide, and only 3 are free right of T4. That gutter shows the first 3 letters of the name on the Tune's first row, and the pane's title shows the whole name of the Tune under the Song cursor. The pane keeps its width, so the column budget of the other panes is unchanged.
+- Tune names are saved in `.ptrk` format version 2 as an optional `name` on the Song row, and a row with only a name is written too. The version stays 2: version 2 has not been released, so no file of it without the field can be in anyone's hands, and a version 2 file without names still reads as before. A name that could not be typed is refused as damage. Version 1 files migrate as before, with no names.
+

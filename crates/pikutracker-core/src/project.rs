@@ -5,7 +5,7 @@ mod usage;
 
 pub(crate) use change::ProjectChange;
 pub use song_order::SongRowMarks;
-pub use tunes::Tune;
+pub use tunes::{MAX_TUNE_NAME, Tune, is_tune_name, is_tune_name_char};
 pub use usage::UnusedItems;
 
 use std::collections::BTreeMap;
@@ -537,6 +537,7 @@ pub struct Project {
     chains: Vec<Chain>,
     song: Vec<[Option<ChainId>; TRACKS]>,
     song_marks: Vec<SongRowMarks>,
+    tune_names: Vec<Option<String>>,
     default_speed: u8,
     target_cart: Option<TargetCart>,
     picotron_target: Option<PicotronTarget>,
@@ -550,6 +551,7 @@ impl Default for Project {
             chains: vec![Chain::default(); ID_COUNT],
             song: vec![[None; TRACKS]; SONG_ROWS],
             song_marks: vec![SongRowMarks::default(); SONG_ROWS],
+            tune_names: vec![None; SONG_ROWS],
             default_speed: DEFAULT_SPEED,
             target_cart: None,
             picotron_target: None,

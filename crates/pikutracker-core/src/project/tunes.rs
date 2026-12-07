@@ -1,6 +1,16 @@
 use super::{Project, SONG_ROWS};
 use std::ops::RangeInclusive;
 
+pub const MAX_TUNE_NAME: usize = 14;
+
+pub const fn is_tune_name_char(ch: char) -> bool {
+    ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, '_' | '-')
+}
+
+pub fn is_tune_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().count() <= MAX_TUNE_NAME && name.chars().all(is_tune_name_char)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tune {
     first_row: usize,
@@ -45,6 +55,26 @@ impl Project {
 
     pub fn tune_at(&self, row: usize) -> Option<Tune> {
         self.tunes().into_iter().find(|tune| tune.contains(row))
+    }
+
+    pub fn tune_name(&self, row: usize) -> Option<&str> {
+        self.tune_names.get(row)?.as_deref()
+    }
+
+    pub fn set_tune_name(&mut self, row: usize, name: Option<String>) {
+        self.tune_names[row] = name.filter(|name| is_tune_name(name));
+    }
+
+    pub fn drop_tune_names_off_tune_starts(&mut self) {
+        if self.tune_names.iter().all(Option::is_none) {
+            return;
+        }
+        let starts: Vec<usize> = self.tunes().iter().map(|tune| tune.first_row).collect();
+        for (row, name) in self.tune_names.iter_mut().enumerate() {
+            if !starts.contains(&row) {
+                *name = None;
+            }
+        }
     }
 
     fn tunes_by_marks(&self) -> Vec<Tune> {

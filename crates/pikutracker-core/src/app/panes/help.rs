@@ -143,6 +143,7 @@ const SONG_KEYS: &[Entry] = &[
     Entry::named(Keys::Of(&[Action::ToggleLoopStart])),
     Entry::named(Keys::Of(&[Action::ToggleLoopBack])),
     Entry::named(Keys::Of(&[Action::ToggleStop])),
+    Entry::named(Keys::Of(&[Action::NameTune])),
     Entry::named(Keys::Of(&[Action::Undo])),
     Entry::named(Keys::Of(&[Action::Redo])),
     Entry::named(Keys::Of(&[Action::ChangeSpeed])),

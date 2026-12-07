@@ -34,6 +34,7 @@ pub(crate) struct ProjectChange {
     chains: Vec<(usize, Swap<Chain>)>,
     song_rows: Vec<(usize, Swap<[Option<ChainId>; TRACKS]>)>,
     song_marks: Vec<(usize, Swap<SongRowMarks>)>,
+    tune_names: Vec<(usize, Swap<Option<String>>)>,
     default_speed: Option<Swap<u8>>,
     target_cart: Option<Swap<Option<TargetCart>>>,
     custom_instruments: Vec<(u8, Swap<Option<CustomInstrument>>)>,
@@ -84,6 +85,7 @@ impl ProjectChange {
             chains: changed_items(&before.chains, &after.chains),
             song_rows: changed_items(&before.song, &after.song),
             song_marks: changed_items(&before.song_marks, &after.song_marks),
+            tune_names: changed_items(&before.tune_names, &after.tune_names),
             default_speed: Swap::between(&before.default_speed, &after.default_speed),
             target_cart,
             custom_instruments,
@@ -114,6 +116,9 @@ impl ProjectChange {
         }
         for (index, swap) in &self.song_marks {
             project.song_marks[*index] = *swap.value(way);
+        }
+        for (index, swap) in &self.tune_names {
+            project.tune_names[*index].clone_from(swap.value(way));
         }
         if let Some(swap) = &self.default_speed {
             project.default_speed = *swap.value(way);
