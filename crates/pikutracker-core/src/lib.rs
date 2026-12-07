@@ -6,6 +6,7 @@ pub mod keymap;
 pub mod midi_import;
 pub mod multitrack;
 pub mod pen;
+pub mod picotron_cart;
 pub mod player;
 pub mod project;
 pub mod project_file;
