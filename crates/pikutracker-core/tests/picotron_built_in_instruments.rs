@@ -10,7 +10,9 @@ const VOLUME_BYTE: usize = 0x05;
 const TUNE_BYTE: usize = 0x0D;
 const BEND_BYTE: usize = 0x11;
 const WAVE_POSITION_BYTE: usize = 0x15;
-const WAVETABLE_BYTE: usize = 0x18;
+const BYTE_0X18: usize = 0x18;
+const KIND_MASK: u8 = 0x0F;
+const WAVETABLE_SHIFT: u8 = 4;
 const WAVETABLE_DESCRIPTORS: std::ops::Range<usize> = 0x1E0..0x1E8;
 const OSCILLATOR_KIND: u8 = 0x02;
 const FILTER_KIND: u8 = 0x08;
@@ -24,10 +26,18 @@ fn instrument(slot: usize) -> PicotronInstrument {
     exported_image().instrument(slot)
 }
 
+fn kind(node: &[u8]) -> u8 {
+    node[KIND_BYTE] & KIND_MASK
+}
+
+fn wavetable(node: &[u8]) -> u8 {
+    node[KIND_BYTE] >> WAVETABLE_SHIFT
+}
+
 fn oscillators(instrument: &PicotronInstrument) -> Vec<Vec<u8>> {
     nodes(instrument)
         .into_iter()
-        .filter(|node| node[KIND_BYTE] == OSCILLATOR_KIND)
+        .filter(|node| kind(node) == OSCILLATOR_KIND)
         .collect()
 }
 
@@ -74,7 +84,7 @@ fn the_five_plain_shapes_sit_at_evenly_spaced_wave_positions_of_the_default_wave
         .map(|slot| {
             let oscillators = oscillators(&image.instrument(slot));
             assert_eq!(oscillators.len(), 1, "slot {slot}");
-            assert_eq!(oscillators[0][WAVETABLE_BYTE], 0, "slot {slot}");
+            assert_eq!(wavetable(&oscillators[0]), 0, "slot {slot}");
             oscillators[0][WAVE_POSITION_BYTE]
         })
         .collect();
@@ -122,15 +132,16 @@ fn noise_reads_picotrons_noise_wavetable_through_a_filter() {
 
     let nodes = nodes(&noise);
     let oscillators: Vec<usize> = (0..nodes.len())
-        .filter(|&index| nodes[index][KIND_BYTE] == OSCILLATOR_KIND)
+        .filter(|&index| kind(&nodes[index]) == OSCILLATOR_KIND)
         .collect();
     let filters: Vec<&Vec<u8>> = nodes
         .iter()
-        .filter(|node| node[KIND_BYTE] == FILTER_KIND)
+        .filter(|node| kind(node) == FILTER_KIND)
         .collect();
 
     assert_eq!(oscillators.len(), 1);
-    assert_eq!(nodes[oscillators[0]][WAVETABLE_BYTE], 1);
+    assert_eq!(wavetable(&nodes[oscillators[0]]), 1);
+    assert_eq!(nodes[oscillators[0]][BYTE_0X18], 0);
     assert_eq!(filters.len(), 1);
     assert_eq!(usize::from(filters[0][PARENT_BYTE]), oscillators[0]);
 }
