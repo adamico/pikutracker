@@ -37,10 +37,21 @@ These choices were made with the first end-to-end Picotron Export ([#124](https:
 - Picotron Export is Ctrl+Shift+E in both Presets and is rebound as `PicotronExport` in `config.ron`. Its label, PICOTRON EXPORT, is its Action name, so every key hint and Help line that names it shows the active key ([ADR 0028](0028-key-hints-name-the-active-keys.md)). Help lists the keys of the focused pane, so it leaves Picotron Export out, as it leaves out Cart Export and every other key that works anywhere.
 - With no Picotron Target, the File list opens on the Project's folder, titled PICOTRON TARGET. It lists `.p64` files and offers a name, starting from the Project's file name. A name without `.p64` gets it, and the name of a listed file picks that file. Cart Export's Cart view stays Cart Export's own.
 - A new Picotron Cart is Picotron's header lines and its `gfx/`, `map/` and `sfx/` folders, as Picotron writes them in a new cart. It is written first. Only once it is on disk does it become the Picotron Target, and the Export then carries on into it. A picked file that is not a Picotron Cart is refused and does not become the Picotron Target.
-- Music files go in `sfx/`, as Picotron keeps its own. Until Tunes are found ([#126](https://github.com/adamico/pikutracker/issues/126)), the whole Song is written as `sfx/1.sfx`.
+- Music files go in `sfx/`, as Picotron keeps its own. Each Tune is written as `sfx/N.sfx`, as set out under Tunes below.
 - A music image starts blank: the 40-byte header that every music file Picotron saved begins with, then zeros. Its pod metadata is a bare `pod`, with no dates, since the App core keeps no clock.
 - The Built-in Instruments are written as Picotron's default instrument, the root node, one oscillator, the default envelope and the default wavetable descriptors that Picotron puts in every slot of a new music file, with the table's fields set in it. The byte places were read from music files Picotron saved: the WAVE position, the tune in semitones, the bend, the volume, the wavetable number and a filter node. Some meanings are assumed and are checked in Picotron with the rest of the encoding ([#130](https://github.com/adamico/pikutracker/issues/130)): the bend counts 1/256 of a semitone, a second oscillator hangs under the first, a filter hangs under the oscillator it filters, and its cutoff is a placeholder.
 - The Picotron Target is saved in `.ptrk` format version 2 as `picotron_target`, a path relative to the `.ptrk` that Save As rebases into the new folder, as it does for the Target Cart. A version 1 file migrates by raising its version, since it has no Picotron Target. Setting the Picotron Target is not an edit: it stays out of undo, as the Claimed-bytes hash does ([ADR 0017](0017-edits-and-their-undo.md)), but the Project then has unsaved changes so that the link is kept.
+
+## Tunes
+
+These choices were made when the Song was first split into Tunes ([#126](https://github.com/adamico/pikutracker/issues/126)).
+
+- A Tune holds only Song rows that play. An empty Song row ends the Tune before it and belongs to no Tune, so Song rows after the last one that plays are never exported. A Loop back on a row that also has a Stop does not jump, as in playback, so it cannot make the whole Song one Tune.
+- When the whole Song is one Tune, it runs from the first Song row that plays to the last. Empty Song rows inside it are compiled as empty patterns, as Cart Export does.
+- Tunes are found by one function of the Project, `Project::tunes`, with `Project::tune_at` for the Tune holding a Song row. Picotron Export uses it, and the Song pane's gutter and Tune name editing are meant to use it too.
+- Each Tune is compiled on its own. The refusals of every Tune are listed together, and any refusal writes nothing.
+- Until Tune names exist ([#127](https://github.com/adamico/pikutracker/issues/127)), every file is named `N.sfx`.
+- The note-timeline check plays each pattern of the file once, in order, ignoring loops. A note onset is a row with a pitch and a volume above 0, unless the row just before played the same pitch, which makes it a held note. A row with no volume, or volume 0, ends the note: the hand conversion leaves a row unset where the Project has a silent Step. Onsets are compared per channel, in Ticks, with the total Ticks.
 
 ## Note and pattern mapping
 
