@@ -2,10 +2,10 @@ mod picotron_support;
 mod support;
 
 use picotron_support::{
-    CART_NAME, mark, new_picotron_cart, note, picotron_export, project_playing, with_target,
+    CART_NAME, mark, music_files, new_picotron_cart, note, picotron_export, project_playing,
+    with_target,
 };
 use pikutracker_core::app::{Action, App, Direction, layout};
-use pikutracker_core::picotron_cart::PicotronCart;
 use pikutracker_core::project::{ChainId, Project, SongRowMarks};
 use support::{apply, status_line};
 
@@ -271,16 +271,6 @@ fn moving_song_rows_leaves_a_name_on_its_song_row() {
     assert_eq!(app.project().song_cell(3, 0), Some(ChainId::new(2)));
     assert_eq!(app.project().tune_name(2), Some("boss"));
     assert_eq!(app.project().tune_name(3), None);
-}
-
-fn music_files(cart: &[u8]) -> Vec<String> {
-    PicotronCart::read(cart)
-        .unwrap()
-        .sections()
-        .iter()
-        .map(|section| section.path().to_owned())
-        .filter(|path| path.ends_with(".sfx"))
-        .collect()
 }
 
 #[test]

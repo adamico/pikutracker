@@ -1,7 +1,10 @@
 #![allow(dead_code)]
 
 use pikutracker_core::app::{Action, App, DirectoryEntry, FileRequest, FileResponse};
-use pikutracker_core::picotron_cart::{MusicImage, PicotronCart, PicotronInstrument};
+use pikutracker_core::picotron_cart::{
+    MusicImage, PATTERN_CHANNELS, PicotronCart, PicotronInstrument, PicotronPattern, PicotronRow,
+    PicotronTrack,
+};
 use pikutracker_core::project::{
     ChainEntry, ChainId, PhraseId, PicotronTarget, Project, SongRowMarks, Step,
 };
@@ -82,6 +85,23 @@ pub fn one_write(app: &mut App) -> (PathBuf, Vec<u8>) {
     (path.clone(), contents.clone())
 }
 
+pub fn new_picotron_cart_write(app: &mut App, name: &str) -> (PathBuf, Vec<u8>) {
+    app.apply(Action::PicotronExport);
+    answer_listing(app, &[]);
+    type_name(app, name);
+    app.apply(Action::Confirm);
+    one_write(app)
+}
+
+pub fn exported_into_a_new_picotron_cart(app: &mut App, name: &str) -> Vec<u8> {
+    let (path, _) = new_picotron_cart_write(app, name);
+    app.receive_file(FileResponse::Written { path });
+    let (path, cart) = one_write(app);
+    assert_eq!(path, in_folder(&format!("{name}.p64")));
+    app.receive_file(FileResponse::Written { path });
+    cart
+}
+
 pub fn picotron_export_requests(app: &mut App, cart: &[u8]) -> Vec<FileRequest> {
     app.apply(Action::PicotronExport);
     let path = in_folder(CART_NAME);
@@ -115,6 +135,44 @@ pub fn music_image(cart: &[u8], path: &str) -> MusicImage {
     let cart = PicotronCart::read(cart).unwrap();
     let file = cart.section(path).unwrap().file().unwrap();
     MusicImage::from_music_file(&file).unwrap()
+}
+
+pub fn music_files(cart: &[u8]) -> Vec<String> {
+    PicotronCart::read(cart)
+        .unwrap()
+        .sections()
+        .iter()
+        .map(|section| section.path().to_owned())
+        .filter(|path| path.starts_with("sfx/") && path.ends_with(".sfx"))
+        .collect()
+}
+
+pub fn playing_patterns(image: &MusicImage) -> impl Iterator<Item = PicotronPattern> + '_ {
+    (0..)
+        .map(|index| image.pattern(index))
+        .take_while(|pattern| pattern.channel_mask != 0)
+}
+
+pub fn playing_tracks(
+    image: &MusicImage,
+    pattern: PicotronPattern,
+) -> [Option<PicotronTrack>; PATTERN_CHANNELS] {
+    std::array::from_fn(|channel| {
+        (pattern.channel_mask & (1 << channel) != 0)
+            .then(|| image.track(usize::from(pattern.tracks[channel])))
+    })
+}
+
+pub fn played_rows(track: &PicotronTrack) -> &[PicotronRow] {
+    &track.rows[..usize::from(track.length)]
+}
+
+pub fn is_set(byte: u8) -> bool {
+    byte != PicotronRow::EMPTY
+}
+
+pub fn plays(row: &PicotronRow) -> bool {
+    is_set(row.volume) && row.volume > 0
 }
 
 pub fn new_picotron_cart() -> Vec<u8> {

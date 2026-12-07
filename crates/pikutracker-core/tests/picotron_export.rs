@@ -3,8 +3,8 @@ mod support;
 
 use picotron_support::{
     CART_NAME, MUSIC_FILE, PICOTUNES, answer_listing, exported, in_folder, music_image,
-    new_picotron_cart, note, one_write, picotron_export, picotron_export_requests, project_playing,
-    type_name, with_target,
+    new_picotron_cart, new_picotron_cart_write, note, one_write, picotron_export,
+    picotron_export_requests, project_playing, type_name, with_target,
 };
 use pikutracker_core::app::layout;
 use pikutracker_core::app::{
@@ -78,13 +78,9 @@ fn without_a_picotron_target_picotron_export_lists_the_picotron_carts() {
 #[test]
 fn a_typed_name_writes_a_new_picotron_cart_before_it_becomes_the_target() {
     let mut app = without_a_target();
-    app.apply(Action::PicotronExport);
-    answer_listing(&mut app, &[]);
 
-    type_name(&mut app, "tune");
-    app.apply(Action::Confirm);
+    let (path, contents) = new_picotron_cart_write(&mut app, "tune");
 
-    let (path, contents) = one_write(&mut app);
     assert_eq!(path, in_folder("tune.p64"));
     assert_eq!(contents, new_picotron_cart());
     assert_eq!(app.project().picotron_target(), None);
@@ -108,11 +104,7 @@ fn a_typed_name_writes_a_new_picotron_cart_before_it_becomes_the_target() {
 #[test]
 fn a_failed_new_picotron_cart_leaves_no_picotron_target() {
     let mut app = without_a_target();
-    app.apply(Action::PicotronExport);
-    answer_listing(&mut app, &[]);
-    type_name(&mut app, "tune");
-    app.apply(Action::Confirm);
-    let (path, _) = one_write(&mut app);
+    let (path, _) = new_picotron_cart_write(&mut app, "tune");
 
     app.receive_file(FileResponse::Failed {
         path,
