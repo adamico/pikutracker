@@ -176,7 +176,7 @@ pub fn plays(row: &PicotronRow) -> bool {
 }
 
 pub fn new_picotron_cart() -> Vec<u8> {
-    b"picotron cartridge // www.picotron.net\nversion 2\n\n:: gfx/\n:: map/\n:: sfx/\n:: [eoc]\n"
+    b"picotron cartridge // www.picotron.net\nversion 2\n\n:: gfx/\n:: map/\n:: sfx/\n:: main.lua\n--[[pod_format=\"raw\"]]\n\n:: [eoc]\n"
         .to_vec()
 }
 

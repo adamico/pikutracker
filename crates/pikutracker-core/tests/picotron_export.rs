@@ -96,7 +96,7 @@ fn a_typed_name_writes_a_new_picotron_cart_before_it_becomes_the_target() {
         .iter()
         .map(|section| section.path())
         .collect();
-    assert_eq!(paths, ["gfx/", "map/", "sfx/", MUSIC_FILE]);
+    assert_eq!(paths, ["gfx/", "map/", "sfx/", "main.lua", MUSIC_FILE]);
     app.receive_file(FileResponse::Written { path });
     assert!(status_line(&app).starts_with("EXPORTED TO TUNE.P64: 1 FILE."));
 }

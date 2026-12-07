@@ -88,6 +88,19 @@ fn after_picotron_export_the_target_lists_each_written_file_with_a_hash() {
 }
 
 #[test]
+fn exporting_again_leaves_main_lua_as_it_is_and_unowned() {
+    let (mut app, cart) = exported_two_tunes();
+    let mut edited = PicotronCart::read(&cart).unwrap();
+    edited.set_section(Section::binary("main.lua", b"print(\"hi\")"));
+    let edited = edited.write();
+
+    let again = picotron_export(&mut app, &edited);
+
+    assert_eq!(again, edited);
+    assert_eq!(owned_names(&app), ["sfx/1.sfx", "sfx/2.sfx"]);
+}
+
+#[test]
 fn the_owned_files_survive_a_save_and_reload() {
     let (app, _) = exported_two_tunes();
 
@@ -218,7 +231,10 @@ fn an_unedited_file_that_no_longer_matches_a_tune_is_deleted() {
 
     let written = picotron_export(&mut app, &cart);
 
-    assert_eq!(sections(&written), ["gfx/", "map/", "sfx/", "sfx/1.sfx"]);
+    assert_eq!(
+        sections(&written),
+        ["gfx/", "map/", "sfx/", "main.lua", "sfx/1.sfx"]
+    );
     assert_eq!(owned_names(&app), ["sfx/1.sfx"]);
 }
 
@@ -257,7 +273,10 @@ fn enter_deletes_the_edited_leftover() {
 
     let (path, written) = one_write(&mut app);
     app.receive_file(FileResponse::Written { path });
-    assert_eq!(sections(&written), ["gfx/", "map/", "sfx/", "sfx/1.sfx"]);
+    assert_eq!(
+        sections(&written),
+        ["gfx/", "map/", "sfx/", "main.lua", "sfx/1.sfx"]
+    );
     assert_eq!(owned_names(&app), ["sfx/1.sfx"]);
 }
 
