@@ -51,7 +51,9 @@ fn failure_hint(failure: ExportFailure, hints: &ExportFailureHints) -> Option<&s
         | ExportFailure::MissingInstrumentSlot { .. } => Some(&hints.edit_claim),
         ExportFailure::NoteOutOfRange { .. } => Some(&hints.go_to_note),
         ExportFailure::EmptySong => Some(&hints.go_to_song),
-        ExportFailure::UnreadableCart(_) => None,
+        ExportFailure::TooManySfx { .. }
+        | ExportFailure::TooManyPatterns { .. }
+        | ExportFailure::UnreadableCart(_) => None,
     }
 }
 
