@@ -627,6 +627,26 @@ fn an_sfx_instrument_with_len_keeps_only_the_steps_inside_len() {
 }
 
 #[test]
+fn an_sfx_instrument_looping_past_step_32_saves_and_opens_with_its_loop() {
+    let mut instrument = TestSfx::with_pitches(2, &[24]);
+    instrument.loop_start = 0;
+    instrument.loop_end = 40;
+    let cart = TestCart {
+        sfx: vec![melody_on_sfx_1(), instrument],
+        patterns: vec![pattern([Some(0), None, None, None])],
+    };
+    let (project, _) = imported(&cart);
+
+    let reopened = project_file::parse(&project_file::write(&project)).unwrap();
+
+    let Some(InstrumentSound::Sfx(sfx)) = reopened.custom_instrument(9).map(|i| &i.sound) else {
+        panic!("no SFX Instrument 09");
+    };
+    assert_eq!((sfx.loop_start, sfx.loop_end), (0, 40));
+    assert_eq!(reopened, project);
+}
+
+#[test]
 fn an_instrument_sfx_that_a_pattern_plays_directly_is_also_a_phrase() {
     let cart = TestCart {
         sfx: vec![melody_on_sfx_1(), TestSfx::with_pitches(4, &[24, 31])],

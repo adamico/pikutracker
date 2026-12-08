@@ -407,6 +407,11 @@ impl Chain {
     }
 }
 
+/// PICO-8 reads bit 7 of an SFX's loop start as "this is a Waveform
+/// instrument", so an SFX Instrument's loop start stays below it. Its loop end
+/// may be any byte: past step 32 the loop plays silence, as PICO-8 does.
+pub const MAX_SFX_INSTRUMENT_LOOP_START: u8 = 0x7F;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SfxInstrument {
     pub steps: Vec<Step>,

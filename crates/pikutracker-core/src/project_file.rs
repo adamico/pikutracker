@@ -1,9 +1,9 @@
 use crate::project::{
     CART_SLOTS, CHAIN_ENTRIES, ChainEntry, ChainId, Claim, CustomInstrument, Filters,
-    InstrumentSound, MAX_FILTER_LEVEL, MAX_INSTRUMENT_NAME, MAX_STEPS, NOTE_NAMES, OwnedFile,
-    Phrase, PhraseId, PicotronTarget, Project, SONG_ROWS, SfxInstrument, SongRowMarks, Step,
-    TRACKS, TargetCart, WAVEFORM_SAMPLES, WaveformInstrument, is_tune_name,
-    slot_of_custom_instrument,
+    InstrumentSound, MAX_FILTER_LEVEL, MAX_INSTRUMENT_NAME, MAX_SFX_INSTRUMENT_LOOP_START,
+    MAX_STEPS, NOTE_NAMES, OwnedFile, Phrase, PhraseId, PicotronTarget, Project, SONG_ROWS,
+    SfxInstrument, SongRowMarks, Step, TRACKS, TargetCart, WAVEFORM_SAMPLES, WaveformInstrument,
+    is_tune_name, slot_of_custom_instrument,
 };
 use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
@@ -594,7 +594,7 @@ impl SfxDocument {
         )?;
         require(self.speed >= 1, "SFX INSTRUMENT SPEED IS 0")?;
         require(
-            usize::from(self.loop_start) <= MAX_STEPS && usize::from(self.loop_end) <= MAX_STEPS,
+            self.loop_start <= MAX_SFX_INSTRUMENT_LOOP_START,
             "SFX INSTRUMENT LOOP IS OUT OF RANGE",
         )?;
         Ok(SfxInstrument {
