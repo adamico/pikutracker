@@ -468,7 +468,11 @@ fn values_outside_their_limits_are_refused() {
         ("id: 15,\n            name", "id: 16,\n            name"),
         ("\"BASS\"", "\"THIRTEEN CHAR\""),
         ("steps: [\"C-2 3 5 0\", \"G-2 3 4 1\"]", "steps: []"),
-        ("loop_end: 2", "loop_end: 33"),
+        (
+            "loop_start: 1,\n                loop_end: 2",
+            "loop_start: 128,\n                loop_end: 200",
+        ),
+        ("loop_end: 2", "loop_end: 256"),
         ("-128, 127, 0,", "-128, 127,"),
     ];
 
@@ -502,4 +506,19 @@ fn a_tune_name_off_the_first_row_of_a_tune_is_dropped_on_opening() {
 
     assert_eq!(project.tune_name(2), None);
     assert_eq!(project.tune_name(0), Some("title_theme"));
+}
+
+#[test]
+fn an_sfx_instrument_loop_can_reach_any_value_pico8_plays_as_an_sfx() {
+    let text = fixture_with(
+        "loop_start: 1,\n                loop_end: 2",
+        "loop_start: 127,\n                loop_end: 255",
+    );
+
+    let project = project_file::parse(&text).unwrap();
+
+    let Some(InstrumentSound::Sfx(sfx)) = project.custom_instrument(8).map(|i| &i.sound) else {
+        panic!("no SFX Instrument 08");
+    };
+    assert_eq!((sfx.loop_start, sfx.loop_end), (127, 255));
 }

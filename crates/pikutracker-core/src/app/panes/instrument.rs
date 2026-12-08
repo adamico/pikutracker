@@ -2,8 +2,9 @@ use super::phrase::{STEP_CELLS, STEP_HEADING, StepCell, step_texts};
 use super::{HEADING, VALUE, draw_row_label, draw_styled_value, draw_title, stepped, typed_value};
 use crate::app::{Action, Direction, KeyContext};
 use crate::project::{
-    CustomInstrument, Filters, InstrumentSound, MAX_FILTER_LEVEL, MAX_INSTRUMENT_NAME, MAX_STEPS,
-    Project, SEMITONES_PER_OCTAVE, SfxInstrument, Step, WAVEFORM_SAMPLES, WaveformInstrument,
+    CustomInstrument, Filters, InstrumentSound, MAX_FILTER_LEVEL, MAX_INSTRUMENT_NAME,
+    MAX_SFX_INSTRUMENT_LOOP_START, MAX_STEPS, Project, SEMITONES_PER_OCTAVE, SfxInstrument, Step,
+    WAVEFORM_SAMPLES, WaveformInstrument,
 };
 use crate::screen::grid::Grid;
 
@@ -24,7 +25,6 @@ const COARSE_LENGTH: i32 = 4;
 const COARSE_SAMPLE: i32 = 16;
 const MIN_SPEED: i32 = 1;
 const MAX_SPEED: i32 = 255;
-const MAX_LOOP: i32 = MAX_STEPS as i32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Field {
@@ -286,8 +286,10 @@ impl InstrumentView {
                 let length = value.clamp(1, MAX_STEPS as i32) as usize;
                 sfx.steps.resize(length, Step::default());
             }
-            Field::LoopStart => sfx.loop_start = value.clamp(0, MAX_LOOP) as u8,
-            Field::LoopEnd => sfx.loop_end = value.clamp(0, MAX_LOOP) as u8,
+            Field::LoopStart => {
+                sfx.loop_start = value.clamp(0, i32::from(MAX_SFX_INSTRUMENT_LOOP_START)) as u8
+            }
+            Field::LoopEnd => sfx.loop_end = value.clamp(0, i32::from(u8::MAX)) as u8,
             Field::Noiz => filters.set_noiz(value > 0),
             Field::Buzz => filters.set_buzz(value > 0),
             Field::Detune => filters.set_detune(value),

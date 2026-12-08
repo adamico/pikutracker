@@ -405,6 +405,21 @@ fn an_sfx_instrument_edits_speed_length_and_loop() {
 }
 
 #[test]
+fn an_sfx_instrument_loop_reaches_every_value_pico8_plays_as_an_sfx() {
+    let mut app = instrument_view(0x08);
+    apply(&mut app, &[DOWN, DOWN, RIGHT, RIGHT]);
+    apply(&mut app, &typed(0xFF));
+    app.apply(RIGHT);
+    apply(&mut app, &typed(0x28));
+
+    assert_eq!(
+        (sfx(&app, 0x08).loop_start, sfx(&app, 0x08).loop_end),
+        (0x7F, 0x28)
+    );
+    assert_eq!(lines(&app)[4], "SPD 10  LEN 10  LOOP 7F TO[28]");
+}
+
+#[test]
 fn an_sfx_instrument_has_1_to_32_steps() {
     let mut app = instrument_view(0x08);
     apply(&mut app, &[DOWN, DOWN, RIGHT]);

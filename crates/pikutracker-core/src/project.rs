@@ -407,6 +407,8 @@ impl Chain {
     }
 }
 
+pub const MAX_SFX_INSTRUMENT_LOOP_START: u8 = 0x7F;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SfxInstrument {
     pub steps: Vec<Step>,
