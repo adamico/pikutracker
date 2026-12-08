@@ -9,7 +9,8 @@ use pikutracker_core::app::{
     Action, App, Direction, FileRequest, FileResponse, KeyContext, layout,
 };
 use pikutracker_core::project::{
-    ChainId, Claim, CustomInstrument, PhraseId, Project, SongRowMarks, Step, TargetCart,
+    ChainId, Claim, CustomInstrument, Filters, InstrumentSound, PhraseId, Project, SfxInstrument,
+    SongRowMarks, Step, TargetCart, WaveformInstrument,
 };
 use support::{HEADER, pane_text, status_line};
 
@@ -100,6 +101,103 @@ fn each_custom_instrument_played_is_one_loss_on_the_status_line_and_in_the_log()
             "INSTRUMENT B LEAD IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
         ]
     );
+}
+
+fn sfx_named(name: &str, steps: &[Step], speed: u8, filters: Filters) -> Option<CustomInstrument> {
+    Some(CustomInstrument {
+        name: Some(name.to_owned()),
+        sound: InstrumentSound::Sfx(SfxInstrument {
+            steps: steps.to_vec(),
+            speed,
+            filters,
+            loop_start: 0,
+            loop_end: 0,
+        }),
+    })
+}
+
+fn playing_every_kind_of_custom_instrument() -> Project {
+    let steps: Vec<Step> = (8..=0xF)
+        .map(|instrument| note(24, instrument, 5))
+        .collect();
+    let mut project = project_playing(&[(0, &steps)], &[[Some(0), None, None, None]]);
+    let square = [note(24, 3, 7), note(31, 3, 4)];
+    let mut noiz = Filters::default();
+    noiz.set_noiz(true);
+    project.set_custom_instrument(8, sfx_named("FUZZ", &square, 4, noiz));
+    project.set_custom_instrument(9, sfx_named("BASS", &square, 4, Filters::default()));
+    project.set_custom_instrument(
+        0xA,
+        sfx_named(
+            "WOBBLE",
+            &[note(24, 3, 7), Step::new(31, 3, 4, 2).unwrap()],
+            4,
+            Filters::default(),
+        ),
+    );
+    project.set_custom_instrument(
+        0xB,
+        Some(CustomInstrument {
+            name: Some("WAVE".to_owned()),
+            sound: InstrumentSound::Waveform(WaveformInstrument::default()),
+        }),
+    );
+    project.set_custom_instrument(0xC, sfx_named("SLOW", &square, 17, Filters::default()));
+    project.set_custom_instrument(
+        0xD,
+        sfx_named("LONG", &[note(24, 3, 7); 17], 4, Filters::default()),
+    );
+    project.set_custom_instrument(
+        0xE,
+        sfx_named(
+            "MIXED",
+            &[note(24, 3, 7), note(24, 1, 7)],
+            4,
+            Filters::default(),
+        ),
+    );
+    project.set_custom_instrument(
+        0xF,
+        sfx_named("SNARE", &[note(24, 6, 7)], 4, Filters::default()),
+    );
+    project
+}
+
+#[test]
+fn a_rebuilt_sfx_instrument_logs_no_loss_and_every_other_custom_instrument_keeps_its_placeholder() {
+    let app = exported_in_app(playing_every_kind_of_custom_instrument());
+
+    assert_eq!(
+        log_items(&app),
+        [
+            "INSTRUMENT 8 FUZZ IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
+            "INSTRUMENT A WOBBLE IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
+            "INSTRUMENT B WAVE IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
+            "INSTRUMENT C SLOW IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
+            "INSTRUMENT D LONG IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
+            "INSTRUMENT E MIXED IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
+            "INSTRUMENT F SNARE IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
+        ]
+    );
+}
+
+#[test]
+fn a_rebuilt_sfx_instrument_carries_its_name_and_plays_its_slot_beside_a_waveform_placeholder() {
+    let image = music_image(
+        &exported(playing_every_kind_of_custom_instrument()),
+        MUSIC_FILE,
+    );
+
+    let triangle = image.instrument(0);
+    let mut rebuilt = image.instrument(9);
+    assert_eq!(rebuilt.name(), "BASS");
+    rebuilt.set_name(&triangle.name());
+    assert_ne!(rebuilt, triangle);
+    assert_eq!(image.track(0).rows[1].instrument, 9);
+    let mut waveform = image.instrument(0xB);
+    assert_eq!(waveform.name(), "WAVE");
+    waveform.set_name(&triangle.name());
+    assert_eq!(waveform, triangle);
 }
 
 fn playing_filters() -> Project {

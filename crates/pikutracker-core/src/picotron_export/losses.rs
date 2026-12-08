@@ -1,4 +1,6 @@
-use super::instruments::{BuiltInInstrument, TRIANGLE_INSTRUMENT, built_in_instrument};
+use super::instruments::{
+    BuiltInInstrument, TRIANGLE_INSTRUMENT, built_in_instrument, rebuilt_sfx_instrument,
+};
 use crate::cart::Sfx;
 use crate::export::{CompiledSong, SfxOrigin};
 use crate::picotron_cart::MusicImage;
@@ -80,17 +82,26 @@ impl fmt::Display for PicotronLoss {
     }
 }
 
-pub(super) fn place_placeholders(image: &mut MusicImage, song: &CompiledSong, project: &Project) {
-    for &slot in song.instruments.keys() {
+pub(super) fn place_custom_instruments(
+    image: &mut MusicImage,
+    song: &CompiledSong,
+    project: &Project,
+) {
+    for (&slot, sfx) in &song.instruments {
         let instrument = custom_instrument_of_slot(slot);
-        let mut placeholder = built_in_instrument(&PLACEHOLDER);
-        placeholder.set_name(custom_instrument_name(project, instrument).unwrap_or_default());
-        image.set_instrument(usize::from(instrument), &placeholder);
+        let mut written = rebuilt_sfx_instrument(Sfx::new(sfx))
+            .unwrap_or_else(|| built_in_instrument(&PLACEHOLDER));
+        written.set_name(custom_instrument_name(project, instrument).unwrap_or_default());
+        image.set_instrument(usize::from(instrument), &written);
     }
 }
 
 pub(super) fn add_losses(losses: &mut Vec<PicotronLoss>, song: &CompiledSong, project: &Project) {
-    let instruments = song.instruments.keys().filter_map(|&slot| {
+    let placeholders = song
+        .instruments
+        .iter()
+        .filter(|(_, sfx)| rebuilt_sfx_instrument(Sfx::new(sfx)).is_none());
+    let instruments = placeholders.filter_map(|(&slot, _)| {
         let instrument = custom_instrument_of_slot(slot);
         Some(PicotronLoss::CustomInstrument {
             instrument,

@@ -137,7 +137,7 @@ fn music_files(project: &Project) -> Result<MusicFiles, Vec<ExportFailure>> {
         match export::compile(project, tune.rows()) {
             Ok(song) => {
                 let mut image = music_image(&song);
-                losses::place_placeholders(&mut image, &song, project);
+                losses::place_custom_instruments(&mut image, &song, project);
                 losses::add_losses(&mut found_losses, &song, project);
                 files.push(MusicFile {
                     path: music_file_path(tune.number(), project.tune_name(tune.first_row())),

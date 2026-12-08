@@ -235,6 +235,7 @@ pub struct PicotronEnvelope {
 
 impl PicotronEnvelope {
     pub const COUNT: usize = 8;
+    pub const VALUES: usize = ENVELOPE_VALUES;
     pub const DATA: u8 = 2;
     pub const LERP: u8 = 0x01;
 

@@ -1,5 +1,5 @@
 use pikutracker_core::picotron_cart::{
-    PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronParameter,
+    PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronParameter, PicotronRow,
 };
 
 const ASSUMED_ENVELOPE_FULL_SCALE: f32 = 255.0;
@@ -35,6 +35,10 @@ pub fn played_ticks(instrument: &PicotronInstrument, node: usize, ticks: usize) 
         .collect()
 }
 
+pub fn heard_volume(row: &PicotronRow, tick: &PlayedTick) -> f32 {
+    f32::from(row.volume) * tick.volume
+}
+
 fn played(instrument: &PicotronInstrument, node: usize, knob: PicotronKnob, tick: usize) -> f32 {
     let parameter = instrument.parameter(node, knob);
     let as_number = |byte: u8| {
@@ -46,7 +50,13 @@ fn played(instrument: &PicotronInstrument, node: usize, knob: PicotronKnob, tick
     };
     assert_eq!(parameter.scale, 0);
     if knob == PicotronKnob::Tune && parameter.flags & PicotronParameter::OBSERVES_ENVELOPE != 0 {
-        assert_eq!((parameter.range_start, parameter.value), HEARD_FULL_TUNE_RANGE);
+        assert_eq!(
+            (parameter.range_start, parameter.value),
+            HEARD_FULL_TUNE_RANGE
+        );
+    }
+    if knob == PicotronKnob::Vol && parameter.flags & PicotronParameter::OBSERVES_ENVELOPE != 0 {
+        assert_ne!(parameter.flags & PicotronParameter::MULTIPLY, 0);
     }
     let mapped = if parameter.flags & PicotronParameter::OBSERVES_ENVELOPE == 0 {
         as_number(parameter.value)

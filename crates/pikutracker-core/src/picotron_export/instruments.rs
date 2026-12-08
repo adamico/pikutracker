@@ -1,5 +1,10 @@
-use crate::picotron_cart::{INSTRUMENT_BYTES, MusicImage, PicotronInstrument, WAVETABLES_AT};
-use crate::synth::{FixedShape, noise_loudness, smoothed_noise_samples};
+use crate::cart::{CartNote, SFX_NOTES, Sfx};
+use crate::picotron_cart::{
+    INSTRUMENT_BYTES, MusicImage, PicotronEnvelope, PicotronInstrument, PicotronKnob,
+    PicotronParameter, WAVETABLES_AT,
+};
+use crate::project::MAX_VOLUME;
+use crate::synth::{FixedShape, MIDDLE_KEY, noise_loudness, smoothed_noise_samples};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wavetable {
@@ -274,4 +279,93 @@ pub fn built_in_instrument(instrument: &BuiltInInstrument) -> PicotronInstrument
     let mut instrument_bytes = PicotronInstrument::new(bytes);
     instrument_bytes.set_name(instrument.name);
     instrument_bytes
+}
+
+const TUNE_ENVELOPE: u8 = 1;
+const VOL_ENVELOPE: u8 = 2;
+const LONGEST_EXACT_SPEED: u8 = 16;
+const FULL_TUNE_RANGE: (i8, i8) = (-128, 127);
+const ENVELOPE_LEVELS: f32 = 255.0;
+
+fn stepped(envelope: u8, flags: u8, range: (u8, u8)) -> PicotronParameter {
+    PicotronParameter {
+        flags: flags | PicotronParameter::OBSERVES_ENVELOPE,
+        value: range.1,
+        range_start: range.0,
+        envelope_index: envelope,
+        scale: 0,
+    }
+}
+
+fn tune_level(note: CartNote) -> u8 {
+    (i16::from(note.pitch) - MIDDLE_KEY - i16::from(FULL_TUNE_RANGE.0)) as u8
+}
+
+fn volume_level(note: CartNote) -> u8 {
+    (f32::from(note.volume) * ENVELOPE_LEVELS / MAX_VOLUME as f32).round() as u8
+}
+
+fn single_shape(notes: &[CartNote]) -> Option<FixedShape> {
+    let first = notes.first()?;
+    let carried = notes
+        .iter()
+        .all(|note| !note.custom && note.effect == 0 && note.instrument == first.instrument);
+    carried
+        .then(|| FixedShape::ALL.get(usize::from(first.instrument)).copied())
+        .flatten()
+}
+
+pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<PicotronInstrument> {
+    if sfx.is_waveform_instrument() || sfx.has_filters() || sfx.speed() > LONGEST_EXACT_SPEED {
+        return None;
+    }
+    let notes: Vec<CartNote> = (0..SFX_NOTES).map(|index| sfx.note(index)).collect();
+    let loops = sfx.loop_start() < sfx.loop_end();
+    let played = if loops {
+        usize::from(sfx.loop_end())
+    } else {
+        notes
+            .iter()
+            .rposition(|note| note.volume > 0)
+            .map_or(0, |last| last + 1)
+    };
+    if played > PicotronEnvelope::VALUES {
+        return None;
+    }
+    let notes = &notes[..played];
+    let audible: Vec<CartNote> = notes
+        .iter()
+        .copied()
+        .filter(|note| note.volume > 0)
+        .collect();
+    let shape = single_shape(&audible)?;
+    let levels = |level: fn(CartNote) -> u8| {
+        std::array::from_fn(|index| notes.get(index).map_or(0, |&note| level(note)))
+    };
+    let envelope = |values| {
+        let mut envelope = PicotronEnvelope::data(values, sfx.speed().max(1));
+        if loops {
+            envelope.loop_start = sfx.loop_start();
+            envelope.loop_end = sfx.loop_end();
+        }
+        envelope
+    };
+    let mut instrument = built_in_instrument(&exact("", shape));
+    instrument.set_parameter(
+        FIRST_OSCILLATOR_NODE,
+        PicotronKnob::Tune,
+        stepped(
+            TUNE_ENVELOPE,
+            PicotronParameter::ADD | PicotronParameter::QUANTIZED,
+            (FULL_TUNE_RANGE.0 as u8, FULL_TUNE_RANGE.1 as u8),
+        ),
+    );
+    instrument.set_envelope(usize::from(TUNE_ENVELOPE), &envelope(levels(tune_level)));
+    instrument.set_parameter(
+        FIRST_OSCILLATOR_NODE,
+        PicotronKnob::Vol,
+        stepped(VOL_ENVELOPE, PicotronParameter::MULTIPLY, (0, FULL_VOLUME)),
+    );
+    instrument.set_envelope(usize::from(VOL_ENVELOPE), &envelope(levels(volume_level)));
+    Some(instrument)
 }
