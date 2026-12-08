@@ -126,7 +126,8 @@ impl ProbeCart {
     ) {
         let slot = self.instrument(name, instrument);
         let probe = self.track(&probe(slot));
-        self.entry(name, &[slot], &[probe], None);
+        let pattern = self.pattern(&[probe]);
+        self.entry(name, &[slot], &[probe], Some(pattern));
     }
 
     fn cart(&self) -> Vec<u8> {
@@ -422,27 +423,41 @@ fn probe() -> ProbeCart {
             &stepping(speed, TRIANGLE, C3, &MAJOR_CHORD),
         );
     }
+    let speed_0 = cart.instrument("s0 spd 0", arpeggiating(&MAJOR_CHORD, 0, 1));
+    for track_speed in [4, 12] {
+        let probe = cart.track(&held(track_speed, speed_0, C4));
+        let reference = cart.track(&stepping(track_speed, TRIANGLE, C3, &MAJOR_CHORD));
+        let pattern = cart.pattern(&[probe, reference]);
+        cart.entry(
+            &format!("s0 track spd {track_speed}"),
+            &[speed_0],
+            &[probe, reference],
+            Some(pattern),
+        );
+    }
     let shapes = (0..SHAPES).collect::<Vec<_>>();
     let mut one_shape_per_row = PicotronTrack::new(16);
     for (index, slot) in one_shape_per_row.rows.iter_mut().enumerate() {
         *slot = row(C4, shapes[index % shapes.len()]);
     }
-    let shapes_track = cart.track(&one_shape_per_row);
-    cart.entry("3 reference", &shapes, &[shapes_track], None);
     for (name, height, positions) in [
         ("3a wave h6", SHAPES, WAVE_ON_ENTRIES),
         ("3b wave h5", SHAPES - 1, WAVE_ON_ENTRIES),
         ("3c wave h6 mid", SHAPES, WAVE_BETWEEN_ENTRIES),
     ] {
-        cart.alone(name, stepping_wave(height, &positions), |slot| {
-            held(16, slot, C4)
-        });
+        cart.against_reference(
+            name,
+            stepping_wave(height, &positions),
+            |slot| held(16, slot, C4),
+            &one_shape_per_row,
+        );
     }
     for index in 5..8 {
-        cart.alone(
+        cart.against_reference(
             &format!("4 env {index}"),
             arpeggiating(&MAJOR_CHORD, 8, index),
-            |slot| held(16, slot, C4),
+            |slot| held(8, slot, C4),
+            &stepping(8, TRIANGLE, C3, &MAJOR_CHORD),
         );
     }
     cart.alone("5a lp1 32", through_the_next_envelope(0), |slot| {
@@ -471,19 +486,8 @@ fn probe() -> ProbeCart {
     let rising = cart.instrument("9a retrig up", running_out(&MAJOR_CHORD));
     let falling = cart.instrument("9b retrig down", running_out(&[12, 7, 4, 0]));
     let track = cart.track(&retriggering(rising, falling));
-    cart.entry("9 retrig", &[rising, falling], &[track], None);
-    let speed_0 = cart.instrument("s0 spd 0", arpeggiating(&MAJOR_CHORD, 0, 1));
-    for track_speed in [4, 12] {
-        let probe = cart.track(&held(track_speed, speed_0, C4));
-        let reference = cart.track(&stepping(track_speed, TRIANGLE, C3, &MAJOR_CHORD));
-        let pattern = cart.pattern(&[probe, reference]);
-        cart.entry(
-            &format!("s0 track spd {track_speed}"),
-            &[speed_0],
-            &[probe, reference],
-            Some(pattern),
-        );
-    }
+    let pattern = cart.pattern(&[track]);
+    cart.entry("9 retrig", &[rising, falling], &[track], Some(pattern));
     cart.alone("s1 spd 1", arpeggiating(&MAJOR_CHORD, 1, 1), |slot| {
         held(16, slot, C4)
     });
