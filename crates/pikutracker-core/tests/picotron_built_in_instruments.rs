@@ -1,15 +1,14 @@
 mod picotron_support;
 
 use picotron_support::{
-    KIND_BYTE, MUSIC_FILE, PARENT_BYTE, exported, music_image, nodes, note,
-    picotrons_blank_music_image, project_playing,
+    KIND_BYTE, MUSIC_FILE, exported, music_image, nodes, note, picotrons_blank_music_image,
+    project_playing,
 };
 use pikutracker_core::picotron_cart::{MusicImage, PicotronInstrument};
 
 const VOLUME_BYTE: usize = 0x05;
 const BEND_BYTE: usize = 0x11;
 const WAVE_POSITION_BYTE: usize = 0x15;
-const BYTE_0X18: usize = 0x18;
 const KIND_MASK: u8 = 0x0F;
 const WAVETABLE_SHIFT: u8 = 4;
 const WAVETABLE_DESCRIPTORS: std::ops::Range<usize> = 0x1E0..0x1E8;
@@ -18,6 +17,10 @@ const EXACT_WAVETABLE: u8 = 2;
 const LOADED_AT: usize = 0x30000;
 const TABLES: std::ops::Range<usize> = 0x8000..0x10000;
 const SAMPLES: usize = 1024;
+const SHAPE_SIZE_LOG2: u8 = 10;
+const NOISE_SAMPLES: usize = 8192;
+const NOISE_SIZE_LOG2: u8 = 13;
+const TUNE_BYTE: usize = 0x0D;
 const FULL_SCALE: i16 = i16::MAX;
 const ONE_ENTRY: u8 = 0;
 const OSCILLATOR_KIND: u8 = 0x02;
@@ -102,41 +105,90 @@ fn phaser_is_two_exact_triangles_at_volumes_2_to_1_the_second_detuned_by_13_6_ce
     assert_eq!(oscillators[1][BEND_BYTE] as i8, expected);
 }
 
+fn noise_table() -> Vec<i16> {
+    table(6, NOISE_SIZE_LOG2, NOISE_SAMPLES)
+}
+
+fn rms(table: &[i16]) -> f64 {
+    let squares: f64 = table.iter().map(|&sample| f64::from(sample).powi(2)).sum();
+    (squares / table.len() as f64).sqrt()
+}
+
 #[test]
-fn noise_reads_picotrons_noise_wavetable_through_a_filter() {
+fn noise_plays_one_oscillator_six_octaves_down_on_its_own_table_with_no_filter() {
+    plays_one_exact_oscillator(6);
     let noise = instrument(6);
 
     let nodes = nodes(&noise);
-    let oscillators: Vec<usize> = (0..nodes.len())
-        .filter(|&index| kind(&nodes[index]) == OSCILLATOR_KIND)
-        .collect();
-    let filters: Vec<&Vec<u8>> = nodes
-        .iter()
-        .filter(|node| kind(node) == FILTER_KIND)
-        .collect();
 
-    assert_eq!(oscillators.len(), 1);
-    assert_eq!(wavetable(&nodes[oscillators[0]]), 1);
-    assert_eq!(nodes[oscillators[0]][BYTE_0X18], 0);
-    assert_eq!(filters.len(), 1);
-    assert_eq!(usize::from(filters[0][PARENT_BYTE]), oscillators[0]);
+    assert_eq!(oscillators(&noise)[0][TUNE_BYTE] as i8, -72);
+    assert!(nodes.iter().all(|node| kind(node) != FILTER_KIND));
+    assert_eq!(noise_table().len(), NOISE_SAMPLES);
+}
+
+#[test]
+fn noise_is_as_loud_against_the_triangle_as_pico8s_noise_at_c4() {
+    let pico8_noise_against_triangle_at_c4 = 7428.0 / 6644.0;
+
+    let ratio = rms(&noise_table()) / rms(&exact_table(0));
+
+    assert!(
+        (ratio / pico8_noise_against_triangle_at_c4 - 1.0).abs() < 0.03,
+        "ratio {ratio}"
+    );
+}
+
+#[test]
+fn noise_is_pico8s_noise_smoothed_as_picotron_reads_it_six_octaves_down() {
+    let table = noise_table();
+    let mean_product: f64 = table
+        .windows(2)
+        .map(|pair| f64::from(pair[0]) * f64::from(pair[1]))
+        .sum::<f64>()
+        / (table.len() - 1) as f64;
+
+    let correlation = mean_product / rms(&table).powi(2);
+
+    let note_cycles_per_sample = 1.0 / 16.0;
+    let expected = 1.0 / (1.0 + note_cycles_per_sample * 8.858_923);
+    assert!(
+        (correlation - expected).abs() < 0.03,
+        "correlation {correlation}"
+    );
+}
+
+#[test]
+fn the_noise_table_does_not_overlap_the_fixed_shapes() {
+    let noise = exact_table_offset(6);
+
+    for slot in 0..6 {
+        let shape = exact_table_offset(slot);
+        assert!(
+            shape + SAMPLES * 2 <= noise || noise + NOISE_SAMPLES * 2 <= shape,
+            "slot {slot}"
+        );
+    }
 }
 
 fn exact_table(slot: usize) -> Vec<i16> {
+    table(slot, SHAPE_SIZE_LOG2, SAMPLES)
+}
+
+fn table(slot: usize, size_log2: u8, samples: usize) -> Vec<i16> {
     let image = exported_image();
     let instrument = image.instrument(slot);
     let at = WAVETABLE_DESCRIPTORS.start + usize::from(EXACT_WAVETABLE) * DESCRIPTOR_BYTES;
     let descriptor = &instrument.bytes()[at..at + DESCRIPTOR_BYTES];
     let address = (usize::from(descriptor[0]) << 8) | (usize::from(descriptor[1]) << 16);
-    assert_eq!(descriptor[2], 10, "slot {slot}");
+    assert_eq!(descriptor[2], size_log2, "slot {slot}");
     assert_eq!(descriptor[3], ONE_ENTRY, "slot {slot}");
     let offset = address - LOADED_AT;
     assert!(
         TABLES.contains(&offset),
         "slot {slot}: table at {offset:#x}"
     );
-    assert!(offset + SAMPLES * 2 <= TABLES.end, "slot {slot}");
-    image.bytes()[offset..offset + SAMPLES * 2]
+    assert!(offset + samples * 2 <= TABLES.end, "slot {slot}");
+    image.bytes()[offset..offset + samples * 2]
         .chunks(2)
         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
         .collect()

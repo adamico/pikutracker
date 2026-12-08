@@ -1,4 +1,6 @@
-use super::instruments::{BUILT_IN_INSTRUMENTS, built_in_instrument, write_exact_wavetables};
+use super::instruments::{
+    BUILT_IN_INSTRUMENTS, built_in_instrument, noise_note_volume, write_exact_wavetables,
+};
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
 use crate::export::{CompiledPattern, CompiledSong};
 use crate::picotron_cart::{
@@ -8,6 +10,7 @@ use crate::project::custom_instrument_of_slot;
 
 const PITCH_OFFSET: u8 = 24;
 const VOLUME_SCALE: u8 = 8;
+const NOISE: u8 = 6;
 const SILENT: CartNote = CartNote {
     pitch: 0,
     instrument: 0,
@@ -89,9 +92,18 @@ fn picotron_row(note: CartNote, held: bool) -> PicotronRow {
     PicotronRow {
         pitch,
         instrument,
-        volume: note.volume * VOLUME_SCALE,
+        volume: volume(note),
         effect: EFFECT_LETTERS[usize::from(note.effect)],
         parameter: 0,
+    }
+}
+
+fn volume(note: CartNote) -> u8 {
+    let volume = note.volume * VOLUME_SCALE;
+    if note.instrument == NOISE && !note.custom {
+        noise_note_volume(volume, note.pitch)
+    } else {
+        volume
     }
 }
 

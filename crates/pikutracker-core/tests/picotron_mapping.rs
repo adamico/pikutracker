@@ -318,3 +318,47 @@ fn a_note_after_a_silent_step_retriggers_even_at_the_same_pitch() {
 
     assert_eq!(track.rows[2], row(36, 1, 40, 0));
 }
+
+const NOISE: u8 = 6;
+
+fn volumes(steps: &[Step]) -> Vec<u8> {
+    let track = image(one_phrase(steps, steps.len() as i32)).track(0);
+    track.rows[..steps.len()]
+        .iter()
+        .map(|row| row.volume)
+        .collect()
+}
+
+#[test]
+fn noise_notes_below_c4_are_written_quieter_as_pico8s_noise_is() {
+    let pico8_noise_loudness = [4610.0, 5290.0, 6179.0, 7428.0];
+    let steps: Vec<Step> = [12, 24, 36, 48]
+        .into_iter()
+        .map(|pitch| note(pitch, NOISE, 5))
+        .collect();
+
+    let volumes = volumes(&steps);
+
+    for (volume, loudness) in volumes.iter().zip(pico8_noise_loudness) {
+        let expected = 40.0 * loudness / pico8_noise_loudness[3];
+        assert!((f64::from(*volume) - expected).abs() <= 1.0, "{volumes:?}");
+    }
+    assert_eq!(volumes[3], 40);
+}
+
+#[test]
+fn noise_notes_above_c4_are_written_louder_up_to_picotrons_loudest_volume() {
+    let volumes = volumes(&[note(60, NOISE, 5), note(63, NOISE, 7)]);
+
+    assert!(volumes[0] > 40, "{volumes:?}");
+    assert_eq!(volumes[1], 0x40);
+}
+
+#[test]
+fn only_built_in_noise_notes_change_volume_with_pitch() {
+    let custom_noise = 8 + NOISE;
+
+    let volumes = volumes(&[note(12, 0, 5), note(12, custom_noise, 5)]);
+
+    assert_eq!(volumes, [40, 40]);
+}

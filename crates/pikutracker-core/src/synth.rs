@@ -374,19 +374,49 @@ fn waveform(p: &mut SynthParam, rng: &mut Rng) -> f32 {
             NOIZ_LEVEL * p.last_sample
         }
         INST_NOISE => {
-            let scale = (advance - p.last_advance) as f32 * 8.858_923;
-            let new_sample = (p.last_sample + scale * rng.next()) / (1.0 + scale);
-            let factor = 1.0 - f32::from(p.key) / 63.0;
-            let shape = NOISE_LEVEL * new_sample * 1.5 * (1.0 + factor * factor);
+            let new_sample = smoothed_noise(p.last_sample, (advance - p.last_advance) as f32, rng);
             p.last_advance = advance;
             p.last_sample = new_sample;
-            shape
+            voiced_noise(new_sample, p.key)
         }
         INST_PHASER => {
             (2.0 * triangle(t, buzz) + triangle((p.phi.second % 1.0) as f32, buzz)) / 6.0
         }
         _ => 0.0,
     }
+}
+
+const NOISE_SMOOTHING_PER_CYCLE: f32 = 8.858_923;
+const WHITE_NOISE_VARIANCE: f32 = 1.0 / 3.0;
+const HIGHEST_KEY: f32 = 63.0;
+
+fn smoothed_noise(last: f32, cycles: f32, rng: &mut Rng) -> f32 {
+    let smoothing = cycles * NOISE_SMOOTHING_PER_CYCLE;
+    (last + smoothing * rng.next()) / (1.0 + smoothing)
+}
+
+fn voiced_noise(sample: f32, key: i16) -> f32 {
+    let factor = 1.0 - f32::from(key) / HIGHEST_KEY;
+    NOISE_LEVEL * sample * 1.5 * (1.0 + factor * factor)
+}
+
+pub fn smoothed_noise_samples(count: usize, cycles_per_sample: f32) -> Vec<f32> {
+    let mut rng = Rng(NOISE_SEED);
+    let mut last = 0.0;
+    (0..count)
+        .map(|_| {
+            last = smoothed_noise(last, cycles_per_sample, &mut rng);
+            last
+        })
+        .collect()
+}
+
+pub fn noise_loudness(key: i16) -> f32 {
+    let smoothing = pitch_increment(key) * NOISE_SMOOTHING_PER_CYCLE;
+    let kept = 1.0 / (1.0 + smoothing);
+    let added = smoothing / (1.0 + smoothing);
+    let variance = added * added * WHITE_NOISE_VARIANCE / (1.0 - kept * kept);
+    voiced_noise(variance.sqrt(), key)
 }
 
 fn waveform_detune_factor(detune: u8) -> f32 {

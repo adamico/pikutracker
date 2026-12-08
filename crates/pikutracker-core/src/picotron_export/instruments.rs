@@ -1,5 +1,5 @@
 use crate::picotron_cart::{INSTRUMENT_BYTES, MusicImage, PicotronInstrument, WAVETABLES_AT};
-use crate::synth::FixedShape;
+use crate::synth::{FixedShape, noise_loudness, smoothed_noise_samples};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wavetable {
@@ -18,28 +18,87 @@ impl Wavetable {
     }
 }
 
-const TABLE_SIZE_LOG2: u8 = 10;
-const TABLE_SAMPLES: usize = 1 << TABLE_SIZE_LOG2;
 const SAMPLE_BYTES: usize = 2;
 const ONE_ENTRY: u8 = 0;
 const PICOTRON_MUSIC_LOAD_ADDRESS: usize = 0x30000;
+const SHAPE_SIZE_LOG2: u8 = 10;
+const SHAPE_SAMPLES: usize = 1 << SHAPE_SIZE_LOG2;
+const NOISE_SIZE_LOG2: u8 = 13;
+const NOISE_SAMPLES: usize = 1 << NOISE_SIZE_LOG2;
+const NOISE_OCTAVES_DOWN: i8 = 6;
+const NOISE_NOTE_CYCLES_PER_TABLE_SAMPLE: f32 = 1.0 / 16.0;
+const NOISE_LEVEL_KEY: i16 = 48;
+const LOUDEST_NOTE_VOLUME: f32 = 64.0;
 
-const fn exact_table_at(shape: FixedShape) -> usize {
-    WAVETABLES_AT + shape as usize * TABLE_SAMPLES * SAMPLE_BYTES
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExactTable {
+    Shape(FixedShape),
+    Noise,
+}
+
+impl ExactTable {
+    const fn at(self) -> usize {
+        let shape_index = match self {
+            Self::Shape(shape) => shape as usize,
+            Self::Noise => FixedShape::ALL.len(),
+        };
+        WAVETABLES_AT + shape_index * SHAPE_SAMPLES * SAMPLE_BYTES
+    }
+
+    const fn size_log2(self) -> u8 {
+        match self {
+            Self::Shape(_) => SHAPE_SIZE_LOG2,
+            Self::Noise => NOISE_SIZE_LOG2,
+        }
+    }
+
+    const fn descriptor(self) -> [u8; 4] {
+        let address = PICOTRON_MUSIC_LOAD_ADDRESS + self.at();
+        [
+            (address >> 8) as u8,
+            (address >> 16) as u8,
+            self.size_log2(),
+            ONE_ENTRY,
+        ]
+    }
 }
 
 fn single_cycle(shape: FixedShape) -> impl Iterator<Item = f32> {
-    (0..TABLE_SAMPLES).map(move |index| shape.unbuzzed(index as f32 / TABLE_SAMPLES as f32))
+    (0..SHAPE_SAMPLES).map(move |index| shape.unbuzzed(index as f32 / SHAPE_SAMPLES as f32))
 }
 
-const fn exact_table_descriptor(shape: FixedShape) -> [u8; 4] {
-    let address = PICOTRON_MUSIC_LOAD_ADDRESS + exact_table_at(shape);
-    [
-        (address >> 8) as u8,
-        (address >> 16) as u8,
-        TABLE_SIZE_LOG2,
-        ONE_ENTRY,
-    ]
+const CLIPPED_LEVEL_STEPS: usize = 8;
+
+fn rms(samples: &[f32]) -> f32 {
+    let squares: f32 = samples.iter().map(|sample| sample * sample).sum();
+    (squares / samples.len() as f32).sqrt()
+}
+
+fn clipped(samples: &[f32], gain: f32) -> Vec<f32> {
+    let full_scale = f32::from(i16::MAX);
+    samples
+        .iter()
+        .map(|sample| (sample * gain).round().clamp(-full_scale, full_scale))
+        .collect()
+}
+
+fn noise_table(scale: f32) -> Vec<i16> {
+    let samples = smoothed_noise_samples(NOISE_SAMPLES, NOISE_NOTE_CYCLES_PER_TABLE_SAMPLE);
+    let target = noise_loudness(NOISE_LEVEL_KEY) * scale;
+    let mut gain = target / rms(&samples);
+    for _ in 0..CLIPPED_LEVEL_STEPS {
+        gain *= target / rms(&clipped(&samples, gain));
+    }
+    clipped(&samples, gain)
+        .into_iter()
+        .map(|sample| sample as i16)
+        .collect()
+}
+
+fn shape_table(shape: FixedShape, scale: f32) -> Vec<i16> {
+    single_cycle(shape)
+        .map(|sample| (sample * scale).round() as i16)
+        .collect()
 }
 
 pub fn write_exact_wavetables(image: &mut MusicImage) {
@@ -49,11 +108,15 @@ pub fn write_exact_wavetables(image: &mut MusicImage) {
         .fold(0.0_f32, |loudest, sample| loudest.max(sample.abs()));
     let scale = f32::from(i16::MAX) / loudest;
     for shape in FixedShape::ALL {
-        let samples: Vec<i16> = single_cycle(shape)
-            .map(|sample| (sample * scale).round() as i16)
-            .collect();
-        image.set_wavetable(exact_table_at(shape), &samples);
+        let table = ExactTable::Shape(shape);
+        image.set_wavetable(table.at(), &shape_table(shape, scale));
     }
+    image.set_wavetable(ExactTable::Noise.at(), &noise_table(scale));
+}
+
+pub fn noise_note_volume(volume: u8, key: u8) -> u8 {
+    let level = noise_loudness(i16::from(key)) / noise_loudness(NOISE_LEVEL_KEY);
+    (f32::from(volume) * level).round().min(LOUDEST_NOTE_VOLUME) as u8
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,20 +145,11 @@ pub struct Oscillator {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Filter {
-    pub cutoff: u8,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuiltInInstrument {
     pub name: &'static str,
     pub oscillators: &'static [Oscillator],
-    pub filter: Option<Filter>,
-    pub exact_table: Option<FixedShape>,
+    pub table: ExactTable,
 }
-
-pub const PROVISIONAL_NOISE_POSITION: u8 = 0;
-pub const PROVISIONAL_NOISE_CUTOFF: u8 = 0x40;
 
 const FULL_VOLUME: u8 = 0x30;
 const HALF_VOLUME: u8 = FULL_VOLUME / 2;
@@ -115,8 +169,7 @@ const fn exact(name: &'static str, shape: FixedShape) -> BuiltInInstrument {
     BuiltInInstrument {
         name,
         oscillators: &[EXACT],
-        filter: None,
-        exact_table: Some(shape),
+        table: ExactTable::Shape(shape),
     }
 }
 
@@ -132,16 +185,10 @@ pub const BUILT_IN_INSTRUMENTS: [BuiltInInstrument; 8] = [
     BuiltInInstrument {
         name: "noise",
         oscillators: &[Oscillator {
-            wavetable: Wavetable::Noise,
-            wave_position: PROVISIONAL_NOISE_POSITION,
-            semitones: 0,
-            detune: Detune::NONE,
-            volume: FULL_VOLUME,
+            semitones: -12 * NOISE_OCTAVES_DOWN,
+            ..EXACT
         }],
-        filter: Some(Filter {
-            cutoff: PROVISIONAL_NOISE_CUTOFF,
-        }),
-        exact_table: None,
+        table: ExactTable::Noise,
     },
     BuiltInInstrument {
         name: "phaser",
@@ -153,8 +200,7 @@ pub const BUILT_IN_INSTRUMENTS: [BuiltInInstrument; 8] = [
                 ..EXACT
             },
         ],
-        filter: None,
-        exact_table: Some(FixedShape::Triangle),
+        table: ExactTable::Shape(FixedShape::Triangle),
     },
 ];
 
@@ -168,9 +214,7 @@ const TUNE_BYTE: usize = 0x0D;
 const BEND_BYTE: usize = 0x11;
 const WAVE_POSITION_BYTE: usize = 0x15;
 const WAVETABLE_SHIFT: u8 = 4;
-const CUTOFF_BYTE: usize = 0x11;
 const OSCILLATOR_KIND: u8 = 0x02;
-const FILTER_KIND: u8 = 0x08;
 const BEND_STEPS_PER_SEMITONE: u16 = 0x100;
 
 const PICOTRON_DEFAULT_ROOT_NODE: [u8; 0x14] = [
@@ -205,12 +249,6 @@ fn write_oscillator(node: &mut [u8], parent: usize, oscillator: &Oscillator) {
     node[KIND_BYTE] = OSCILLATOR_KIND | oscillator.wavetable.index() << WAVETABLE_SHIFT;
 }
 
-fn write_filter(node: &mut [u8], parent: usize, filter: Filter) {
-    node[PARENT_BYTE] = parent as u8;
-    node[KIND_BYTE] = FILTER_KIND;
-    node[CUTOFF_BYTE] = filter.cutoff;
-}
-
 pub fn built_in_instrument(instrument: &BuiltInInstrument) -> PicotronInstrument {
     let mut bytes = [0; INSTRUMENT_BYTES];
     node(&mut bytes, ROOT_NODE)[..PICOTRON_DEFAULT_ROOT_NODE.len()]
@@ -227,19 +265,12 @@ pub fn built_in_instrument(instrument: &BuiltInInstrument) -> PicotronInstrument
             oscillator,
         );
     }
-    if let Some(filter) = instrument.filter {
-        let index = FIRST_OSCILLATOR_NODE + instrument.oscillators.len();
-        write_filter(node(&mut bytes, index), FIRST_OSCILLATOR_NODE, filter);
-    }
     bytes[ENVELOPES_AT..ENVELOPES_AT + PICOTRON_DEFAULT_ENVELOPE.len()]
         .copy_from_slice(&PICOTRON_DEFAULT_ENVELOPE);
     bytes[WAVETABLE_DESCRIPTORS_AT..WAVETABLE_DESCRIPTORS_AT + 8]
         .copy_from_slice(&PICOTRON_DEFAULT_WAVETABLE_DESCRIPTORS);
-    if let Some(shape) = instrument.exact_table {
-        let at =
-            WAVETABLE_DESCRIPTORS_AT + usize::from(Wavetable::Exact.index()) * DESCRIPTOR_BYTES;
-        bytes[at..at + DESCRIPTOR_BYTES].copy_from_slice(&exact_table_descriptor(shape));
-    }
+    let at = WAVETABLE_DESCRIPTORS_AT + usize::from(Wavetable::Exact.index()) * DESCRIPTOR_BYTES;
+    bytes[at..at + DESCRIPTOR_BYTES].copy_from_slice(&instrument.table.descriptor());
     let mut instrument_bytes = PicotronInstrument::new(bytes);
     instrument_bytes.set_name(instrument.name);
     instrument_bytes

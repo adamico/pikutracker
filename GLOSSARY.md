@@ -78,7 +78,7 @@ One of PICO-8's 8 fixed sounds (triangle, tilted saw, saw, square, pulse, organ,
 _Avoid_: Waveform
 
 **Exact wavetable**:
-A single cycle of a Built-in Instrument's fixed shape (triangle, tilted saw, saw, square, pulse or organ), written into every music file by Picotron Export so that Picotron plays the same shape PICO-8 does.
+A single cycle of a Built-in Instrument's fixed shape (triangle, tilted saw, saw, square, pulse or organ), or a long rendering of PICO-8's noise, written into every music file by Picotron Export so that Picotron plays the same sound PICO-8 does.
 _Avoid_: Custom wavetable, exact table
 
 **Custom Instrument**:
