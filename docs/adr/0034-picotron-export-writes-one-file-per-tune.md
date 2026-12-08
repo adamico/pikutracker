@@ -102,6 +102,7 @@ A second probe answered what the fades and Drop need:
 
 - A LERP DATA envelope glides over each step from that step's value toward the next step's value, and from the loop's last step back toward the loop start's value. Heard on volumes full, full, full, silent over four notes: the third note faded out and the fourth faded in. When during the step the next value is reached was not heard.
 - Drop (`-`) leaves Picotron's retrigger rule as it is. A repeated pitch with Drop kept the instrument running, so it fell silent after one run, and a new pitch with Drop restarted it on every row. PICO-8 inverts both, so Export can't carry Drop on a rebuilt SFX Instrument by writing `-` alone.
+- A new pitch with the instrument left unset (0xFF) carries the running instrument on, with or without `-`: it neither restarts it nor falls silent. A row that switches to an identical copy of the instrument at the same pitch restarts it, with or without `-`. These are the two row encodings that let Export give a rebuilt SFX Instrument PICO-8's Drop.
 
 ## Owning the music files
 
