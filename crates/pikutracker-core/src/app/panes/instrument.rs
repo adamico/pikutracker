@@ -3,7 +3,7 @@ use super::{HEADING, VALUE, draw_row_label, draw_styled_value, draw_title, stepp
 use crate::app::{Action, Direction, KeyContext};
 use crate::project::{
     CustomInstrument, Filters, InstrumentSound, MAX_FILTER_LEVEL, MAX_INSTRUMENT_NAME,
-    MAX_SFX_INSTRUMENT_LOOP_START, MAX_STEPS, Project, SEMITONES_PER_OCTAVE, SfxInstrument, Step,
+    MAX_LOOP_START, MAX_STEPS, Project, SEMITONES_PER_OCTAVE, SfxInstrument, Step,
     WAVEFORM_SAMPLES, WaveformInstrument,
 };
 use crate::screen::grid::Grid;
@@ -286,9 +286,7 @@ impl InstrumentView {
                 let length = value.clamp(1, MAX_STEPS as i32) as usize;
                 sfx.steps.resize(length, Step::default());
             }
-            Field::LoopStart => {
-                sfx.loop_start = value.clamp(0, i32::from(MAX_SFX_INSTRUMENT_LOOP_START)) as u8
-            }
+            Field::LoopStart => sfx.loop_start = value.clamp(0, i32::from(MAX_LOOP_START)) as u8,
             Field::LoopEnd => sfx.loop_end = value.clamp(0, i32::from(u8::MAX)) as u8,
             Field::Noiz => filters.set_noiz(value > 0),
             Field::Buzz => filters.set_buzz(value > 0),

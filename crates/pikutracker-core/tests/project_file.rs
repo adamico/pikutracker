@@ -450,8 +450,8 @@ fn values_outside_their_limits_are_refused() {
         ("\"C#2 8 5 3\"", "\"C#2 08 5 3\""),
         ("\"C#2 8 5 3\"", "\"C#2 G 5 3\""),
         ("\"C#2 8 5 3\"", "\"C#2 8 5\""),
-        ("loop_start: 3", "loop_start: 33"),
-        ("loop_end: 0", "loop_end: 33"),
+        ("loop_start: 3", "loop_start: 128"),
+        ("loop_end: 0", "loop_end: 256"),
         ("speed: 8", "speed: 0"),
         (
             "detune: 1,\n            reverb: 2",
@@ -521,4 +521,17 @@ fn an_sfx_instrument_loop_can_reach_any_value_pico8_plays_as_an_sfx() {
         panic!("no SFX Instrument 08");
     };
     assert_eq!((sfx.loop_start, sfx.loop_end), (127, 255));
+}
+
+#[test]
+fn a_phrase_loop_can_reach_any_value_pico8_plays_as_an_sfx() {
+    let text = fixture_with(
+        "loop_start: 3,\n            loop_end: 0",
+        "loop_start: 127,\n            loop_end: 255",
+    );
+
+    let project = project_file::parse(&text).unwrap();
+
+    let phrase = project.phrase(PhraseId::new(0));
+    assert_eq!((phrase.loop_start(), phrase.loop_end()), (127, 255));
 }

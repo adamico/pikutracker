@@ -463,6 +463,9 @@ fn a_loop_past_the_last_note_does_not_set_the_length_and_stays_silent_after_note
 
     assert_eq!(warnings, Vec::<String>::new());
     assert_eq!(project.chain_row_ticks(0, 0), 256);
-    assert!(!phrase(&project, 0, 0).loops());
-    assert_eq!(pitches(phrase(&project, 0, 0)), audible(10..42));
+    assert_eq!(phrase(&project, 0, 0).phrase_loop(), Some(32..33));
+    assert_eq!(
+        pitches(phrase(&project, 0, 0)),
+        [audible(10..42), vec![None]].concat()
+    );
 }

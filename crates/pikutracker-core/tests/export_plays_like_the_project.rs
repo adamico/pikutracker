@@ -409,3 +409,42 @@ fn a_whole_phrase_loop_beside_a_slower_loop_plays_the_same_after_export() {
 
     assert_exports_sample_for_sample(&project, 192);
 }
+
+#[test]
+fn phrases_running_past_step_32_play_the_same_after_export() {
+    let mut project = instrumented_project();
+    write_phrase(&mut project, 0, 32, 4, &[0, 3]);
+    write_phrase(&mut project, 1, 32, 4, &[2]);
+    write_phrase(&mut project, 2, 32, 4, &[1, 5]);
+    write_phrase(&mut project, 3, 8, 4, &[4]);
+    write_phrase(&mut project, 4, 16, 4, &[SFX_INSTRUMENT]);
+    project.phrase_mut(PhraseId::new(0)).set_loop(0, 40);
+    project.phrase_mut(PhraseId::new(1)).set_loop(40, 0);
+    project.phrase_mut(PhraseId::new(2)).set_loop(4, 40);
+    loop_from(&mut project, 3, 0);
+    project.phrase_mut(PhraseId::new(4)).set_loop(36, 40);
+    write_phrase(&mut project, 5, 32, 4, &[3]);
+    project.phrase_mut(PhraseId::new(5)).set_loop(36, 0);
+    write_phrase(&mut project, 6, 32, 1, &[0]);
+    project.phrase_mut(PhraseId::new(6)).set_loop(127, 0);
+    write_phrase(&mut project, 7, 32, 2, &[2]);
+    project.phrase_mut(PhraseId::new(7)).set_loop(127, 0);
+    let timed_by_a_40_step_phrase = [plays(0), plays(1), None, None];
+    let every_phrase_looping = [plays(3), plays(2), None, None];
+    let a_loop_of_silent_steps = [plays(4), plays(1), plays(0), None];
+    let a_shorter_phrase_past_32_left_of_the_longest = [plays(5), plays(1), None, None];
+    let a_127_step_phrase_left_of_a_slower_one = [plays(6), plays(7), None, None];
+    place_song_row(
+        &mut project,
+        0,
+        &[
+            timed_by_a_40_step_phrase,
+            every_phrase_looping,
+            a_loop_of_silent_steps,
+            a_shorter_phrase_past_32_left_of_the_longest,
+            a_127_step_phrase_left_of_a_slower_one,
+        ],
+    );
+
+    assert_exports_sample_for_sample(&project, 160 * 4 + 254);
+}

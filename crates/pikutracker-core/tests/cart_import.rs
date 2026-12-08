@@ -827,3 +827,43 @@ fn an_sfx_looping_over_all_32_notes_becomes_one_phrase_wherever_it_plays() {
     assert_eq!(first, second);
     assert_eq!(pikutracker_core::export::needs(&project).sfx, 3);
 }
+
+#[test]
+fn an_sfx_looping_past_step_32_keeps_its_loop_on_its_phrase() {
+    let mut looping = TestSfx::with_pitches(8, &[12, 14]);
+    looping.loop_start = 0;
+    looping.loop_end = 40;
+    let mut once = TestSfx::with_pitches(8, &[30]);
+    once.loop_start = 16;
+    let cart = TestCart {
+        sfx: vec![once, looping],
+        patterns: vec![pattern([Some(0), Some(1), None, None])],
+    };
+
+    let (project, warnings) = imported(&cart);
+
+    assert_eq!(warnings, Vec::<String>::new());
+    let phrase = project.phrase(project.chain_row_entry(0, 1, 0).unwrap().phrase());
+    assert_eq!((phrase.loop_start(), phrase.loop_end()), (0, 40));
+    assert_eq!(phrase.length(), 40);
+    let reopened = project_file::parse(&project_file::write(&project)).unwrap();
+    assert_eq!(reopened, project);
+}
+
+#[test]
+fn a_loose_sfx_looping_past_step_32_keeps_its_loop_on_its_phrase() {
+    let mut looping = TestSfx::with_pitches(5, &[40, 41]);
+    looping.loop_start = 0x24;
+    looping.loop_end = 0x28;
+    let cart = TestCart {
+        sfx: vec![TestSfx::with_pitches(8, &[12]), looping],
+        patterns: vec![pattern([Some(0), None, None, None])],
+    };
+
+    let (project, _) = imported(&cart);
+
+    let [kept] = phrases_starting_on(&project, 40)[..] else {
+        panic!("SFX 01 is not kept once");
+    };
+    assert_eq!((kept.loop_start(), kept.loop_end()), (0x24, 0x28));
+}

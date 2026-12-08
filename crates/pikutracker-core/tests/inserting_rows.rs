@@ -214,3 +214,27 @@ fn a_shift_moves_every_track_wherever_the_cursor_is() {
 
     assert_eq!(song_cell(&app, 1, TRACKS - 1), Some(3));
 }
+
+fn phrase_looping_past_step_32() -> Project {
+    let mut project = short_phrase();
+    project.phrase_mut(PhraseId::new(0)).set_loop(0, 40);
+    project
+}
+
+#[test]
+fn past_step_32_insert_and_delete_shift_every_stored_step() {
+    let mut app = App::with_project(phrase_looping_past_step_32());
+
+    apply(&mut app, &[SHIFT_TAB, SHIFT_TAB, DOWN, Action::InsertRow]);
+
+    assert!(app.project().phrase(PhraseId::new(0)).step(1) == Step::default());
+    assert_eq!(pitch(&app, 31), 30, "step 1F falls off");
+
+    let mut app = App::with_project(phrase_looping_past_step_32());
+
+    apply(&mut app, &[SHIFT_TAB, SHIFT_TAB, DOWN, Action::DeleteRow]);
+
+    assert_eq!(pitch(&app, 30), 31);
+    assert!(app.project().phrase(PhraseId::new(0)).step(31) == Step::default());
+    assert_eq!(app.project().phrase(PhraseId::new(0)).length(), 40);
+}

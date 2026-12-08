@@ -135,7 +135,7 @@ fn assert_project_is_sound(imported: &ImportedCart) {
                     continue;
                 };
                 let phrase = project.phrase(entry.phrase());
-                assert!((1..=MAX_STEPS).contains(&phrase.length()));
+                assert!((1..=usize::from(u8::MAX)).contains(&phrase.length()));
                 assert!(phrase.speed() >= 1);
             }
         }

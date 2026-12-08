@@ -50,7 +50,7 @@ The k-th entry of every Track's Chain within one Song row. They play together, a
 _Avoid_: Position, bar
 
 **Phrase**:
-32 Steps, of which the first 1 to 32 play (its length, 16 by default); the unit where notes are written. Steps past the length keep their notes and are shown, but don't play.
+32 Steps that hold notes; the unit where notes are written. Its length is 1 to 255 Steps, 16 by default, and any Steps past 32 are silent. Steps past the length keep their notes and are shown, but don't play.
 _Avoid_: Pattern (that is PICO-8's word), SFX
 
 **Phrase loop**:

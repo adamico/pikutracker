@@ -203,9 +203,16 @@ fn any_other_pair_plays_all_32_steps_and_nothing_loops() {
 }
 
 #[test]
-fn the_loop_pair_runs_from_00_to_20() {
+fn the_loop_pair_reaches_every_value_pico8_plays_as_an_sfx() {
     let app = phrase_app(&typed(&LOOP_START, 0xFF));
-    assert_eq!(phrase(&app).loop_start(), 32);
+    assert_eq!(phrase(&app).loop_start(), 0x7F);
+
+    let app = phrase_app(&typed(&LOOP_END, 0xFF));
+    assert_eq!(phrase(&app).loop_end(), 0xFF);
+    assert_eq!(phrase_line(&app, SPEED_LINE), "SPD 10  LOOP 10[FF] BPM 113");
+
+    let app = phrase_app(&[&typed(&LOOP_END, 0xFF)[..], &[NUDGE_UP]].concat());
+    assert_eq!(phrase(&app).loop_end(), 0xFF);
 
     let app = phrase_app(&[&typed(&LOOP_END, 0x01)[..], &[NUDGE_DOWN, NUDGE_DOWN]].concat());
     assert_eq!(phrase(&app).loop_end(), 0);
@@ -221,6 +228,35 @@ fn the_phrase_loop_start_is_marked_beside_its_row_label() {
 
     let app = with_loop(4, 0);
     assert_eq!(phrase_line(&app, FIRST_STEP_LINE + 3), "03 ...  .    .   .");
+}
+
+const SILENT_STEPS_LINE: usize = FIRST_STEP_LINE + 32;
+
+#[test]
+fn the_silent_steps_past_1f_show_as_one_marker_below_the_steps() {
+    let app = with_loop(0, 0x28);
+    assert_eq!(phrase(&app).length(), 0x28);
+    assert_eq!(phrase(&app).phrase_loop(), Some(0..0x28));
+    assert_eq!(phrase_line(&app, SILENT_STEPS_LINE), "+08 SILENT");
+
+    let app = with_loop(0x28, 0);
+    assert_eq!(phrase_line(&app, SILENT_STEPS_LINE), "+08 SILENT");
+
+    let app = with_loop(0, 0xFF);
+    assert_eq!(phrase_line(&app, SILENT_STEPS_LINE), "+DF SILENT");
+
+    let app = with_loop(0, 0x20);
+    assert_eq!(phrase_line(&app, SILENT_STEPS_LINE), "");
+}
+
+#[test]
+fn a_loop_starting_among_the_silent_steps_is_named_on_their_marker() {
+    let app = with_loop(0x24, 0x28);
+
+    assert_eq!(phrase_line(&app, SILENT_STEPS_LINE), "+08 SILENT  LOOP 24");
+    for step in 0..32 {
+        assert!(!phrase_line(&app, FIRST_STEP_LINE + step).contains('<'));
+    }
 }
 
 #[test]

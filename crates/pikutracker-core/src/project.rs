@@ -194,6 +194,8 @@ impl Filters {
     }
 }
 
+pub const MAX_LOOP_START: u8 = 0x7F;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Phrase {
     steps: [Step; MAX_STEPS],
@@ -217,7 +219,7 @@ impl Default for Phrase {
 
 impl Phrase {
     pub fn step(&self, index: usize) -> Step {
-        self.steps[index]
+        self.steps.get(index).copied().unwrap_or_default()
     }
 
     pub fn step_mut(&mut self, index: usize) -> &mut Step {
@@ -230,6 +232,14 @@ impl Phrase {
             start
         } else if start < end {
             end
+        } else {
+            MAX_STEPS
+        }
+    }
+
+    pub(crate) const fn stored_length(&self) -> usize {
+        if self.length() < MAX_STEPS {
+            self.length()
         } else {
             MAX_STEPS
         }
@@ -261,11 +271,11 @@ impl Phrase {
     }
 
     pub fn set_loop_start(&mut self, start: i32) {
-        self.loop_start = start.clamp(0, MAX_STEPS as i32) as u8;
+        self.loop_start = start.clamp(0, i32::from(MAX_LOOP_START)) as u8;
     }
 
     pub fn set_loop_end(&mut self, end: i32) {
-        self.loop_end = end.clamp(0, MAX_STEPS as i32) as u8;
+        self.loop_end = end.clamp(0, i32::from(u8::MAX)) as u8;
     }
 
     pub fn set_loop(&mut self, start: i32, end: i32) {
@@ -317,7 +327,7 @@ impl Phrase {
 
     pub fn steps_read_by_arpeggios(&self) -> [bool; MAX_STEPS] {
         let mut read = [false; MAX_STEPS];
-        for index in (0..self.length()).filter(|&index| self.steps[index].plays_arpeggio()) {
+        for index in (0..self.stored_length()).filter(|&index| self.steps[index].plays_arpeggio()) {
             let group = arpeggio_group_start(index);
             read[group..group + ARPEGGIO_GROUP].fill(true);
         }
@@ -329,7 +339,7 @@ impl Phrase {
     }
 
     pub fn is_silent(&self) -> bool {
-        self.steps[..self.length()]
+        self.steps[..self.stored_length()]
             .iter()
             .all(|step| step.is_silent())
     }
@@ -406,8 +416,6 @@ impl Chain {
         &mut self.entries[index]
     }
 }
-
-pub const MAX_SFX_INSTRUMENT_LOOP_START: u8 = 0x7F;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SfxInstrument {

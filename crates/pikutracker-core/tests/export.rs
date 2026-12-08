@@ -744,3 +744,72 @@ fn instruments_count_towards_the_sfx_a_claim_must_hold() {
         }]
     );
 }
+
+#[test]
+fn a_phrase_running_past_step_32_is_written_as_the_sfx_loop_or_len_byte_for_byte() {
+    let mut project = one_row_project();
+    write_phrase(&mut project, 1, 32, 20);
+    place(&mut project, 0, 1, 1, 1);
+    project.phrase_mut(PhraseId::new(0)).set_loop(0, 40);
+    project.phrase_mut(PhraseId::new(1)).set_loop(0x30, 0);
+
+    let cart = exported_cart(&project, &claim(&[8, 9], (0, 0)));
+
+    assert_eq!(cart.sfx_bytes(8)[66..], [0, 40]);
+    assert_eq!(cart.sfx_bytes(9)[66..], [0x30, 0]);
+}
+
+#[test]
+fn a_looping_phrase_past_step_32_that_sets_its_chain_row_plays_once_through_with_len() {
+    let mut project = one_row_project();
+    project.phrase_mut(PhraseId::new(0)).set_loop(4, 40);
+
+    let cart = exported_cart(&project, &claim(&[8], (0, 0)));
+
+    assert_eq!(cart.sfx_bytes(8)[66..], [40, 0]);
+}
+
+#[test]
+fn a_chain_row_set_by_a_phrase_past_step_7f_is_refused() {
+    let mut project = one_row_project();
+    project.phrase_mut(PhraseId::new(0)).set_loop(0, 0xC8);
+
+    let failures = export(&project, &claim(&[8], (0, 0)), &blank_cart()).unwrap_err();
+
+    assert_eq!(
+        failures,
+        [ExportFailure::ChainRowTooLong {
+            phrase: 0,
+            steps: 0xC8,
+            track: 0,
+            song_row: 0,
+            chain_row: 0,
+        }]
+    );
+    assert_eq!(
+        failures[0].to_string(),
+        "PHRASE 00 ON T1 SETS A CHAIN ROW OF C8 STEPS, PICO-8 PLAYS AT MOST 7F"
+    );
+}
+
+#[test]
+fn a_phrase_looping_past_step_7f_exports_when_another_phrase_sets_its_chain_row() {
+    let mut project = one_row_project();
+    write_phrase(&mut project, 1, 32, 20);
+    place(&mut project, 0, 1, 1, 1);
+    project.phrase_mut(PhraseId::new(0)).set_loop(0, 0xC8);
+
+    let cart = exported_cart(&project, &claim(&[8, 9], (0, 0)));
+
+    assert_eq!(cart.sfx_bytes(8)[66..], [0, 0xC8]);
+}
+
+#[test]
+fn a_chain_row_of_7f_steps_exports_with_len_7f() {
+    let mut project = one_row_project();
+    project.phrase_mut(PhraseId::new(0)).set_loop(0, 0x7F);
+
+    let cart = exported_cart(&project, &claim(&[8], (0, 0)));
+
+    assert_eq!(cart.sfx_bytes(8)[66..], [0x7F, 0]);
+}
