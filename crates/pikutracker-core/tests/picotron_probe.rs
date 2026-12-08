@@ -435,6 +435,40 @@ fn dropping(instrument: u8) -> PicotronTrack {
     track
 }
 
+fn dropping_with_instrument_unset(instrument: u8) -> PicotronTrack {
+    let mut track = PicotronTrack::new(16);
+    for (index, slot) in track.rows[..32].iter_mut().enumerate() {
+        let starts_half = index % 16 == 0;
+        let pitch = if !starts_half && index % 2 == 1 { D4 } else { C4 };
+        *slot = PicotronRow {
+            instrument: if starts_half {
+                instrument
+            } else {
+                PicotronRow::EMPTY
+            },
+            effect: if index < 16 { DROP } else { 0 },
+            ..row(pitch, instrument)
+        };
+    }
+    track
+}
+
+fn dropping_between_twins(first: u8, second: u8) -> PicotronTrack {
+    let mut track = PicotronTrack::new(16);
+    for (index, slot) in track.rows[..32].iter_mut().enumerate() {
+        let instrument = match index {
+            0..16 if index % 2 == 1 => second,
+            0..20 => first,
+            _ => second,
+        };
+        *slot = PicotronRow {
+            effect: DROP,
+            ..row(C4, instrument)
+        };
+    }
+    track
+}
+
 fn probe() -> ProbeCart {
     let mut cart = ProbeCart::new();
     cart.against_reference(
@@ -540,6 +574,21 @@ fn probe() -> ProbeCart {
         &stepping(16, TRIANGLE, C3, &MAJOR_CHORD),
     );
     cart.alone("11 drop", running_out(&MAJOR_CHORD), dropping);
+    cart.alone(
+        "12a drop unset",
+        running_out(&MAJOR_CHORD),
+        dropping_with_instrument_unset,
+    );
+    let first_twin = cart.instrument("12b drop twin x", running_out(&MAJOR_CHORD));
+    let second_twin = cart.instrument("12b drop twin y", running_out(&MAJOR_CHORD));
+    let track = cart.track(&dropping_between_twins(first_twin, second_twin));
+    let pattern = cart.pattern(&[track]);
+    cart.entry(
+        "12b drop twins",
+        &[first_twin, second_twin],
+        &[track],
+        Some(pattern),
+    );
     cart
 }
 
