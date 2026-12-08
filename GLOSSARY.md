@@ -193,7 +193,7 @@ The Export into the Project's Picotron Target. It keeps the Project's structure 
 _Avoid_: Conversion, port
 
 **Loss**:
-Something a Picotron Export could not carry over: a Custom Instrument, written as a triangle placeholder named after it, or a Phrase's filters, dropped. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
+Something a Picotron Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
 _Avoid_: Error, failure (those stop an Export)
 
 **Target Cart**:

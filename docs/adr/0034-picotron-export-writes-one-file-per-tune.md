@@ -74,6 +74,16 @@ These choices were made when losses and refusals reached the Log ([#129](https:/
 - Custom Instrument losses come first, by instrument number, then filter losses in the order their Phrases first play. Across several Tunes, a Custom Instrument or a Phrase is still listed once.
 - A refusal is Cart Export's report, item for item, and nothing is written.
 
+## SFX Instruments
+
+These choices were made when SFX Instruments were to be rebuilt instead of written as placeholders ([#152](https://github.com/adamico/pikutracker/issues/152)). Until that lands, an SFX Instrument is still a placeholder as above. The facts they rest on that the v0.3.0d manual and SFX editor source leave open are checked by ear first, and the findings are recorded here.
+
+- An SFX Instrument is rebuilt so it sounds like PICO-8: one oscillator on a wavetable of the 6 exact shapes, with stepped DATA envelopes on TUNE (quantized semitone offsets from the played Step), VOL and WAVE, one index per note at the SFX Instrument's own Speed, and its loop as LP0 and LP1. Noise and phaser notes play on extra oscillators, each gated by its own VOL envelope. Fades on its own notes are rebuilt exactly.
+- We chose this over keeping the placeholder, which is further from PICO-8 than any rebuild, and over refusing an Export whose SFX Instruments can't be exact, which would block a whole Song over one instrument. Unrolling an SFX Instrument's notes into track rows can't work, as it runs at its own Speed inside one Step of one channel.
+- What the rebuild can't carry is dropped and named in one Loss per instrument, `INSTRUMENT 9 BASS LOSES VIBRATO, NOIZ`, in the form of the filter Loss: slide, drop, vibrato and arpeggios on its own notes, its filters, and notes past what Picotron's envelopes hold. A fully carried SFX Instrument has no Loss.
+- RETRIG stays off: Picotron then restarts an instrument only on a new pitch or instrument, as PICO-8 restarts an SFX Instrument.
+- Waveform Instruments keep the placeholder.
+
 ## Owning the music files
 
 These choices were made when the Project began to own its music files ([#128](https://github.com/adamico/pikutracker/issues/128)).
