@@ -26,6 +26,7 @@ const PEN_NAME_COLUMN: usize = 13;
 const COARSE_SPEED: i32 = 16;
 const COARSE_LOOP: i32 = 4;
 const LOOP_MARK_COLUMN: usize = 2;
+const SILENT_STEPS_TEXT_COLUMN: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum StepCell {
@@ -438,6 +439,7 @@ impl PhrasePane {
     }
 
     pub fn follow(&mut self, step: usize) {
+        let step = step.min(MAX_STEPS - 1);
         if self.step != step {
             self.step = step;
             self.finish_typing();
@@ -493,6 +495,7 @@ impl PhrasePane {
                 draw_out_of_range_flag(grid, area.column + OUT_OF_RANGE_COLUMN, row);
             }
         }
+        draw_silent_steps(grid, area, phrase, playing_step);
     }
 
     fn draw_header(&self, grid: &mut Grid, area: Area, focused: bool, phrase: &Phrase) {
@@ -551,6 +554,28 @@ impl PhrasePane {
         let effect = EFFECT_NAMES[usize::from(self.pen.effect())];
         grid.put(column, area.row + FIRST_PEN_ROW + 1, effect, PEN_LABEL);
     }
+}
+
+fn draw_silent_steps(grid: &mut Grid, area: Area, phrase: &Phrase, playing_step: Option<usize>) {
+    let Some(count) = phrase
+        .length()
+        .checked_sub(MAX_STEPS)
+        .filter(|&count| count > 0)
+    else {
+        return;
+    };
+    let row = area.row + FIRST_STEP_ROW + MAX_STEPS;
+    let playing = playing_step.is_some_and(|step| step >= MAX_STEPS);
+    draw_row_label(grid, area.column, row, &format!("+{count:02X}"), playing);
+    let loop_start = phrase
+        .phrase_loop()
+        .map(|steps| steps.start)
+        .filter(|&start| start >= MAX_STEPS);
+    let text = match loop_start {
+        Some(start) => format!(" SILENT  LOOP {start:02X}"),
+        None => " SILENT".to_string(),
+    };
+    grid.put(area.column + SILENT_STEPS_TEXT_COLUMN, row, &text, DIMMED);
 }
 
 fn nudge_step_cell(step: &mut Step, cell: StepCell, up: bool, coarse: bool) {

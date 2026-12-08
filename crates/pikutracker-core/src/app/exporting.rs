@@ -34,6 +34,19 @@ const fn failure_location(failure: ExportFailure) -> Option<Location> {
             track,
             step_index: step,
         })),
+        ExportFailure::ChainRowTooLong {
+            track,
+            song_row,
+            chain_row,
+            ..
+        } => Some(Location::Step(SongPlace {
+            chain_row: ChainRowPlace {
+                song_row,
+                entry: chain_row,
+            },
+            track,
+            step_index: 0,
+        })),
         ExportFailure::EmptySong => Some(Location::SongCell {
             song_row: 0,
             track: 0,
@@ -49,7 +62,9 @@ fn failure_hint(failure: ExportFailure, hints: &ExportFailureHints) -> Option<&s
         | ExportFailure::TooFewSfx { .. }
         | ExportFailure::TooFewPatterns { .. }
         | ExportFailure::MissingInstrumentSlot { .. } => Some(&hints.edit_claim),
-        ExportFailure::NoteOutOfRange { .. } => Some(&hints.go_to_note),
+        ExportFailure::NoteOutOfRange { .. } | ExportFailure::ChainRowTooLong { .. } => {
+            Some(&hints.go_to_note)
+        }
         ExportFailure::EmptySong => Some(&hints.go_to_song),
         ExportFailure::UnreadableCart(_) => None,
     }

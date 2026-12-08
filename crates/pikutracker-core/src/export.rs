@@ -3,9 +3,9 @@ use crate::cart::{
     SLOTS, SPEED_BYTE, WAVEFORM_INSTRUMENT_BIT, note_word,
 };
 use crate::project::{
-    ChainEntry, ChainRowPlace, Claim, CustomInstrument, Filters, InstrumentSound, MAX_PITCH,
-    MAX_STEPS, Phrase, PhraseId, Project, SongRowMarks, TRACKS, custom_instrument_of_slot,
-    slot_of_custom_instrument,
+    ChainEntry, ChainRowPlace, Claim, CustomInstrument, Filters, InstrumentSound, MAX_LOOP_START,
+    MAX_PITCH, MAX_STEPS, Phrase, PhraseId, Project, SongRowMarks, TRACKS,
+    custom_instrument_of_slot, slot_of_custom_instrument,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -51,6 +51,13 @@ pub enum ExportFailure {
         instrument: u8,
         slot: u8,
     },
+    ChainRowTooLong {
+        phrase: u8,
+        steps: usize,
+        track: usize,
+        song_row: usize,
+        chain_row: usize,
+    },
     UnreadableCart(CartError),
 }
 
@@ -85,6 +92,16 @@ impl fmt::Display for ExportFailure {
             Self::MissingInstrumentSlot { instrument, slot } => write!(
                 formatter,
                 "INSTRUMENT {instrument:X} NEEDS SFX {slot:02X}, WHICH THE CLAIM LACKS"
+            ),
+            Self::ChainRowTooLong {
+                phrase,
+                steps,
+                track,
+                ..
+            } => write!(
+                formatter,
+                "PHRASE {phrase:02X} ON T{} SETS A CHAIN ROW OF {steps:02X} STEPS, PICO-8 PLAYS AT MOST {MAX_LOOP_START:02X}",
+                track + 1
             ),
             Self::UnreadableCart(error) => write!(formatter, "CANNOT READ THE CART: {error}"),
         }
@@ -371,11 +388,20 @@ fn compile_song(
                 });
             }
             let ending = row.ending(project, track);
+            if ending == Ending::Len && phrase.length() > usize::from(MAX_LOOP_START) {
+                failures.push(ExportFailure::ChainRowTooLong {
+                    phrase: entry.phrase().number(),
+                    steps: phrase.length(),
+                    track,
+                    song_row: chain_row.song_row,
+                    chain_row: chain_row.entry,
+                });
+            }
             let sfx = bake_sfx(phrase, entry.transpose(), ending);
             let origin = SfxOrigin {
                 phrase: entry.phrase(),
                 transpose: entry.transpose(),
-                steps: 0..phrase.length(),
+                steps: 0..phrase.stored_length(),
                 chain_row,
                 track,
             };
@@ -525,7 +551,7 @@ fn bake_sfx(phrase: &Phrase, transpose: i8, ending: Ending) -> [u8; SFX_BYTES] {
             sfx[LOOP_START_BYTE] = phrase.loop_start();
             sfx[LOOP_END_BYTE] = phrase.loop_end();
         }
-        Ending::Len if phrase.length() < FULL_LENGTH => {
+        Ending::Len if phrase.length() != FULL_LENGTH => {
             sfx[LOOP_START_BYTE] = phrase.length() as u8;
         }
         Ending::Len => {}

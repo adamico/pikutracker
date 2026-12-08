@@ -585,7 +585,7 @@ impl Voice {
         }
         self.sound = sound;
         self.state.playing = true;
-        self.state.offset = note.min(NOTES - 1) as f64;
+        self.state.offset = note as f64;
         self.resting = false;
     }
 

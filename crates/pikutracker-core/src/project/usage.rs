@@ -29,7 +29,7 @@ impl UnusedItems {
 
 impl Phrase {
     pub fn insert_step(&mut self, index: usize) {
-        let length = self.length();
+        let length = self.stored_length();
         if index < length {
             self.steps[index..length].rotate_right(1);
             self.steps[index] = Step::default();
@@ -37,12 +37,12 @@ impl Phrase {
     }
 
     pub fn move_steps(&mut self, steps: RangeInclusive<usize>, up: bool) -> bool {
-        let length = self.length();
+        let length = self.stored_length();
         move_run(&mut self.steps[..length], steps, up)
     }
 
     pub fn delete_step(&mut self, index: usize) {
-        let length = self.length();
+        let length = self.stored_length();
         if index < length {
             self.steps[index..length].rotate_left(1);
             self.steps[length - 1] = Step::default();

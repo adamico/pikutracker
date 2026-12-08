@@ -185,7 +185,7 @@ fn loop_from(sfx: Sfx<'_>, first: usize, start: usize, end: usize) -> RebuiltEnt
         entry.phrase.set_loop(start as i32, end as i32);
         return entry;
     }
-    if first < start {
+    if first <= start {
         let notes: Vec<Option<usize>> = (first..SFX_NOTES).map(Some).collect();
         let mut entry = entry_of(sfx, &notes);
         entry
@@ -196,7 +196,7 @@ fn loop_from(sfx: Sfx<'_>, first: usize, start: usize, end: usize) -> RebuiltEnt
     let body = end - start;
     let offset = (first - start) % body;
     let notes: Vec<Option<usize>> = (0..body)
-        .map(|index| Some(start + (offset + index) % body))
+        .map(|index| Some(start + (offset + index) % body).filter(|&note| note < SFX_NOTES))
         .collect();
     let mut entry = entry_of(sfx, &notes);
     entry.phrase.set_loop(0, body as i32);
@@ -210,7 +210,7 @@ fn rebuild_channel(sfx: Sfx<'_>, from: u32, to: u32, sets_length: bool) -> Rebui
     let early_ticks = first as u32 * speed - from;
     if let Playback::Loop { start, end } = playback
         && (!sets_length || end == SFX_NOTES)
-        && end <= SFX_NOTES
+        && (first <= start || end - start <= MAX_STEPS)
     {
         return RebuiltChannel {
             entry: Some(loop_from(sfx, first, start, end)),

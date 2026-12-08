@@ -227,3 +227,50 @@ fn a_finished_play_is_reported_to_the_app() {
         "Space starts a new play instead of stopping one that has ended"
     );
 }
+
+fn looping_past_step_32() -> App {
+    let mut project = song();
+    write(&mut project, 1, 32);
+    project.phrase_mut(PhraseId::new(1)).set_loop(0, 40);
+    let mut app = App::with_project(project);
+    for action in [FOLLOW, SHIFT_TAB, SHIFT_TAB, SPACE] {
+        app.apply(action);
+    }
+    app
+}
+
+const SILENT_STEPS_ROW: usize = FIRST_STEP_ROW + 32;
+
+#[test]
+fn while_the_silent_steps_past_1f_play_their_marker_lights_and_the_cursor_stays_on_1f() {
+    let mut app = looping_past_step_32();
+    let mut player = Player::new();
+
+    play_on(&mut app, &mut player, 34);
+
+    assert_eq!(label(&app, layout::PHRASE, SILENT_STEPS_ROW), ">0");
+    assert_eq!(label(&app, layout::PHRASE, FIRST_STEP_ROW + 31), "1F");
+    assert!(pane_text(&app, layout::PHRASE, FIRST_STEP_ROW + 31).contains('['));
+
+    play_on(&mut app, &mut player, 7);
+
+    assert_eq!(label(&app, layout::PHRASE, SILENT_STEPS_ROW), "+0");
+    assert_eq!(label(&app, layout::PHRASE, FIRST_STEP_ROW + 1), ">1");
+}
+
+#[test]
+fn the_steps_past_1f_play_silence_until_the_loop_returns_to_its_start() {
+    let mut app = looping_past_step_32();
+    let mut player = Player::new();
+
+    let samples = support::play_along(&mut app, &mut player, 41 * STEP_SAMPLES);
+
+    let peak = |steps: std::ops::Range<usize>| {
+        samples[steps.start * STEP_SAMPLES..steps.end * STEP_SAMPLES]
+            .iter()
+            .fold(0.0f32, |peak, sample| peak.max(sample.abs()))
+    };
+    assert!(peak(30..32) > 0.1, "steps 1E-1F sound");
+    assert_eq!(peak(33..40), 0.0, "steps 21-27 are silent");
+    assert!(peak(40..41) > 0.1, "step 00 sounds again");
+}
