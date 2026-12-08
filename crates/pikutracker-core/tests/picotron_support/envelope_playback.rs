@@ -5,6 +5,13 @@ use pikutracker_core::picotron_cart::{
 const ASSUMED_ENVELOPE_FULL_SCALE: f32 = 255.0;
 const HEARD_FULL_TUNE_RANGE: (u8, u8) = (0x80, 0x7F);
 const HEARD_LONGEST_SPEED: u8 = 16;
+const NODE_BYTES: usize = 0x20;
+const KIND_BYTE: usize = 0x01;
+const WAVETABLE_SHIFT: u8 = 4;
+const WAVETABLE_DESCRIPTORS_AT: usize = 0x1E0;
+const DESCRIPTOR_BYTES: usize = 4;
+const SAMPLE_BYTES: usize = 2;
+const WAVE_POSITIONS: f32 = 256.0;
 
 fn assumed_quantized(semitones: f32) -> f32 {
     semitones.round()
@@ -12,6 +19,10 @@ fn assumed_quantized(semitones: f32) -> f32 {
 
 fn assumed_mapped_onto_range(level: f32, range_start: f32, value: f32) -> f32 {
     range_start + level * (value - range_start)
+}
+
+fn assumed_entry(wave: f32, entries: u8) -> usize {
+    (wave * f32::from(entries) / WAVE_POSITIONS).floor() as usize
 }
 
 fn assumed_loops(envelope: &PicotronEnvelope) -> bool {
@@ -35,6 +46,22 @@ pub fn played_ticks(instrument: &PicotronInstrument, node: usize, ticks: usize) 
             semitones: played(instrument, node, PicotronKnob::Tune, tick),
             volume: played(instrument, node, PicotronKnob::Vol, tick),
             wave: played(instrument, node, PicotronKnob::Wave, tick),
+        })
+        .collect()
+}
+
+pub fn played_tables(instrument: &PicotronInstrument, node: usize, ticks: usize) -> Vec<usize> {
+    let bytes = instrument.bytes();
+    let wavetable = usize::from(bytes[node * NODE_BYTES + KIND_BYTE] >> WAVETABLE_SHIFT);
+    let at = WAVETABLE_DESCRIPTORS_AT + wavetable * DESCRIPTOR_BYTES;
+    let [low, high, size_log2, entries]: [u8; DESCRIPTOR_BYTES] =
+        bytes[at..at + DESCRIPTOR_BYTES].try_into().unwrap();
+    let address = (usize::from(low) << 8) | (usize::from(high) << 16);
+    let entry_bytes = SAMPLE_BYTES << size_log2;
+    (0..ticks)
+        .map(|tick| {
+            let wave = played(instrument, node, PicotronKnob::Wave, tick);
+            address + assumed_entry(wave, entries) * entry_bytes
         })
         .collect()
 }

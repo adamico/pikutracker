@@ -1,6 +1,6 @@
 mod picotron_support;
 
-use picotron_support::envelope_playback::{heard_volume, played_ticks};
+use picotron_support::envelope_playback::{heard_volume, played_tables, played_ticks};
 use picotron_support::{MUSIC_FILE, exported, music_image, note, project_playing};
 use pikutracker_core::picotron_cart::{
     MusicImage, PicotronEnvelope, PicotronInstrument, PicotronKnob,
@@ -13,6 +13,7 @@ const ROOT: usize = 0;
 const OSCILLATOR: usize = 1;
 const BASS: u8 = 9;
 const SQUARE: u8 = 3;
+const EXACT_SHAPES: u8 = 6;
 const FULL_STEP_VOLUME: u8 = 7;
 const ONE_LEVEL: f32 = 1.0 / 255.0;
 const FADE_IN: u8 = 4;
@@ -197,6 +198,72 @@ fn the_played_steps_volume_scales_the_rebuilt_instrument_as_the_synth_scales_it(
         (quiet / loud - 3.0 / 7.0).abs() < f32::EPSILON,
         "{quiet} / {loud}"
     );
+}
+
+fn shapes_heard(image: &MusicImage, instrument: u8, ticks: usize) -> Vec<Option<u8>> {
+    let built_in: Vec<usize> = (0..EXACT_SHAPES)
+        .map(|shape| played_tables(&image.instrument(usize::from(shape)), OSCILLATOR, 1)[0])
+        .collect();
+    played_tables(
+        &image.instrument(usize::from(instrument)),
+        OSCILLATOR,
+        ticks,
+    )
+    .iter()
+    .map(|table| {
+        built_in
+            .iter()
+            .position(|built_in| built_in == table)
+            .map(|shape| shape as u8)
+    })
+    .collect()
+}
+
+#[test]
+fn an_sfx_instrument_mixing_the_six_exact_shapes_plays_each_notes_own_shape_at_each_tick() {
+    let sfx = sfx_instrument(
+        &[
+            note(24, 5, 7),
+            note(36, 0, 6),
+            note(31, 4, 7),
+            note(24, 1, 3),
+            note(27, 3, 7),
+            note(12, 2, 5),
+        ],
+        2,
+        0,
+        0,
+    );
+
+    let image = exported_image(playing_bass(sfx));
+
+    assert_eq!(
+        shapes_heard(&image, BASS, 12),
+        [5, 5, 0, 0, 4, 4, 1, 1, 3, 3, 2, 2].map(Some)
+    );
+    assert_heard(
+        &heard(&image, BASS, 12),
+        &repeated(
+            &[
+                (0.0, 1.0),
+                (12.0, 6.0 / 7.0),
+                (7.0, 1.0),
+                (0.0, 3.0 / 7.0),
+                (3.0, 1.0),
+                (-12.0, 5.0 / 7.0),
+            ],
+            2,
+        ),
+    );
+}
+
+#[test]
+fn a_single_shape_sfx_instrument_plays_its_shape_on_every_tick() {
+    let sfx = sfx_instrument(&[note(24, SQUARE, 7), note(31, SQUARE, 5)], 2, 0, 0);
+
+    let image = exported_image(playing_bass(sfx));
+
+    assert_eq!(shapes_heard(&image, BASS, 4), [Some(SQUARE); 4]);
 }
 
 fn fading(pitch: u8, volume: u8, effect: u8) -> Step {
