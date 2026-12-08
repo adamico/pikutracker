@@ -4,7 +4,9 @@ use crate::picotron_cart::{
     PicotronParameter, WAVETABLES_AT,
 };
 use crate::project::MAX_VOLUME;
-use crate::synth::{FixedShape, MIDDLE_KEY, noise_loudness, smoothed_noise_samples};
+use crate::synth::{
+    FX_FADE_IN, FX_FADE_OUT, FixedShape, MIDDLE_KEY, noise_loudness, smoothed_noise_samples,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wavetable {
@@ -283,9 +285,12 @@ pub fn built_in_instrument(instrument: &BuiltInInstrument) -> PicotronInstrument
 
 const TUNE_ENVELOPE: u8 = 1;
 const VOL_ENVELOPE: u8 = 2;
+const FADE_ENVELOPE: u8 = 4;
 const LONGEST_EXACT_SPEED: u8 = 16;
 const FULL_TUNE_RANGE: (i8, i8) = (-128, 127);
 const ENVELOPE_LEVELS: f32 = 255.0;
+const SILENT_LEVEL: u8 = 0;
+const FULL_LEVEL: u8 = u8::MAX;
 
 fn stepped(envelope: u8, flags: u8, range: (u8, u8)) -> PicotronParameter {
     PicotronParameter {
@@ -305,11 +310,63 @@ fn volume_level(note: CartNote) -> u8 {
     (f32::from(note.volume) * ENVELOPE_LEVELS / MAX_VOLUME as f32).round() as u8
 }
 
+fn is_carried(effect: u8) -> bool {
+    matches!(effect, 0 | FX_FADE_IN | FX_FADE_OUT)
+}
+
+fn fade_levels(effect: u8) -> (u8, u8) {
+    match effect {
+        FX_FADE_IN => (SILENT_LEVEL, FULL_LEVEL),
+        FX_FADE_OUT => (FULL_LEVEL, SILENT_LEVEL),
+        _ => (FULL_LEVEL, FULL_LEVEL),
+    }
+}
+
+enum Fades {
+    None,
+    Glide([u8; PicotronEnvelope::VALUES]),
+    Unwritable,
+}
+
+fn fades(notes: &[CartNote], loop_points: Option<(u8, u8)>) -> Fades {
+    if notes
+        .iter()
+        .all(|note| note.volume == 0 || note.effect == 0)
+    {
+        return Fades::None;
+    }
+    let mut levels: [Option<u8>; PicotronEnvelope::VALUES + 1] =
+        [None; PicotronEnvelope::VALUES + 1];
+    let mut require = |index: usize, level: u8| match levels[index] {
+        Some(set) => set == level,
+        None => {
+            levels[index] = Some(level);
+            true
+        }
+    };
+    for (index, note) in notes.iter().enumerate().filter(|(_, note)| note.volume > 0) {
+        let next = match loop_points {
+            Some((start, end)) if index + 1 == usize::from(end) => usize::from(start),
+            _ => index + 1,
+        };
+        let (start, end) = fade_levels(note.effect);
+        if !require(index, start) || !require(next, end) {
+            return Fades::Unwritable;
+        }
+    }
+    if levels[PicotronEnvelope::VALUES].is_some() {
+        return Fades::Unwritable;
+    }
+    Fades::Glide(std::array::from_fn(|index| {
+        levels[index].unwrap_or(SILENT_LEVEL)
+    }))
+}
+
 fn single_shape(notes: &[CartNote]) -> Option<FixedShape> {
     let first = notes.first()?;
     let carried = notes
         .iter()
-        .all(|note| !note.custom && note.effect == 0 && note.instrument == first.instrument);
+        .all(|note| !note.custom && is_carried(note.effect) && note.instrument == first.instrument);
     carried
         .then(|| FixedShape::ALL.get(usize::from(first.instrument)).copied())
         .flatten()
@@ -339,6 +396,11 @@ pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<PicotronInstrument> {
         .filter(|note| note.volume > 0)
         .collect();
     let shape = single_shape(&audible)?;
+    let fades = match fades(notes, loops.then(|| (sfx.loop_start(), sfx.loop_end()))) {
+        Fades::Unwritable => return None,
+        Fades::None => None,
+        Fades::Glide(levels) => Some(levels),
+    };
     let levels = |level: fn(CartNote) -> u8| {
         std::array::from_fn(|index| notes.get(index).map_or(0, |&note| level(note)))
     };
@@ -367,5 +429,19 @@ pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<PicotronInstrument> {
         stepped(VOL_ENVELOPE, PicotronParameter::MULTIPLY, (0, FULL_VOLUME)),
     );
     instrument.set_envelope(usize::from(VOL_ENVELOPE), &envelope(levels(volume_level)));
+    if let Some(fades) = fades {
+        instrument.set_parameter(
+            ROOT_NODE,
+            PicotronKnob::Vol,
+            stepped(FADE_ENVELOPE, PicotronParameter::MULTIPLY, (0, FULL_VOLUME)),
+        );
+        instrument.set_envelope(
+            usize::from(FADE_ENVELOPE),
+            &PicotronEnvelope {
+                flags: PicotronEnvelope::LERP,
+                ..envelope(fades)
+            },
+        );
+    }
     Some(instrument)
 }

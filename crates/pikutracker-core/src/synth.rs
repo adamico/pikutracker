@@ -38,8 +38,8 @@ const OCTAVE_PHASE_UNITS: [u32; 12] = [
 const FX_SLIDE: u8 = 1;
 const FX_VIBRATO: u8 = 2;
 const FX_DROP: u8 = 3;
-const FX_FADE_IN: u8 = 4;
-const FX_FADE_OUT: u8 = 5;
+pub(crate) const FX_FADE_IN: u8 = 4;
+pub(crate) const FX_FADE_OUT: u8 = 5;
 const FX_ARP_FAST: u8 = 6;
 const FX_ARP_SLOW: u8 = 7;
 

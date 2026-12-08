@@ -2,16 +2,21 @@ mod picotron_support;
 
 use picotron_support::envelope_playback::{heard_volume, played_ticks};
 use picotron_support::{MUSIC_FILE, exported, music_image, note, project_playing};
-use pikutracker_core::picotron_cart::MusicImage;
+use pikutracker_core::picotron_cart::{
+    MusicImage, PicotronEnvelope, PicotronInstrument, PicotronKnob,
+};
 use pikutracker_core::project::{
     CustomInstrument, Filters, InstrumentSound, PhraseId, Project, SfxInstrument, Step,
 };
 
+const ROOT: usize = 0;
 const OSCILLATOR: usize = 1;
 const BASS: u8 = 9;
 const SQUARE: u8 = 3;
 const FULL_STEP_VOLUME: u8 = 7;
 const ONE_LEVEL: f32 = 1.0 / 255.0;
+const FADE_IN: u8 = 4;
+const FADE_OUT: u8 = 5;
 
 fn sfx_instrument(steps: &[Step], speed: u8, loop_start: u8, loop_end: u8) -> SfxInstrument {
     SfxInstrument {
@@ -42,24 +47,35 @@ fn exported_image(project: Project) -> MusicImage {
     music_image(&exported(project), MUSIC_FILE)
 }
 
+fn root_levels(instrument: &PicotronInstrument, ticks: usize) -> Vec<f32> {
+    let parameter = instrument.parameter(ROOT, PicotronKnob::Vol);
+    let envelope = instrument.envelope(usize::from(parameter.envelope_index));
+    if envelope.kind == PicotronEnvelope::DATA {
+        played_ticks(instrument, ROOT, ticks)
+            .iter()
+            .map(|tick| tick.volume / f32::from(parameter.value))
+            .collect()
+    } else {
+        vec![1.0; ticks]
+    }
+}
+
 fn heard(image: &MusicImage, instrument: u8, ticks: usize) -> Vec<(f32, f32)> {
     let built_in = image.instrument(usize::from(SQUARE));
     let full = played_ticks(&built_in, OSCILLATOR, 1)[0].volume;
-    played_ticks(
-        &image.instrument(usize::from(instrument)),
-        OSCILLATOR,
-        ticks,
-    )
-    .iter()
-    .map(|tick| {
-        let volume = tick.volume / full;
-        if volume == 0.0 {
-            (0.0, 0.0)
-        } else {
-            (tick.semitones, volume)
-        }
-    })
-    .collect()
+    let rebuilt = image.instrument(usize::from(instrument));
+    root_levels(&rebuilt, ticks)
+        .iter()
+        .zip(played_ticks(&rebuilt, OSCILLATOR, ticks))
+        .map(|(root, tick)| {
+            let volume = root * tick.volume / full;
+            if volume == 0.0 {
+                (0.0, 0.0)
+            } else {
+                (tick.semitones, volume)
+            }
+        })
+        .collect()
 }
 
 fn assert_heard(actual: &[(f32, f32)], expected: &[(f32, f32)]) {
@@ -180,5 +196,71 @@ fn the_played_steps_volume_scales_the_rebuilt_instrument_as_the_synth_scales_it(
     assert!(
         (quiet / loud - 3.0 / 7.0).abs() < f32::EPSILON,
         "{quiet} / {loud}"
+    );
+}
+
+fn fading(pitch: u8, volume: u8, effect: u8) -> Step {
+    Step::new(pitch, SQUARE, volume, effect).unwrap()
+}
+
+fn faded(semitones: f32, volume: f32, effect: u8, speed: usize) -> Vec<(f32, f32)> {
+    (0..speed)
+        .map(|tick| {
+            let progress = tick as f32 / speed as f32;
+            let ramp = match effect {
+                FADE_IN => progress,
+                FADE_OUT => 1.0 - progress,
+                _ => 1.0,
+            };
+            let heard = volume * ramp;
+            if heard == 0.0 {
+                (0.0, 0.0)
+            } else {
+                (semitones, heard)
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_looping_fade_in_and_fade_out_ramp_inside_their_notes_as_the_synth_plays_them() {
+    let sfx = sfx_instrument(&[fading(24, 7, FADE_IN), fading(31, 5, FADE_OUT)], 4, 0, 2);
+
+    let image = exported_image(playing_bass(sfx));
+
+    let once = [
+        faded(0.0, 1.0, FADE_IN, 4),
+        faded(7.0, 5.0 / 7.0, FADE_OUT, 4),
+    ]
+    .concat();
+    assert_heard(&heard(&image, BASS, 16), &[once.clone(), once].concat());
+}
+
+#[test]
+fn notes_without_fades_keep_their_flat_volume_beside_faded_notes() {
+    let sfx = sfx_instrument(
+        &[
+            note(24, SQUARE, 7),
+            note(24, SQUARE, 0),
+            fading(28, 6, FADE_IN),
+            fading(36, 6, FADE_OUT),
+        ],
+        3,
+        0,
+        0,
+    );
+
+    let image = exported_image(playing_bass(sfx));
+
+    assert_heard(
+        &heard(&image, BASS, 15),
+        &[
+            faded(0.0, 1.0, 0, 3),
+            faded(0.0, 0.0, 0, 3),
+            faded(4.0, 6.0 / 7.0, FADE_IN, 3),
+            faded(12.0, 6.0 / 7.0, FADE_OUT, 3),
+            faded(0.0, 0.0, 0, 3),
+        ]
+        .concat(),
     );
 }

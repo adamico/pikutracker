@@ -18,6 +18,10 @@ fn assumed_loops(envelope: &PicotronEnvelope) -> bool {
     envelope.loop_start < envelope.loop_end
 }
 
+fn assumed_next_value_reached_on_the_next_steps_first_tick(tick: usize, speed: usize) -> f32 {
+    (tick % speed) as f32 / speed as f32
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlayedTick {
     pub semitones: f32,
@@ -62,7 +66,7 @@ fn played(instrument: &PicotronInstrument, node: usize, knob: PicotronKnob, tick
         as_number(parameter.value)
     } else {
         let envelope = instrument.envelope(usize::from(parameter.envelope_index));
-        let level = f32::from(level_at(&envelope, tick)) / ASSUMED_ENVELOPE_FULL_SCALE;
+        let level = level_at(&envelope, tick) / ASSUMED_ENVELOPE_FULL_SCALE;
         assumed_mapped_onto_range(
             level,
             as_number(parameter.range_start),
@@ -84,15 +88,29 @@ fn is_signed(knob: PicotronKnob, parameter: PicotronParameter) -> bool {
     }
 }
 
-fn level_at(envelope: &PicotronEnvelope, tick: usize) -> u8 {
+fn level_at(envelope: &PicotronEnvelope, tick: usize) -> f32 {
     assert_eq!(envelope.kind, PicotronEnvelope::DATA);
-    assert_eq!(envelope.flags & PicotronEnvelope::LERP, 0);
     assert!((1..=HEARD_LONGEST_SPEED).contains(&envelope.speed));
-    let mut index = usize::from(envelope.start_index) + tick / usize::from(envelope.speed);
+    let speed = usize::from(envelope.speed);
+    let index = wrapped(envelope, usize::from(envelope.start_index) + tick / speed);
+    let value = value_at(envelope, index);
+    if envelope.flags & PicotronEnvelope::LERP == 0 {
+        return value;
+    }
+    let next = value_at(envelope, wrapped(envelope, index + 1));
+    value + (next - value) * assumed_next_value_reached_on_the_next_steps_first_tick(tick, speed)
+}
+
+fn wrapped(envelope: &PicotronEnvelope, index: usize) -> usize {
     if assumed_loops(envelope) && index >= usize::from(envelope.loop_end) {
         let loop_start = usize::from(envelope.loop_start);
         let loop_length = usize::from(envelope.loop_end) - loop_start;
-        index = loop_start + (index - loop_start) % loop_length;
+        loop_start + (index - loop_start) % loop_length
+    } else {
+        index
     }
-    envelope.values.get(index).copied().unwrap_or(0)
+}
+
+fn value_at(envelope: &PicotronEnvelope, index: usize) -> f32 {
+    f32::from(envelope.values.get(index).copied().unwrap_or(0))
 }
