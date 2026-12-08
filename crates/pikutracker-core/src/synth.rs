@@ -272,6 +272,79 @@ fn high_for_the_last(duty: f32, t: f32) -> f32 {
     if t < 1.0 - duty { -0.25 } else { 0.25 }
 }
 
+fn saw(t: f32) -> f32 {
+    if t < 0.5 { t } else { t - 1.0 }
+}
+
+fn organ(t: f32) -> f32 {
+    if t < 0.5 {
+        3.0 - (24.0 * t - 6.0).abs()
+    } else {
+        1.0 - (16.0 * t - 12.0).abs()
+    }
+}
+
+fn triangle_wave(t: f32, buzz: bool) -> f32 {
+    triangle(t, buzz) * 0.5
+}
+
+fn tilted_saw_wave(t: f32, buzz: bool) -> f32 {
+    tilted(if buzz { 0.9375 } else { 0.875 }, t) * 0.5
+}
+
+fn saw_wave(half_turned_t: f32, buzz_drop: Option<f32>) -> f32 {
+    let shape = saw(half_turned_t);
+    SAW_LEVEL * buzz_drop.map_or(shape, |drop| shape * 0.75 - drop)
+}
+
+fn square_wave(t: f32, buzz: bool) -> f32 {
+    high_for_the_last(if buzz { 13.0 / 32.0 } else { 0.5 }, t)
+}
+
+fn pulse_wave(t: f32, buzz: bool) -> f32 {
+    high_for_the_last(if buzz { 7.0 / 32.0 } else { 0.3125 }, t)
+}
+
+fn organ_wave(t: f32, buzz: bool) -> f32 {
+    let mut shape = organ(t);
+    if buzz {
+        shape = shape * 2.0 / 3.0 + if t < 0.5 { -0.375 } else { 0.375 };
+    }
+    shape / 9.0
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FixedShape {
+    Triangle,
+    TiltedSaw,
+    Saw,
+    Square,
+    Pulse,
+    Organ,
+}
+
+impl FixedShape {
+    pub const ALL: [Self; 6] = [
+        Self::Triangle,
+        Self::TiltedSaw,
+        Self::Saw,
+        Self::Square,
+        Self::Pulse,
+        Self::Organ,
+    ];
+
+    pub fn unbuzzed(self, t: f32) -> f32 {
+        match self {
+            Self::Triangle => triangle_wave(t, false),
+            Self::TiltedSaw => tilted_saw_wave(t, false),
+            Self::Saw => saw_wave((t + 0.5) % 1.0, None),
+            Self::Square => square_wave(t, false),
+            Self::Pulse => pulse_wave(t, false),
+            Self::Organ => organ_wave(t, false),
+        }
+    }
+}
+
 fn waveform(p: &mut SynthParam, rng: &mut Rng) -> f32 {
     let advance = p.phi.main;
     let t = (advance % 1.0) as f32;
@@ -281,31 +354,17 @@ fn waveform(p: &mut SynthParam, rng: &mut Rng) -> f32 {
     let noiz = p.filters & 0x2 != 0;
     let buzz = p.filters & 0x4 != 0;
     match p.instrument {
-        INST_TRIANGLE => triangle(t, buzz) * 0.5,
-        INST_TILTED_SAW => tilted(if buzz { 0.9375 } else { 0.875 }, t) * 0.5,
+        INST_TRIANGLE => triangle_wave(t, buzz),
+        INST_TILTED_SAW => tilted_saw_wave(t, buzz),
         INST_SAW => {
-            let advance = advance + 0.5;
-            let t = (advance % 1.0) as f32;
-            let mut shape = if t < 0.5 { t } else { t - 1.0 };
-            if buzz {
-                let first_of_two = p.phi.main.floor() % 2.0 == 0.0;
-                shape = shape * 0.75 - if first_of_two { 1.0 / 8.0 } else { 1.0 / 24.0 };
-            }
-            SAW_LEVEL * shape
+            let half_turned_t = ((advance + 0.5) % 1.0) as f32;
+            let first_of_two = p.phi.main.floor() % 2.0 == 0.0;
+            let buzz_drop = buzz.then_some(if first_of_two { 1.0 / 8.0 } else { 1.0 / 24.0 });
+            saw_wave(half_turned_t, buzz_drop)
         }
-        INST_SQUARE => high_for_the_last(if buzz { 13.0 / 32.0 } else { 0.5 }, t),
-        INST_PULSE => high_for_the_last(if buzz { 7.0 / 32.0 } else { 0.3125 }, t),
-        INST_ORGAN => {
-            let mut shape = if t < 0.5 {
-                3.0 - (24.0 * t - 6.0).abs()
-            } else {
-                1.0 - (16.0 * t - 12.0).abs()
-            };
-            if buzz {
-                shape = shape * 2.0 / 3.0 + if t < 0.5 { -0.375 } else { 0.375 };
-            }
-            shape / 9.0
-        }
+        INST_SQUARE => square_wave(t, buzz),
+        INST_PULSE => pulse_wave(t, buzz),
+        INST_ORGAN => organ_wave(t, buzz),
         INST_NOISE if noiz => {
             p.held_samples += 1;
             if p.held_samples >= (NOIZ_HOLD_PITCH - p.key).max(1) {
@@ -315,19 +374,49 @@ fn waveform(p: &mut SynthParam, rng: &mut Rng) -> f32 {
             NOIZ_LEVEL * p.last_sample
         }
         INST_NOISE => {
-            let scale = (advance - p.last_advance) as f32 * 8.858_923;
-            let new_sample = (p.last_sample + scale * rng.next()) / (1.0 + scale);
-            let factor = 1.0 - f32::from(p.key) / 63.0;
-            let shape = NOISE_LEVEL * new_sample * 1.5 * (1.0 + factor * factor);
+            let new_sample = smoothed_noise(p.last_sample, (advance - p.last_advance) as f32, rng);
             p.last_advance = advance;
             p.last_sample = new_sample;
-            shape
+            voiced_noise(new_sample, p.key)
         }
         INST_PHASER => {
             (2.0 * triangle(t, buzz) + triangle((p.phi.second % 1.0) as f32, buzz)) / 6.0
         }
         _ => 0.0,
     }
+}
+
+const NOISE_SMOOTHING_PER_CYCLE: f32 = 8.858_923;
+const WHITE_NOISE_VARIANCE: f32 = 1.0 / 3.0;
+const HIGHEST_KEY: f32 = 63.0;
+
+fn smoothed_noise(last: f32, cycles: f32, rng: &mut Rng) -> f32 {
+    let smoothing = cycles * NOISE_SMOOTHING_PER_CYCLE;
+    (last + smoothing * rng.next()) / (1.0 + smoothing)
+}
+
+fn voiced_noise(sample: f32, key: i16) -> f32 {
+    let factor = 1.0 - f32::from(key) / HIGHEST_KEY;
+    NOISE_LEVEL * sample * 1.5 * (1.0 + factor * factor)
+}
+
+pub fn smoothed_noise_samples(count: usize, cycles_per_sample: f32) -> Vec<f32> {
+    let mut rng = Rng(NOISE_SEED);
+    let mut last = 0.0;
+    (0..count)
+        .map(|_| {
+            last = smoothed_noise(last, cycles_per_sample, &mut rng);
+            last
+        })
+        .collect()
+}
+
+pub fn noise_loudness(key: i16) -> f32 {
+    let smoothing = pitch_increment(key) * NOISE_SMOOTHING_PER_CYCLE;
+    let kept = 1.0 / (1.0 + smoothing);
+    let added = smoothing / (1.0 + smoothing);
+    let variance = added * added * WHITE_NOISE_VARIANCE / (1.0 - kept * kept);
+    voiced_noise(variance.sqrt(), key)
 }
 
 fn waveform_detune_factor(detune: u8) -> f32 {

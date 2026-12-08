@@ -77,6 +77,10 @@ _Avoid_: Waveform (ambiguous), patch
 One of PICO-8's 8 fixed sounds (triangle, tilted saw, saw, square, pulse, organ, noise, phaser). They have no settings.
 _Avoid_: Waveform
 
+**Exact wavetable**:
+A single cycle of a Built-in Instrument's fixed shape (triangle, tilted saw, saw, square, pulse or organ), or a long rendering of PICO-8's noise, written into every music file by Picotron Export so that Picotron plays the same sound PICO-8 does.
+_Avoid_: Custom wavetable, exact table
+
 **Custom Instrument**:
 An Instrument defined in the Project, either an SFX Instrument or a Waveform Instrument. A Project holds at most 8, numbered 8 to F after the Built-in Instruments' 0 to 7, as a Cart does.
 _Avoid_: Sample

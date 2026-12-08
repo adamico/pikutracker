@@ -7,6 +7,7 @@ const PATTERN_BYTES: usize = 20;
 pub const PATTERN_CHANNELS: usize = 8;
 const PATTERN_FLOW_BYTE: usize = 8;
 const PATTERN_CHANNEL_MASK_BYTE: usize = 9;
+pub const WAVETABLES_AT: usize = 0x8000;
 const INSTRUMENTS_AT: usize = 0x10000;
 pub const INSTRUMENT_BYTES: usize = 0x200;
 const INSTRUMENT_NAME_AT: usize = 0x1F0;
@@ -250,11 +251,19 @@ impl MusicImage {
     pub fn set_instrument(&mut self, index: usize, instrument: &PicotronInstrument) {
         self.bytes[instrument_range(index)].copy_from_slice(&instrument.bytes);
     }
+
+    pub fn set_wavetable(&mut self, at: usize, samples: &[i16]) {
+        let end = at + samples.len() * 2;
+        assert!(WAVETABLES_AT <= at && end <= INSTRUMENTS_AT);
+        for (bytes, sample) in self.bytes[at..end].chunks_mut(2).zip(samples) {
+            bytes.copy_from_slice(&sample.to_le_bytes());
+        }
+    }
 }
 
 fn pattern_range(index: usize) -> std::ops::Range<usize> {
     let start = PATTERNS_AT + index * PATTERN_BYTES;
-    assert!(start + PATTERN_BYTES <= INSTRUMENTS_AT);
+    assert!(start + PATTERN_BYTES <= WAVETABLES_AT);
     start..start + PATTERN_BYTES
 }
 
