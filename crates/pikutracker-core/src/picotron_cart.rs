@@ -6,7 +6,7 @@ mod pxu;
 
 pub use music::{
     INSTRUMENT_BYTES, MUSIC_IMAGE_BYTES, MusicImage, PATTERN_CHANNELS, PicotronInstrument,
-    PicotronPattern, PicotronRow, PicotronTrack, TRACK_ROWS,
+    PicotronPattern, PicotronRow, PicotronTrack, TRACK_ROWS, WAVETABLES_AT,
 };
 pub use pod::Pod;
 pub use pxu::{PxuVariant, Userdata};

@@ -1,4 +1,4 @@
-use super::instruments::{BUILT_IN_INSTRUMENTS, built_in_instrument};
+use super::instruments::{BUILT_IN_INSTRUMENTS, built_in_instrument, write_exact_wavetables};
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
 use crate::export::{CompiledPattern, CompiledSong};
 use crate::picotron_cart::{
@@ -19,6 +19,7 @@ const EFFECT_LETTERS: [u8; 8] = [0, b's', b'v', b'-', b'<', b'>', b'a', b'b'];
 
 pub fn music_image(song: &CompiledSong) -> MusicImage {
     let mut image = MusicImage::blank();
+    write_exact_wavetables(&mut image);
     for (slot, instrument) in BUILT_IN_INSTRUMENTS.iter().enumerate() {
         image.set_instrument(slot, &built_in_instrument(instrument));
     }

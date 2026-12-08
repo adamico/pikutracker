@@ -7,13 +7,18 @@ use picotron_support::{
 use pikutracker_core::picotron_cart::{MusicImage, PicotronInstrument};
 
 const VOLUME_BYTE: usize = 0x05;
-const TUNE_BYTE: usize = 0x0D;
 const BEND_BYTE: usize = 0x11;
 const WAVE_POSITION_BYTE: usize = 0x15;
 const BYTE_0X18: usize = 0x18;
 const KIND_MASK: u8 = 0x0F;
 const WAVETABLE_SHIFT: u8 = 4;
 const WAVETABLE_DESCRIPTORS: std::ops::Range<usize> = 0x1E0..0x1E8;
+const DESCRIPTOR_BYTES: usize = 4;
+const EXACT_WAVETABLE: u8 = 2;
+const LOADED_AT: usize = 0x30000;
+const TABLES: std::ops::Range<usize> = 0x8000..0x10000;
+const SAMPLES: usize = 1024;
+const FULL_SCALE: i16 = i16::MAX;
 const OSCILLATOR_KIND: u8 = 0x02;
 const FILTER_KIND: u8 = 0x08;
 
@@ -63,7 +68,8 @@ fn slots_0_to_7_hold_the_built_in_instruments_by_name() {
 }
 
 #[test]
-fn every_built_in_instrument_reads_the_wavetables_picotron_gives_a_new_instrument() {
+fn every_built_in_instrument_keeps_the_default_and_noise_wavetables_picotron_gives_a_new_instrument()
+ {
     let image = exported_image();
     let default = picotrons_blank_music_image().instrument(0);
 
@@ -77,48 +83,17 @@ fn every_built_in_instrument_reads_the_wavetables_picotron_gives_a_new_instrumen
 }
 
 #[test]
-fn the_five_plain_shapes_sit_at_evenly_spaced_wave_positions_of_the_default_wavetable() {
-    let image = exported_image();
-
-    let positions: Vec<u8> = (0..5)
-        .map(|slot| {
-            let oscillators = oscillators(&image.instrument(slot));
-            assert_eq!(oscillators.len(), 1, "slot {slot}");
-            assert_eq!(wavetable(&oscillators[0]), 0, "slot {slot}");
-            oscillators[0][WAVE_POSITION_BYTE]
-        })
-        .collect();
-
-    let steps: Vec<u8> = positions.windows(2).map(|pair| pair[1] - pair[0]).collect();
-    assert!(steps.iter().all(|&step| step > 0 && step == steps[0]));
-}
-
-#[test]
-fn organ_is_two_triangles_an_octave_apart() {
-    let organ = instrument(5);
-    let triangle = &oscillators(&instrument(0))[0];
-
-    let oscillators = oscillators(&organ);
-
-    assert_eq!(oscillators.len(), 2);
-    for oscillator in &oscillators {
-        assert_eq!(oscillator[WAVE_POSITION_BYTE], triangle[WAVE_POSITION_BYTE]);
-    }
-    assert_eq!(oscillators[0][TUNE_BYTE], 0);
-    assert_eq!(oscillators[1][TUNE_BYTE], 12);
-}
-
-#[test]
-fn phaser_is_two_triangles_at_volumes_2_to_1_the_second_detuned_by_13_6_cents() {
+fn phaser_is_two_exact_triangles_at_volumes_2_to_1_the_second_detuned_by_13_6_cents() {
     let phaser = instrument(7);
-    let triangle = &oscillators(&instrument(0))[0];
 
     let oscillators = oscillators(&phaser);
 
     assert_eq!(oscillators.len(), 2);
     for oscillator in &oscillators {
-        assert_eq!(oscillator[WAVE_POSITION_BYTE], triangle[WAVE_POSITION_BYTE]);
+        assert_eq!(wavetable(oscillator), EXACT_WAVETABLE);
+        assert_eq!(oscillator[WAVE_POSITION_BYTE], 0);
     }
+    assert_eq!(exact_table(7), exact_table(0));
     assert_eq!(oscillators[0][VOLUME_BYTE], 2 * oscillators[1][VOLUME_BYTE]);
     assert_eq!(oscillators[0][BEND_BYTE], 0);
     let bend_steps_per_semitone = 256.0;
@@ -144,4 +119,129 @@ fn noise_reads_picotrons_noise_wavetable_through_a_filter() {
     assert_eq!(nodes[oscillators[0]][BYTE_0X18], 0);
     assert_eq!(filters.len(), 1);
     assert_eq!(usize::from(filters[0][PARENT_BYTE]), oscillators[0]);
+}
+
+fn exact_table(slot: usize) -> Vec<i16> {
+    let image = exported_image();
+    let instrument = image.instrument(slot);
+    let at = WAVETABLE_DESCRIPTORS.start + usize::from(EXACT_WAVETABLE) * DESCRIPTOR_BYTES;
+    let descriptor = &instrument.bytes()[at..at + DESCRIPTOR_BYTES];
+    let address = (usize::from(descriptor[0]) << 8) | (usize::from(descriptor[1]) << 16);
+    assert_eq!(descriptor[2], 10, "slot {slot}: 1 << 10 samples");
+    let offset = address - LOADED_AT;
+    assert!(
+        TABLES.contains(&offset),
+        "slot {slot}: table at {offset:#x}"
+    );
+    assert!(offset + SAMPLES * 2 <= TABLES.end, "slot {slot}");
+    image.bytes()[offset..offset + SAMPLES * 2]
+        .chunks(2)
+        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+        .collect()
+}
+
+#[test]
+fn triangle_plays_pico8s_triangle_from_its_own_table_in_the_music_file() {
+    let triangle = instrument(0);
+    let oscillators = oscillators(&triangle);
+    assert_eq!(oscillators.len(), 1);
+    assert_eq!(wavetable(&oscillators[0]), EXACT_WAVETABLE);
+    assert_eq!(oscillators[0][WAVE_POSITION_BYTE], 0);
+
+    let table = exact_table(0);
+
+    assert_eq!(table[0], -FULL_SCALE);
+    assert_eq!(table[SAMPLES / 2], FULL_SCALE);
+    assert_eq!(table[SAMPLES / 4], 0);
+    for i in 1..SAMPLES {
+        assert_eq!(table[i], table[SAMPLES - i], "sample {i}");
+    }
+}
+
+fn plays_one_exact_oscillator(slot: usize) {
+    let oscillators = oscillators(&instrument(slot));
+    assert_eq!(oscillators.len(), 1, "slot {slot}");
+    assert_eq!(wavetable(&oscillators[0]), EXACT_WAVETABLE, "slot {slot}");
+    assert_eq!(oscillators[0][WAVE_POSITION_BYTE], 0, "slot {slot}");
+}
+
+fn drops(table: &[i16]) -> Vec<usize> {
+    (1..table.len())
+        .filter(|&i| table[i] < table[i - 1])
+        .collect()
+}
+
+#[test]
+fn tilted_saw_rises_for_seven_eighths_of_its_cycle_then_falls() {
+    plays_one_exact_oscillator(1);
+
+    let table = exact_table(1);
+
+    assert_eq!(
+        drops(&table),
+        (SAMPLES * 7 / 8 + 1..SAMPLES).collect::<Vec<_>>()
+    );
+    assert_eq!(table[SAMPLES * 7 / 8], FULL_SCALE);
+    assert_eq!(table[0], -FULL_SCALE);
+}
+
+#[test]
+fn saw_rises_through_its_whole_cycle_from_minus_to_plus_two_thirds_of_full_scale() {
+    plays_one_exact_oscillator(2);
+
+    let table = exact_table(2);
+
+    let two_thirds = (f32::from(FULL_SCALE) * 2.0 / 3.0).round() as i16;
+    assert!(drops(&table).is_empty());
+    assert_eq!(table[0], -two_thirds);
+    assert_eq!(table[SAMPLES / 2], 0);
+    assert!(table[SAMPLES - 1] < two_thirds && table[SAMPLES - 1] > two_thirds - 50);
+}
+
+fn high_samples(table: &[i16]) -> Vec<usize> {
+    (0..table.len()).filter(|&i| table[i] > 0).collect()
+}
+
+#[test]
+fn square_is_high_for_the_second_half_of_its_cycle_at_half_full_scale() {
+    plays_one_exact_oscillator(3);
+
+    let table = exact_table(3);
+
+    assert_eq!(
+        high_samples(&table),
+        (SAMPLES / 2..SAMPLES).collect::<Vec<_>>()
+    );
+    assert!(table.iter().all(|&sample| sample.abs() == 16384));
+}
+
+#[test]
+fn pulse_is_high_for_the_last_5_16ths_of_its_cycle_at_half_full_scale() {
+    plays_one_exact_oscillator(4);
+
+    let table = exact_table(4);
+
+    assert_eq!(
+        high_samples(&table),
+        (SAMPLES * 11 / 16..SAMPLES).collect::<Vec<_>>()
+    );
+    assert!(table.iter().all(|&sample| sample.abs() == 16384));
+}
+
+#[test]
+fn organ_is_one_oscillator_whose_cycle_has_a_tall_bump_then_a_short_one() {
+    plays_one_exact_oscillator(5);
+
+    let table = exact_table(5);
+
+    let peaks: Vec<(usize, i16)> = (1..SAMPLES - 1)
+        .filter(|&i| table[i] > table[i - 1] && table[i] >= table[i + 1])
+        .map(|i| (i, table[i]))
+        .collect();
+    let two_thirds = (f32::from(FULL_SCALE) * 2.0 / 3.0).round() as i16;
+    let two_ninths = (f32::from(FULL_SCALE) * 2.0 / 9.0).round() as i16;
+    assert_eq!(
+        peaks,
+        [(SAMPLES / 4, two_thirds), (SAMPLES * 3 / 4, two_ninths)]
+    );
 }

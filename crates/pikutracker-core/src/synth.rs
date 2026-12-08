@@ -272,6 +272,32 @@ fn high_for_the_last(duty: f32, t: f32) -> f32 {
     if t < 1.0 - duty { -0.25 } else { 0.25 }
 }
 
+fn saw(t: f32) -> f32 {
+    if t < 0.5 { t } else { t - 1.0 }
+}
+
+fn organ(t: f32) -> f32 {
+    if t < 0.5 {
+        3.0 - (24.0 * t - 6.0).abs()
+    } else {
+        1.0 - (16.0 * t - 12.0).abs()
+    }
+}
+
+/// One cycle of a Built-in Instrument's fixed shape without BUZZ, at phase `t` in 0..1,
+/// at the level PICO-8 plays it. Noise and phaser have no fixed shape.
+pub fn plain_shape(instrument: u8, t: f32) -> Option<f32> {
+    match instrument {
+        INST_TRIANGLE => Some(triangle(t, false) * 0.5),
+        INST_TILTED_SAW => Some(tilted(0.875, t) * 0.5),
+        INST_SAW => Some(SAW_LEVEL * saw((t + 0.5) % 1.0)),
+        INST_SQUARE => Some(high_for_the_last(0.5, t)),
+        INST_PULSE => Some(high_for_the_last(0.3125, t)),
+        INST_ORGAN => Some(organ(t) / 9.0),
+        _ => None,
+    }
+}
+
 fn waveform(p: &mut SynthParam, rng: &mut Rng) -> f32 {
     let advance = p.phi.main;
     let t = (advance % 1.0) as f32;
@@ -286,7 +312,7 @@ fn waveform(p: &mut SynthParam, rng: &mut Rng) -> f32 {
         INST_SAW => {
             let advance = advance + 0.5;
             let t = (advance % 1.0) as f32;
-            let mut shape = if t < 0.5 { t } else { t - 1.0 };
+            let mut shape = saw(t);
             if buzz {
                 let first_of_two = p.phi.main.floor() % 2.0 == 0.0;
                 shape = shape * 0.75 - if first_of_two { 1.0 / 8.0 } else { 1.0 / 24.0 };
@@ -296,11 +322,7 @@ fn waveform(p: &mut SynthParam, rng: &mut Rng) -> f32 {
         INST_SQUARE => high_for_the_last(if buzz { 13.0 / 32.0 } else { 0.5 }, t),
         INST_PULSE => high_for_the_last(if buzz { 7.0 / 32.0 } else { 0.3125 }, t),
         INST_ORGAN => {
-            let mut shape = if t < 0.5 {
-                3.0 - (24.0 * t - 6.0).abs()
-            } else {
-                1.0 - (16.0 * t - 12.0).abs()
-            };
+            let mut shape = organ(t);
             if buzz {
                 shape = shape * 2.0 / 3.0 + if t < 0.5 { -0.375 } else { 0.375 };
             }

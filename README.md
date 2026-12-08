@@ -50,6 +50,26 @@ The workflow and the optional M8-style keys come from the Dirtywave M8; its [ope
 
 When nothing else is shown, the status line at the bottom shows the Project's name, with `*` while it has unsaved changes. Questions, lists and dialogs on the status line name the keys that answer them, as bound under the active Preset and `config.ron`. Ctrl+S saves the Project as one `.ptrk` file. Ctrl+E Exports it into a Cart. The first Export opens the Cart view: press Enter on its Cart field, then pick a Cart or type a name to create a New Cart, an empty `.p8` file next to the Project. Ctrl+Shift+E is Picotron Export: the first one opens the File list to pick a `.p64` Picotron Cart or type a name to create one, and the music goes into its `sfx/` folder, one file per Tune. Alt+N names the Tune under the Song cursor; its file is then `N_name.sfx` instead of `N.sfx`, and the Song pane shows the name beside the Tune's first row and in its title.
 
+### Playing exported music in Picotron
+
+Picotron Export writes PICO-8's triangle, tilted saw, saw, square, pulse and organ into every music file as wavetables of their own, and the Built-in Instruments read them. Picotron finds a wavetable by an absolute address, so these instruments only sound right while the music file sits at `0x30000`. That is where Picotron's tracker loads it, and where a cart's `sfx/0.sfx` is loaded on run. Load a music file anywhere else, and they read whatever is at `0x38000`–`0x40000`.
+
+If you load a music file at another address, point its instruments at their tables again:
+
+```lua
+-- base: where the music file was loaded, e.g. 0x80000
+local function rebase_wavetables(base)
+  for i = 0, 127 do
+    local d = base + 0x10000 + i * 0x200 + 0x1e8
+    local address = peek(d) << 8 | peek(d + 1) << 16
+    if address >= 0x38000 and address < 0x40000 then
+      address += base - 0x30000
+      poke(d, address >> 8 & 0xff, address >> 16 & 0xff)
+    end
+  end
+end
+```
+
 ## Default shortcuts
 
 These are the keys of the default PcTracker preset. The M8-style column applies only when you switch presets under [Settings](#settings). "X+R" means hold X, then press R. Keys marked "same" are the same in both presets.
