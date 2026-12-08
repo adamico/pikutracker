@@ -2,7 +2,7 @@ mod picotron_support;
 
 use picotron_support::envelope_playback::{heard_volume, played_ticks};
 use picotron_support::{MUSIC_FILE, exported, music_image, note, project_playing};
-use pikutracker_core::picotron_cart::MusicImage;
+use pikutracker_core::picotron_cart::{MusicImage, PicotronRow};
 use pikutracker_core::project::{
     CustomInstrument, Filters, InstrumentSound, PhraseId, Project, SfxInstrument, Step,
 };
@@ -180,5 +180,34 @@ fn the_played_steps_volume_scales_the_rebuilt_instrument_as_the_synth_scales_it(
     assert!(
         (quiet / loud - 3.0 / 7.0).abs() < f32::EPSILON,
         "{quiet} / {loud}"
+    );
+}
+
+#[test]
+fn a_rebuilt_instrument_runs_on_through_a_repeated_pitch_and_restarts_after_a_silent_step() {
+    let mut project = playing_bass(sfx_instrument(&[note(24, SQUARE, 7)], 1, 0, 0));
+    let phrase = project.phrase_mut(PhraseId::new(0));
+    phrase.set_length(4);
+    *phrase.step_mut(0) = note(24, BASS, 7);
+    *phrase.step_mut(1) = note(24, BASS, 7);
+    *phrase.step_mut(2) = Step::default();
+    *phrase.step_mut(3) = note(24, BASS, 7);
+
+    let image = exported_image(project);
+
+    let sounding = PicotronRow {
+        pitch: 48,
+        instrument: BASS,
+        volume: 56,
+        effect: 0,
+        parameter: 0,
+    };
+    let silent = PicotronRow {
+        volume: 0,
+        ..PicotronRow::BLANK
+    };
+    assert_eq!(
+        image.track(0).rows[..4],
+        [sounding, sounding, silent, sounding]
     );
 }
