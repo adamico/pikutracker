@@ -278,3 +278,95 @@ fn a_single_shape_sfx_instrument_plays_its_shape_on_every_tick() {
 
     assert_eq!(shapes_heard(&image, BASS, 4), [Some(SQUARE); 4]);
 }
+
+const DROP: u8 = 3;
+
+fn dropping(pitch: u8, instrument: u8) -> Step {
+    Step::new(pitch, instrument, FULL_STEP_VOLUME, DROP).unwrap()
+}
+
+fn playing_steps(steps: &[Step]) -> Project {
+    let mut project = playing_bass(sfx_instrument(&[note(24, SQUARE, 7)], 1, 0, 0));
+    let phrase = project.phrase_mut(PhraseId::new(0));
+    phrase.set_length(steps.len() as i32);
+    for (index, step) in steps.iter().enumerate() {
+        *phrase.step_mut(index) = *step;
+    }
+    project
+}
+
+#[test]
+fn a_drop_at_the_same_pitch_restarts_a_rebuilt_instrument_on_a_copy_of_it() {
+    let image = exported_image(playing_steps(&[
+        note(24, BASS, 7),
+        dropping(24, BASS),
+        note(24, BASS, 7),
+    ]));
+
+    let rows = image.track(0).rows;
+    let copy = rows[1].instrument;
+    assert_ne!(copy, BASS);
+    assert_ne!(copy, PicotronRow::EMPTY);
+    assert_eq!(
+        image.instrument(usize::from(copy)),
+        image.instrument(usize::from(BASS))
+    );
+    assert_eq!(rows[2].instrument, copy);
+}
+
+#[test]
+fn a_drop_at_a_new_pitch_carries_a_rebuilt_instrument_on_by_leaving_its_instrument_unset() {
+    let image = exported_image(playing_steps(&[
+        note(24, BASS, 7),
+        dropping(26, BASS),
+        note(26, BASS, 7),
+    ]));
+
+    let rows = image.track(0).rows;
+    assert_eq!(rows[1].pitch, 50);
+    assert_eq!(rows[1].instrument, PicotronRow::EMPTY);
+    assert_eq!(rows[2].instrument, BASS);
+}
+
+#[test]
+fn a_drop_after_a_silent_step_restarts_a_rebuilt_instrument_as_any_note_there_does() {
+    let image = exported_image(playing_steps(&[
+        note(24, BASS, 7),
+        Step::default(),
+        dropping(24, BASS),
+        dropping(26, BASS),
+    ]));
+
+    let rows = image.track(0).rows;
+    assert_eq!(rows[2].instrument, BASS);
+    assert_eq!(rows[3].instrument, PicotronRow::EMPTY);
+}
+
+#[test]
+fn drops_on_a_built_in_instrument_are_written_as_they_were() {
+    let image = exported_image(playing_steps(&[
+        note(24, SQUARE, 7),
+        dropping(24, SQUARE),
+        dropping(26, SQUARE),
+    ]));
+
+    let rows = image.track(0).rows;
+    let dropped = |pitch| PicotronRow {
+        pitch,
+        instrument: SQUARE,
+        volume: 56,
+        effect: b'-',
+        parameter: 0,
+    };
+    assert_eq!(rows[1..3], [dropped(48), dropped(50)]);
+}
+
+#[test]
+fn a_rebuilt_instrument_gets_no_copy_when_no_drop_needs_one() {
+    let with_copy = exported_image(playing_steps(&[note(24, BASS, 7), dropping(24, BASS)]));
+    let copy = with_copy.track(0).rows[1].instrument;
+
+    let image = exported_image(playing_steps(&[note(24, BASS, 7), dropping(26, BASS)]));
+
+    assert_eq!(image.instrument(usize::from(copy)).name(), "");
+}
