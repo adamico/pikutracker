@@ -198,3 +198,4 @@ pub fn nodes(instrument: &PicotronInstrument) -> Vec<Vec<u8>> {
         .map(<[u8]>::to_vec)
         .collect()
 }
+pub mod envelope_playback;

@@ -1,5 +1,6 @@
 mod picotron_support;
 
+use picotron_support::envelope_playback::{PlayedTick, played_ticks};
 use picotron_support::{PICOTUNES, music_image};
 use pikutracker_core::picotron_cart::{
     INSTRUMENT_BYTES, MusicImage, PicotronEnvelope, PicotronInstrument, PicotronKnob,
@@ -133,4 +134,122 @@ fn rewriting_what_picotron_saved_changes_no_byte() {
     }
 
     assert_eq!(rewritten, saved);
+}
+
+fn instrument_with(
+    vol: PicotronParameter,
+    tune: PicotronParameter,
+    wave: PicotronParameter,
+    envelopes: &[(usize, PicotronEnvelope)],
+) -> PicotronInstrument {
+    let mut instrument = PicotronInstrument::new([0; INSTRUMENT_BYTES]);
+    instrument.set_parameter(OSCILLATOR, PicotronKnob::Vol, vol);
+    instrument.set_parameter(OSCILLATOR, PicotronKnob::Tune, tune);
+    instrument.set_parameter(OSCILLATOR, PicotronKnob::Wave, wave);
+    for (index, envelope) in envelopes {
+        instrument.set_envelope(*index, envelope);
+    }
+    instrument
+}
+
+fn fixed(flags: u8, value: u8) -> PicotronParameter {
+    PicotronParameter {
+        flags,
+        value,
+        range_start: 0,
+        envelope_index: 0,
+        scale: 0,
+    }
+}
+
+fn quantized_tune_from(range_start: u8, value: u8, envelope_index: u8) -> PicotronParameter {
+    on_envelope(
+        PicotronParameter::ADD | PicotronParameter::QUANTIZED,
+        range_start,
+        value,
+        envelope_index,
+    )
+}
+
+fn values(leading: &[u8]) -> [u8; 16] {
+    std::array::from_fn(|index| leading.get(index).copied().unwrap_or(0))
+}
+
+fn tick(semitones: f32, volume: f32, wave: f32) -> PlayedTick {
+    PlayedTick {
+        semitones,
+        volume,
+        wave,
+    }
+}
+
+#[test]
+fn stepped_tune_and_wave_hold_each_value_for_spd_ticks() {
+    let instrument = instrument_with(
+        fixed(PicotronParameter::MULTIPLY, 0x30),
+        quantized_tune_from(0x80, 0x7F, 1),
+        on_envelope(0, 0x00, 0xFF, 2),
+        &[
+            (
+                1,
+                PicotronEnvelope::data(values(&[128, 131, 135, 140, 116]), 3),
+            ),
+            (
+                2,
+                PicotronEnvelope::data(values(&[0, 64, 128, 192, 255]), 3),
+            ),
+        ],
+    );
+
+    let played = played_ticks(&instrument, OSCILLATOR, 15);
+
+    let expected: Vec<PlayedTick> = [
+        (0.0, 0.0),
+        (3.0, 64.0),
+        (7.0, 128.0),
+        (12.0, 192.0),
+        (-12.0, 255.0),
+    ]
+    .into_iter()
+    .flat_map(|(semitones, wave)| [tick(semitones, 48.0, wave); 3])
+    .collect();
+    assert_eq!(played, expected);
+}
+
+fn volume_on(envelope: PicotronEnvelope) -> PicotronInstrument {
+    instrument_with(
+        on_envelope(PicotronParameter::MULTIPLY, 0x00, 0x30, 1),
+        fixed(PicotronParameter::ADD | PicotronParameter::QUANTIZED, 0),
+        fixed(0, 0),
+        &[(1, envelope)],
+    )
+}
+
+fn volumes(instrument: &PicotronInstrument, ticks: usize) -> Vec<f32> {
+    played_ticks(instrument, OSCILLATOR, ticks)
+        .into_iter()
+        .map(|tick| tick.volume)
+        .collect()
+}
+
+#[test]
+fn a_held_note_loops_from_lp0_back_before_lp1() {
+    let instrument = volume_on(stepped(values(&[255, 170, 85, 34]), 2, 1, 3));
+
+    assert_eq!(
+        volumes(&instrument, 12),
+        [
+            48.0, 48.0, 32.0, 32.0, 16.0, 16.0, 32.0, 32.0, 16.0, 16.0, 32.0, 32.0
+        ]
+    );
+}
+
+#[test]
+fn without_a_loop_the_envelope_reads_zero_after_its_last_index() {
+    let instrument = volume_on(PicotronEnvelope::data([255; 16], 1));
+
+    let played = volumes(&instrument, 20);
+
+    assert_eq!(played[..16], [48.0; 16]);
+    assert_eq!(played[16..], [0.0; 4]);
 }

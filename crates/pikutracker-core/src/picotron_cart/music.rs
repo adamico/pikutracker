@@ -164,7 +164,7 @@ const PARAMETER_BYTES: usize = 4;
 const ENVELOPE_INDEX_BITS: u8 = 0x0F;
 const ENVELOPES_AT: usize = 0x100;
 const ENVELOPE_BYTES: usize = 24;
-pub const ENVELOPE_VALUES: usize = 16;
+const ENVELOPE_VALUES: usize = 16;
 const ENVELOPE_VALUES_AT: usize = ENVELOPE_BYTES - ENVELOPE_VALUES;
 const ENVELOPE_HEADER_BYTES: usize = 6;
 
@@ -203,8 +203,6 @@ impl PicotronParameter {
     pub const MULTIPLY: u8 = 0x02;
     pub const OBSERVES_ENVELOPE: u8 = 0x04;
     pub const QUANTIZED: u8 = 0x20;
-    pub const DIVIDES: u8 = 0x20;
-    pub const SCALE_STEPS: u8 = 0xC0;
 
     fn read(bytes: &[u8]) -> Self {
         Self {

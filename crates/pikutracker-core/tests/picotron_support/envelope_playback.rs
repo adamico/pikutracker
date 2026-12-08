@@ -1,0 +1,83 @@
+use pikutracker_core::picotron_cart::{
+    PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronParameter,
+};
+
+const ASSUMED_ENVELOPE_FULL_SCALE: f32 = 255.0;
+
+fn assumed_quantized(semitones: f32) -> f32 {
+    semitones.round()
+}
+
+fn assumed_mapped_onto_range(level: f32, range_start: f32, value: f32) -> f32 {
+    range_start + level * (value - range_start)
+}
+
+fn assumed_loops(envelope: &PicotronEnvelope) -> bool {
+    envelope.loop_start < envelope.loop_end
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlayedTick {
+    pub semitones: f32,
+    pub volume: f32,
+    pub wave: f32,
+}
+
+pub fn played_ticks(instrument: &PicotronInstrument, node: usize, ticks: usize) -> Vec<PlayedTick> {
+    (0..ticks)
+        .map(|tick| PlayedTick {
+            semitones: played(instrument, node, PicotronKnob::Tune, tick),
+            volume: played(instrument, node, PicotronKnob::Vol, tick),
+            wave: played(instrument, node, PicotronKnob::Wave, tick),
+        })
+        .collect()
+}
+
+fn played(instrument: &PicotronInstrument, node: usize, knob: PicotronKnob, tick: usize) -> f32 {
+    let parameter = instrument.parameter(node, knob);
+    let as_number = |byte: u8| {
+        if is_signed(knob, parameter) {
+            f32::from(byte as i8)
+        } else {
+            f32::from(byte)
+        }
+    };
+    assert_eq!(parameter.scale, 0);
+    let mapped = if parameter.flags & PicotronParameter::OBSERVES_ENVELOPE == 0 {
+        as_number(parameter.value)
+    } else {
+        let envelope = instrument.envelope(usize::from(parameter.envelope_index));
+        let level = f32::from(level_at(&envelope, tick)) / ASSUMED_ENVELOPE_FULL_SCALE;
+        assumed_mapped_onto_range(
+            level,
+            as_number(parameter.range_start),
+            as_number(parameter.value),
+        )
+    };
+    if parameter.flags & PicotronParameter::QUANTIZED == 0 {
+        mapped
+    } else {
+        assumed_quantized(mapped)
+    }
+}
+
+fn is_signed(knob: PicotronKnob, parameter: PicotronParameter) -> bool {
+    match knob {
+        PicotronKnob::Vol | PicotronKnob::Wave => false,
+        PicotronKnob::Tune => parameter.flags & PicotronParameter::MULTIPLY == 0,
+        PicotronKnob::Pan | PicotronKnob::Bend | PicotronKnob::Phase => true,
+    }
+}
+
+fn level_at(envelope: &PicotronEnvelope, tick: usize) -> u8 {
+    assert_eq!(envelope.kind, PicotronEnvelope::DATA);
+    assert_eq!(envelope.flags & PicotronEnvelope::LERP, 0);
+    assert_ne!(envelope.speed, 0);
+    let mut index = usize::from(envelope.start_index) + tick / usize::from(envelope.speed);
+    if assumed_loops(envelope) && index >= usize::from(envelope.loop_end) {
+        let loop_start = usize::from(envelope.loop_start);
+        let loop_length = usize::from(envelope.loop_end) - loop_start;
+        index = loop_start + (index - loop_start) % loop_length;
+    }
+    envelope.values.get(index).copied().unwrap_or(0)
+}
