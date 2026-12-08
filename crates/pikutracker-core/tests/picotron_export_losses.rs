@@ -199,6 +199,48 @@ fn a_rebuilt_sfx_instrument_carries_its_name_and_plays_its_slot_beside_a_wavefor
     assert_eq!(waveform, triangle);
 }
 
+fn playing_bass(steps: &[Step], loop_end: u8) -> Project {
+    let mut project = project_playing(&[(0, &[note(24, 9, 5)])], &[[Some(0), None, None, None]]);
+    project.set_custom_instrument(
+        9,
+        Some(CustomInstrument {
+            name: Some("BASS".to_owned()),
+            sound: InstrumentSound::Sfx(SfxInstrument {
+                steps: steps.to_vec(),
+                speed: 8,
+                filters: Filters::default(),
+                loop_start: 0,
+                loop_end,
+            }),
+        }),
+    );
+    project
+}
+
+#[test]
+fn an_sfx_instrument_with_fades_and_no_other_dropped_part_logs_no_loss() {
+    let fades = [
+        Step::new(24, 0, 7, 4).unwrap(),
+        Step::new(24, 0, 7, 5).unwrap(),
+    ];
+
+    let app = exported_in_app(playing_bass(&fades, 2));
+
+    assert!(log_items(&app).is_empty(), "{:?}", log_items(&app));
+}
+
+#[test]
+fn an_sfx_instrument_whose_fade_in_follows_an_audible_note_keeps_its_placeholder() {
+    let fades = [note(24, 0, 2), Step::new(24, 0, 1, 4).unwrap()];
+
+    let app = exported_in_app(playing_bass(&fades, 0));
+
+    assert_eq!(
+        log_items(&app),
+        ["INSTRUMENT 9 BASS IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE"]
+    );
+}
+
 fn playing_filters() -> Project {
     let mut project = project_playing(
         &[
