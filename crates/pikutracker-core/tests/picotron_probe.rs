@@ -22,6 +22,7 @@ const EXACT_TABLE_HEIGHT_AT: usize = 0x1EB;
 const ADVANCED_OPTIONS: u8 = 0x10;
 const LOUD: u8 = 0x30;
 const C3: u8 = 36;
+const DROP: u8 = b'-';
 const C4: u8 = 48;
 const D4: u8 = 50;
 const E4: u8 = 52;
@@ -330,6 +331,28 @@ fn fading() -> PicotronInstrument {
     instrument
 }
 
+fn ramping_across_steps() -> PicotronInstrument {
+    let mut instrument = with_tune(
+        triangle(),
+        full_tune(3),
+        3,
+        &looping(&full_range_levels(&MAJOR_CHORD), 16),
+    );
+    instrument.set_parameter(
+        ROOT,
+        PicotronKnob::Vol,
+        on_envelope(PicotronParameter::MULTIPLY, 0, LOUD, 1),
+    );
+    instrument.set_envelope(
+        1,
+        &PicotronEnvelope {
+            flags: PicotronEnvelope::LERP,
+            ..looping(&[255, 255, 255, 0], 16)
+        },
+    );
+    instrument
+}
+
 fn running_out(semitones: &[i8]) -> PicotronInstrument {
     with_vol(
         with_tune(
@@ -391,6 +414,24 @@ fn retriggering(first: u8, second: u8) -> PicotronTrack {
     };
     holding(&mut track, 25..32, row(E4, first));
     holding(&mut track, 32..48, row(E4, second));
+    track
+}
+
+fn dropping(instrument: u8) -> PicotronTrack {
+    let mut track = PicotronTrack::new(16);
+    let alternating = |row: usize| if row.is_multiple_of(2) { C4 } else { D4 };
+    for (index, slot) in track.rows.iter_mut().enumerate() {
+        let pitch = if index < 16 || (32..48).contains(&index) {
+            C4
+        } else {
+            alternating(index)
+        };
+        let effect = if index < 32 { DROP } else { 0 };
+        *slot = PicotronRow {
+            effect,
+            ..row(pitch, instrument)
+        };
+    }
     track
 }
 
@@ -492,6 +533,13 @@ fn probe() -> ProbeCart {
     cart.alone("s1 spd 1", arpeggiating(&MAJOR_CHORD, 1, 1), |slot| {
         held(16, slot, C4)
     });
+    cart.against_reference(
+        "10 lerp steps",
+        ramping_across_steps(),
+        |slot| held(16, slot, C4),
+        &stepping(16, TRIANGLE, C3, &MAJOR_CHORD),
+    );
+    cart.alone("11 drop", running_out(&MAJOR_CHORD), dropping);
     cart
 }
 
