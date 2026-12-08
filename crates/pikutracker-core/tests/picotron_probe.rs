@@ -27,6 +27,7 @@ const D4: u8 = 50;
 const E4: u8 = 52;
 const F4: u8 = 53;
 const G4: u8 = 55;
+const DROP: u8 = b'-';
 const FULL_TUNE_FROM: u8 = 0x80;
 const FULL_TUNE_TO: u8 = 0x7F;
 const NARROW_TUNE_FROM: i8 = -24;
@@ -330,16 +331,16 @@ fn fading() -> PicotronInstrument {
     instrument
 }
 
-fn running_out(semitones: &[i8]) -> PicotronInstrument {
+fn running_out(semitones: &[i8], speed: u8) -> PicotronInstrument {
     with_vol(
         with_tune(
             triangle(),
             full_tune(1),
             1,
-            &once(&full_range_levels(semitones), 6),
+            &once(&full_range_levels(semitones), speed),
         ),
         2,
-        &once(&[255; 4], 6),
+        &once(&[255; 4], speed),
     )
 }
 
@@ -392,6 +393,59 @@ fn retriggering(first: u8, second: u8) -> PicotronTrack {
     holding(&mut track, 25..32, row(E4, first));
     holding(&mut track, 32..48, row(E4, second));
     track
+}
+
+fn silent() -> PicotronRow {
+    PicotronRow {
+        volume: 0,
+        ..PicotronRow::BLANK
+    }
+}
+
+fn dropping(note: PicotronRow) -> PicotronRow {
+    PicotronRow {
+        effect: DROP,
+        ..note
+    }
+}
+
+fn unset_instrument(note: PicotronRow) -> PicotronRow {
+    PicotronRow {
+        instrument: PicotronRow::EMPTY,
+        ..note
+    }
+}
+
+fn in_sections(sections: &[Vec<PicotronRow>]) -> PicotronTrack {
+    let mut track = PicotronTrack::new(16);
+    let mut at = 0;
+    for section in sections {
+        track.rows[at..at + section.len()].copy_from_slice(section);
+        track.rows[at + section.len()] = silent();
+        at += section.len() + 1;
+    }
+    track
+}
+
+fn around_a_drop(instrument: u8) -> PicotronTrack {
+    let c4 = row(C4, instrument);
+    let d4 = row(D4, instrument);
+    in_sections(&[
+        vec![c4; 4],
+        vec![c4, c4, c4, c4, dropping(c4), c4, c4, c4],
+        vec![c4, d4, d4, d4],
+        vec![c4, dropping(d4), d4, d4],
+        vec![c4, unset_instrument(dropping(d4)), d4, d4],
+        vec![c4, unset_instrument(d4), d4, d4],
+    ])
+}
+
+fn retriggering_every_row(instrument: u8) -> PicotronTrack {
+    let c4 = row(C4, instrument);
+    in_sections(&[
+        vec![c4; 8],
+        [vec![c4], vec![unset_instrument(c4); 7]].concat(),
+    ])
 }
 
 fn probe() -> ProbeCart {
@@ -484,14 +538,20 @@ fn probe() -> ProbeCart {
         ),
         at_volumes,
     );
-    let rising = cart.instrument("9a retrig up", running_out(&MAJOR_CHORD));
-    let falling = cart.instrument("9b retrig down", running_out(&[12, 7, 4, 0]));
+    let rising = cart.instrument("9a retrig up", running_out(&MAJOR_CHORD, 6));
+    let falling = cart.instrument("9b retrig down", running_out(&[12, 7, 4, 0], 6));
     let track = cart.track(&retriggering(rising, falling));
     let pattern = cart.pattern(&[track]);
     cart.entry("9 retrig", &[rising, falling], &[track], Some(pattern));
     cart.alone("s1 spd 1", arpeggiating(&MAJOR_CHORD, 1, 1), |slot| {
         held(16, slot, C4)
     });
+    cart.alone("10a drop", running_out(&MAJOR_CHORD, 12), around_a_drop);
+    cart.alone(
+        "10b tick retrig",
+        running_out(&MAJOR_CHORD, 12),
+        retriggering_every_row,
+    );
     cart
 }
 
