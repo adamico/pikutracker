@@ -13,3 +13,4 @@ dist/
 #   M8 operation manual: https://dirtywave.com/pages/resources-downloads
 docs/sources/
 __pycache__/
+/probe/
