@@ -401,8 +401,8 @@ fn a_new_picotron_cart_holds_the_header_folders_and_empty_main_lua_picotron_writ
 
     assert_eq!(folders(&new), folders(&saved));
     assert_eq!(new.section("main.lua"), saved.section("main.lua"));
-    assert_eq!(new.sections().len(), folders(&saved).len() + 1);
-    assert_eq!(new.sections()[folders(&saved).len()].path(), "main.lua");
+    let paths: Vec<&str> = new.sections().iter().map(Section::path).collect();
+    assert_eq!(paths, ["gfx/", "map/", "sfx/", "main.lua"]);
     let preamble = b"picotron cartridge // www.picotron.net\nversion 2\n\n";
     assert!(bytes.starts_with(preamble));
     assert!(PICOTUNES.starts_with(preamble));

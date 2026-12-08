@@ -17,7 +17,7 @@ use std::fmt;
 const HEADER: &[u8] = b"picotron cartridge";
 const NEW_CART_PREAMBLE: &[u8] = b"picotron cartridge // www.picotron.net\nversion 2\n\n";
 const NEW_CART_FOLDERS: [&str; 3] = ["gfx/", "map/", "sfx/"];
-const NEW_CART_MAIN: &str = "main.lua";
+const NEW_CART_MAIN_PATH: &str = "main.lua";
 const NEW_CART_MAIN_BODY: &[u8] = b"--[[pod_format=\"raw\"]]\n\n";
 const SECTION_MARK: &[u8] = b":: ";
 const END_PATH: &[u8] = b"[eoc]";
@@ -110,7 +110,7 @@ impl PicotronCart {
                     body: Vec::new(),
                 })
                 .chain(std::iter::once(Section {
-                    path: NEW_CART_MAIN.to_owned(),
+                    path: NEW_CART_MAIN_PATH.to_owned(),
                     body: NEW_CART_MAIN_BODY.to_vec(),
                 }))
                 .collect(),

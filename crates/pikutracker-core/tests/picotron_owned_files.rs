@@ -90,14 +90,29 @@ fn after_picotron_export_the_target_lists_each_written_file_with_a_hash() {
 #[test]
 fn exporting_again_leaves_main_lua_as_it_is_and_unowned() {
     let (mut app, cart) = exported_two_tunes();
-    let mut edited = PicotronCart::read(&cart).unwrap();
-    edited.set_section(Section::binary("main.lua", b"print(\"hi\")"));
-    let edited = edited.write();
+    let empty_main = ":: main.lua\n--[[pod_format=\"raw\"]]\n\n";
+    let edited_main = ":: main.lua\n--[[pod_format=\"raw\"]]\nprint(\"hi\")\n";
+    let text = String::from_utf8(cart).unwrap();
+    assert!(text.contains(empty_main));
+    let edited = text.replace(empty_main, edited_main).into_bytes();
 
     let again = picotron_export(&mut app, &edited);
 
     assert_eq!(again, edited);
     assert_eq!(owned_names(&app), ["sfx/1.sfx", "sfx/2.sfx"]);
+}
+
+#[test]
+fn exporting_into_a_picotron_cart_without_main_lua_does_not_add_one() {
+    let mut app = with_target(two_tunes(), CART_NAME);
+    let older = without(&new_picotron_cart(), "main.lua");
+
+    let written = picotron_export(&mut app, &older);
+
+    assert_eq!(
+        sections(&written),
+        ["gfx/", "map/", "sfx/", "sfx/1.sfx", "sfx/2.sfx"]
+    );
 }
 
 #[test]
