@@ -36,6 +36,7 @@ const LEVELS: f32 = 255.0;
 const ARPEGGIO: [i8; 5] = [0, 3, 7, 12, -12];
 const MAJOR_CHORD: [i8; 4] = [0, 4, 7, 12];
 const LONG_SPEEDS: [u8; 4] = [9, 16, 24, 32];
+const HEARD_IN_STEP_SPEEDS: [u8; 2] = [9, 16];
 const TWO_OCTAVES_UP: [i8; 16] = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24, 24];
 const TWO_OCTAVES_DOWN: [i8; 16] = [24, 23, 21, 19, 17, 16, 14, 12, 11, 9, 7, 5, 4, 2, 0, 0];
 const SHAPES: u8 = 6;
@@ -513,23 +514,20 @@ fn semitones_per_step(instrument: &PicotronInstrument, speed: usize, steps: usiz
 }
 
 #[test]
-fn the_tune_probes_step_through_the_arpeggio_on_exact_semitones() {
+fn the_full_range_tune_probe_steps_through_the_arpeggio_on_exact_semitones() {
     let cart = probe().cart();
 
-    for name in ["1a tune full", "1b tune narrow"] {
-        assert_eq!(
-            semitones_per_step(&probe_instrument(&cart, name), 16, 6),
-            [0.0, 3.0, 7.0, 12.0, -12.0, 0.0],
-            "{name}"
-        );
-    }
+    assert_eq!(
+        semitones_per_step(&probe_instrument(&cart, "1a tune full"), 16, 6),
+        [0.0, 3.0, 7.0, 12.0, -12.0, 0.0]
+    );
 }
 
 #[test]
-fn each_long_speed_probe_holds_each_semitone_for_its_speed() {
+fn each_speed_heard_in_step_holds_each_semitone_for_its_speed() {
     let cart = probe().cart();
 
-    for speed in LONG_SPEEDS {
+    for speed in HEARD_IN_STEP_SPEEDS {
         assert_eq!(
             semitones_per_step(
                 &probe_instrument(&cart, &format!("2 spd {speed}")),

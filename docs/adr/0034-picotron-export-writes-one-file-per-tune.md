@@ -84,6 +84,19 @@ These choices were made when SFX Instruments were to be rebuilt instead of writt
 - RETRIG stays off: Picotron then restarts an instrument only on a new pitch or instrument, as PICO-8 restarts an SFX Instrument.
 - Waveform Instruments keep the placeholder.
 
+The owner played a probe Picotron Cart in Picotron 0.3.0d, one pattern per check, each instrument holding one note against a written-out reference where one could be written ([#155](https://github.com/adamico/pikutracker/issues/155)). It found:
+
+- A quantized TUNE in add mode over the full range, −128 to 127, lands on exact semitones when a step's value is the offset plus 128. Over a narrower range, −24 to +24, it played a different arpeggio, so the mapping of a narrow range is not the plain linear one, and the rebuild uses the full range only.
+- A step lasts exactly SPD Ticks at SPD 9 and 16, in step with a track of that Speed. At SPD 24 and 32 the envelope stepped slower than the track, by an amount not yet measured, so SFX Instrument Speeds above 16 can't yet be carried exactly.
+- SPD 0 steps at the track's Speed, as the manual says, and SPD 1 steps every Tick. The synth plays an SFX Instrument with Speed 0 as Speed 1, so the rebuild writes SPD 1 for it.
+- A stepped WAVE switches cleanly between the entries of one wavetable, with no blending, even when a value falls halfway between two entries. The wavetable descriptor's height byte is the number of entries: with 6 shapes it must be 6, and 5 played each shape one step late.
+- Envelopes 5, 6 and 7 play, though the editor shows only ENV-0 to ENV-4.
+- There is no way past 16 values: with LP1 at 32, with or without flag 0x10, indexes 16 to 31 read as 0. An SFX Instrument's notes past what fits are dropped and named in its Loss.
+- A ramped (LERP) VOL envelope on the root multiplied by a stepped VOL envelope on the oscillator fades inside one step, as PICO-8's fade in and fade out do inside one note.
+- A slide and a vibrato on the played note bend the instrument's whole pitch sequence. Vibrato with parameter 0, as Export writes it, is barely audible in Picotron.
+- The played note's volume scales every step of the instrument's VOL envelope.
+- With RETRIG off, a repeated pitch keeps the instrument running, and a new pitch, a note after a silent row and a new instrument at the same pitch each restart it, as PICO-8 does. Drop was not probed.
+
 ## Owning the music files
 
 These choices were made when the Project began to own its music files ([#128](https://github.com/adamico/pikutracker/issues/128)).

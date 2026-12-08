@@ -3,6 +3,8 @@ use pikutracker_core::picotron_cart::{
 };
 
 const ASSUMED_ENVELOPE_FULL_SCALE: f32 = 255.0;
+const HEARD_FULL_TUNE_RANGE: (u8, u8) = (0x80, 0x7F);
+const HEARD_LONGEST_SPEED: u8 = 16;
 
 fn assumed_quantized(semitones: f32) -> f32 {
     semitones.round()
@@ -43,6 +45,9 @@ fn played(instrument: &PicotronInstrument, node: usize, knob: PicotronKnob, tick
         }
     };
     assert_eq!(parameter.scale, 0);
+    if knob == PicotronKnob::Tune && parameter.flags & PicotronParameter::OBSERVES_ENVELOPE != 0 {
+        assert_eq!((parameter.range_start, parameter.value), HEARD_FULL_TUNE_RANGE);
+    }
     let mapped = if parameter.flags & PicotronParameter::OBSERVES_ENVELOPE == 0 {
         as_number(parameter.value)
     } else {
@@ -72,7 +77,7 @@ fn is_signed(knob: PicotronKnob, parameter: PicotronParameter) -> bool {
 fn level_at(envelope: &PicotronEnvelope, tick: usize) -> u8 {
     assert_eq!(envelope.kind, PicotronEnvelope::DATA);
     assert_eq!(envelope.flags & PicotronEnvelope::LERP, 0);
-    assert_ne!(envelope.speed, 0);
+    assert!((1..=HEARD_LONGEST_SPEED).contains(&envelope.speed));
     let mut index = usize::from(envelope.start_index) + tick / usize::from(envelope.speed);
     if assumed_loops(envelope) && index >= usize::from(envelope.loop_end) {
         let loop_start = usize::from(envelope.loop_start);
