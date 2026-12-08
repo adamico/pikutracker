@@ -439,7 +439,11 @@ fn dropping_with_instrument_unset(instrument: u8) -> PicotronTrack {
     let mut track = PicotronTrack::new(16);
     for (index, slot) in track.rows[..32].iter_mut().enumerate() {
         let starts_half = index % 16 == 0;
-        let pitch = if !starts_half && index % 2 == 1 { D4 } else { C4 };
+        let pitch = if !starts_half && index % 2 == 1 {
+            D4
+        } else {
+            C4
+        };
         *slot = PicotronRow {
             instrument: if starts_half {
                 instrument
