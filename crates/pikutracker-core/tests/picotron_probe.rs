@@ -151,8 +151,14 @@ fn row(pitch: u8, instrument: u8) -> PicotronRow {
 
 fn held(speed: u8, instrument: u8, pitch: u8) -> PicotronTrack {
     let mut track = PicotronTrack::new(speed);
-    track.rows[0] = row(pitch, instrument);
+    holding(&mut track, 0..TRACK_ROWS, row(pitch, instrument));
     track
+}
+
+fn holding(track: &mut PicotronTrack, rows: std::ops::Range<usize>, note: PicotronRow) {
+    for slot in &mut track.rows[rows] {
+        *slot = note;
+    }
 }
 
 fn stepping(speed: u8, instrument: u8, from: u8, semitones: &[i8]) -> PicotronTrack {
@@ -336,17 +342,20 @@ fn running_out(semitones: &[i8]) -> PicotronInstrument {
 }
 
 fn with_effects(instrument: u8) -> PicotronTrack {
-    let mut track = held(16, instrument, C4);
+    let mut track = held(16, instrument, G4);
+    holding(&mut track, 0..8, row(C4, instrument));
     track.rows[8] = PicotronRow {
         effect: b's',
         ..row(G4, instrument)
     };
-    for slot in &mut track.rows[16..32] {
-        *slot = PicotronRow {
+    holding(
+        &mut track,
+        16..32,
+        PicotronRow {
             effect: b'v',
-            ..PicotronRow::BLANK
-        };
-    }
+            ..row(G4, instrument)
+        },
+    );
     track
 }
 
@@ -358,25 +367,28 @@ fn at_volumes(instrument: u8) -> PicotronTrack {
         (32, E4, 0x08),
         (48, F4, 0x40),
     ] {
-        track.rows[at] = PicotronRow {
-            volume,
-            ..row(pitch, instrument)
-        };
+        holding(
+            &mut track,
+            at..at + 16,
+            PicotronRow {
+                volume,
+                ..row(pitch, instrument)
+            },
+        );
     }
     track
 }
 
 fn retriggering(first: u8, second: u8) -> PicotronTrack {
     let mut track = PicotronTrack::new(16);
-    track.rows[0] = row(C4, first);
-    track.rows[8] = row(C4, first);
-    track.rows[16] = row(E4, first);
+    holding(&mut track, 0..16, row(C4, first));
+    holding(&mut track, 16..24, row(E4, first));
     track.rows[24] = PicotronRow {
         volume: 0,
         ..PicotronRow::BLANK
     };
-    track.rows[25] = row(E4, first);
-    track.rows[32] = row(E4, second);
+    holding(&mut track, 25..32, row(E4, first));
+    holding(&mut track, 32..48, row(E4, second));
     track
 }
 
@@ -541,6 +553,29 @@ fn every_probe_track_plays_a_probe_instrument_or_a_built_in_one() {
                 .collect::<Vec<_>>();
             assert!(!played.is_empty(), "{}", entry.name);
             assert!(played.iter().all(|&slot| named(slot)), "{}", entry.name);
+        }
+    }
+}
+
+#[test]
+fn every_probe_note_is_written_on_each_row_it_is_held() {
+    let probe = probe();
+    let image = music_image(&probe.cart(), PROBE_MUSIC_FILE);
+
+    for entry in &probe.entries {
+        for &track in &entry.tracks {
+            let rows = &image.track(track).rows[..TRACK_ROWS];
+            let last_played = rows
+                .iter()
+                .rposition(|row| row.pitch != PicotronRow::EMPTY)
+                .unwrap();
+            assert!(
+                rows[..=last_played]
+                    .iter()
+                    .all(|row| row.pitch != PicotronRow::EMPTY || row.volume == 0),
+                "{}",
+                entry.name
+            );
         }
     }
 }
