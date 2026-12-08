@@ -152,16 +152,11 @@ fn timeline(image: &MusicImage) -> Timeline {
                 length = track.played_length() * speed;
             }
             for (index, row) in played_rows(track).iter().enumerate() {
-                let audible = plays(row);
-                let held = audible && (!is_set(row.pitch) || sounding[channel] == Some(row.pitch));
-                if audible && !held && is_set(row.pitch) {
+                let audible = plays(row) && is_set(row.pitch);
+                if audible && sounding[channel] != Some(row.pitch) {
                     channel_onsets.push((start + index * speed, row.pitch));
                 }
-                if !audible {
-                    sounding[channel] = None;
-                } else if is_set(row.pitch) {
-                    sounding[channel] = Some(row.pitch);
-                }
+                sounding[channel] = audible.then_some(row.pitch);
             }
         }
         start += length;

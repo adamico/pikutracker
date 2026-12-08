@@ -62,7 +62,7 @@ fn a_silent_step_becomes_volume_0_with_pitch_and_instrument_unset() {
 }
 
 #[test]
-fn a_held_note_sets_only_its_volume_and_effect_so_it_does_not_retrigger() {
+fn a_repeated_note_is_written_in_full_as_pico8_export_writes_it() {
     let steps = [
         note(12, 1, 5),
         note(12, 1, 3),
@@ -77,8 +77,8 @@ fn a_held_note_sets_only_its_volume_and_effect_so_it_does_not_retrigger() {
         track.rows[..5],
         [
             row(36, 1, 40, 0),
-            row(UNSET, UNSET, 24, 0),
-            row(UNSET, UNSET, 32, b'v'),
+            row(36, 1, 24, 0),
+            row(36, 1, 32, b'v'),
             row(36, 2, 32, 0),
             row(38, 2, 32, 0),
         ]
@@ -119,14 +119,11 @@ fn a_phrase_loop_becomes_a_track_loop_that_ends_the_track() {
 }
 
 #[test]
-fn a_note_held_into_a_loop_start_is_held_only_when_the_loop_end_holds_it_too() {
-    let held = [note(12, 0, 5), note(12, 0, 5), note(12, 0, 5)];
-    let track = looping_beside_a_longer_phrase(&held, 1, 3);
-    assert_eq!(track.rows[1], row(UNSET, UNSET, 40, 0));
-
-    let wrapping_from_another_pitch = [note(12, 0, 5), note(12, 0, 5), note(14, 0, 5)];
-    let track = looping_beside_a_longer_phrase(&wrapping_from_another_pitch, 1, 3);
+fn a_note_repeated_into_a_loop_start_is_written_in_full() {
+    let repeated = [note(12, 0, 5), note(12, 0, 5), note(12, 0, 5)];
+    let track = looping_beside_a_longer_phrase(&repeated, 1, 3);
     assert_eq!(track.rows[1], row(36, 0, 40, 0));
+    assert_eq!(track.rows[2], row(36, 0, 40, 0));
 }
 
 fn shorter_phrase_left_of_the_longest(shorter: (i32, i32), longest: (i32, i32)) -> MusicImage {

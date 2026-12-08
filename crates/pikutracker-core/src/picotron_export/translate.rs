@@ -50,43 +50,25 @@ fn track(sfx: Sfx<'_>) -> PicotronTrack {
         None => (length as u8, 0),
     };
     for (index, row) in track.rows.iter_mut().take(length).enumerate() {
-        let wrap = phrase_loop
-            .as_ref()
-            .filter(|steps| steps.start == index)
-            .map(|steps| steps.end - 1);
-        let previous = index.checked_sub(1).into_iter().chain(wrap);
-        let mut previous = previous.map(note).peekable();
-        let held = previous.peek().is_some() && previous.all(|before| holds(before, note(index)));
-        *row = picotron_row(note(index), held);
+        *row = picotron_row(note(index));
     }
     track
 }
 
-fn holds(previous: CartNote, note: CartNote) -> bool {
-    previous.volume > 0
-        && (previous.pitch, previous.instrument, previous.custom)
-            == (note.pitch, note.instrument, note.custom)
-}
-
-fn picotron_row(note: CartNote, held: bool) -> PicotronRow {
+fn picotron_row(note: CartNote) -> PicotronRow {
     if note.volume == 0 {
         return PicotronRow {
             volume: 0,
             ..PicotronRow::BLANK
         };
     }
-    let (pitch, instrument) = if held {
-        (PicotronRow::EMPTY, PicotronRow::EMPTY)
+    let instrument = if note.custom {
+        custom_instrument_of_slot(note.instrument)
     } else {
-        let instrument = if note.custom {
-            custom_instrument_of_slot(note.instrument)
-        } else {
-            note.instrument
-        };
-        (note.pitch + PITCH_OFFSET, instrument)
+        note.instrument
     };
     PicotronRow {
-        pitch,
+        pitch: note.pitch + PITCH_OFFSET,
         instrument,
         volume: note.volume * VOLUME_SCALE,
         effect: EFFECT_LETTERS[usize::from(note.effect)],
