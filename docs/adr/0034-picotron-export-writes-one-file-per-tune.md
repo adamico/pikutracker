@@ -96,7 +96,12 @@ The owner played a probe Picotron Cart in Picotron 0.3.0d, one pattern per check
 - A ramped (LERP) VOL envelope on the root multiplied by a stepped VOL envelope on the oscillator fades inside one step, as PICO-8's fade in and fade out do inside one note.
 - A slide and a vibrato on the played note bend the instrument's whole pitch sequence. Vibrato with parameter 0, as Export writes it, is barely audible in Picotron.
 - The played note's volume scales every step of the instrument's VOL envelope.
-- With RETRIG off, a repeated pitch keeps the instrument running, and a new pitch, a note after a silent row and a new instrument at the same pitch each restart it, as PICO-8 does. Drop was not probed.
+- With RETRIG off, a repeated pitch keeps the instrument running, and a new pitch, a note after a silent row and a new instrument at the same pitch each restart it, as PICO-8 does.
+
+A second probe answered what the fades and Drop need:
+
+- A LERP DATA envelope glides over each step from that step's value toward the next step's value, and from the loop's last step back toward the loop start's value. Heard on volumes full, full, full, silent over four notes: the third note faded out and the fourth faded in. When during the step the next value is reached was not heard.
+- Drop (`-`) leaves Picotron's retrigger rule as it is. A repeated pitch with Drop kept the instrument running, so it fell silent after one run, and a new pitch with Drop restarted it on every row. PICO-8 inverts both, so Export can't carry Drop on a rebuilt SFX Instrument by writing `-` alone.
 
 ## Owning the music files
 
