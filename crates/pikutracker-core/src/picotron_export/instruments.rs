@@ -153,8 +153,9 @@ const VOLUME_BYTE: usize = 0x05;
 const TUNE_BYTE: usize = 0x0D;
 const BEND_BYTE: usize = 0x11;
 const WAVE_POSITION_BYTE: usize = 0x15;
-const WAVETABLE_BYTE: usize = 0x18;
+const WAVETABLE_SHIFT: u8 = 4;
 const CUTOFF_BYTE: usize = 0x11;
+const OSCILLATOR_KIND: u8 = 0x02;
 const FILTER_KIND: u8 = 0x08;
 const BEND_STEPS_PER_SEMITONE: u16 = 0x100;
 
@@ -186,7 +187,7 @@ fn write_oscillator(node: &mut [u8], parent: usize, oscillator: &Oscillator) {
     node[TUNE_BYTE] = oscillator.semitones as u8;
     node[BEND_BYTE] = oscillator.detune.bend_value();
     node[WAVE_POSITION_BYTE] = oscillator.wave_position;
-    node[WAVETABLE_BYTE] = oscillator.wavetable.index();
+    node[KIND_BYTE] = OSCILLATOR_KIND | oscillator.wavetable.index() << WAVETABLE_SHIFT;
 }
 
 fn write_filter(node: &mut [u8], parent: usize, filter: Filter) {
