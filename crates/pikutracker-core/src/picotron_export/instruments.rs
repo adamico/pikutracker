@@ -1,5 +1,5 @@
 use crate::picotron_cart::{INSTRUMENT_BYTES, MusicImage, PicotronInstrument, WAVETABLES_AT};
-use crate::synth;
+use crate::synth::FixedShape;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wavetable {
@@ -18,72 +18,41 @@ impl Wavetable {
     }
 }
 
-/// A PICO-8 fixed shape, written as its own single-cycle wavetable in every music file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shape {
-    Triangle,
-    TiltedSaw,
-    Saw,
-    Square,
-    Pulse,
-    Organ,
-}
-
-const SHAPES: [Shape; 6] = [
-    Shape::Triangle,
-    Shape::TiltedSaw,
-    Shape::Saw,
-    Shape::Square,
-    Shape::Pulse,
-    Shape::Organ,
-];
-const SAMPLE_BITS: u8 = 10;
-const SAMPLES: usize = 1 << SAMPLE_BITS;
+const TABLE_SIZE_LOG2: u8 = 10;
+const TABLE_SAMPLES: usize = 1 << TABLE_SIZE_LOG2;
 const SAMPLE_BYTES: usize = 2;
-/// Where Picotron loads a music file played from its tracker or as a cart's `sfx/0.sfx`.
-/// A wavetable descriptor's address is absolute, so the tables only play from there.
-const LOADED_AT: usize = 0x30000;
+const ONE_ENTRY: u8 = 0;
+const PICOTRON_MUSIC_LOAD_ADDRESS: usize = 0x30000;
 
-impl Shape {
-    /// The Built-in Instrument whose shape this is, as the synth numbers it.
-    const fn instrument(self) -> u8 {
-        self as u8
-    }
-
-    const fn table_at(self) -> usize {
-        WAVETABLES_AT + self as usize * SAMPLES * SAMPLE_BYTES
-    }
-
-    fn single_cycle(self) -> impl Iterator<Item = f32> {
-        (0..SAMPLES).map(move |index| {
-            synth::plain_shape(self.instrument(), index as f32 / SAMPLES as f32)
-                .expect("every Shape is a fixed shape in the synth")
-        })
-    }
-
-    /// Picotron reads the address's middle and high bytes, then the table's size as a
-    /// power of 2, then its entry count. The last byte looks like entries - 1 (WT-0
-    /// writes 255 for 256 entries); 1 is safe either way, since WAVE 0 plays entry 0 alone.
-    const fn descriptor(self) -> [u8; 4] {
-        let address = LOADED_AT + self.table_at();
-        [(address >> 8) as u8, (address >> 16) as u8, SAMPLE_BITS, 1]
-    }
+const fn exact_table_at(shape: FixedShape) -> usize {
+    WAVETABLES_AT + shape as usize * TABLE_SAMPLES * SAMPLE_BYTES
 }
 
-/// Writes every Shape's table, all scaled alike so the loudest sample fills the i16 range
-/// and the shapes keep PICO-8's levels against each other.
+fn single_cycle(shape: FixedShape) -> impl Iterator<Item = f32> {
+    (0..TABLE_SAMPLES).map(move |index| shape.unbuzzed(index as f32 / TABLE_SAMPLES as f32))
+}
+
+const fn exact_table_descriptor(shape: FixedShape) -> [u8; 4] {
+    let address = PICOTRON_MUSIC_LOAD_ADDRESS + exact_table_at(shape);
+    [
+        (address >> 8) as u8,
+        (address >> 16) as u8,
+        TABLE_SIZE_LOG2,
+        ONE_ENTRY,
+    ]
+}
+
 pub fn write_exact_wavetables(image: &mut MusicImage) {
-    let loudest = SHAPES
-        .iter()
-        .flat_map(|shape| shape.single_cycle())
+    let loudest = FixedShape::ALL
+        .into_iter()
+        .flat_map(single_cycle)
         .fold(0.0_f32, |loudest, sample| loudest.max(sample.abs()));
     let scale = f32::from(i16::MAX) / loudest;
-    for shape in SHAPES {
-        let samples: Vec<i16> = shape
-            .single_cycle()
+    for shape in FixedShape::ALL {
+        let samples: Vec<i16> = single_cycle(shape)
             .map(|sample| (sample * scale).round() as i16)
             .collect();
-        image.set_wavetable(shape.table_at(), &samples);
+        image.set_wavetable(exact_table_at(shape), &samples);
     }
 }
 
@@ -122,8 +91,7 @@ pub struct BuiltInInstrument {
     pub name: &'static str,
     pub oscillators: &'static [Oscillator],
     pub filter: Option<Filter>,
-    /// The exact table its oscillators on [`Wavetable::Exact`] read.
-    pub shape: Option<Shape>,
+    pub exact_table: Option<FixedShape>,
 }
 
 pub const PROVISIONAL_NOISE_POSITION: u8 = 0;
@@ -143,24 +111,24 @@ const EXACT: Oscillator = Oscillator {
     volume: FULL_VOLUME,
 };
 
-const fn exact(name: &'static str, shape: Shape) -> BuiltInInstrument {
+const fn exact(name: &'static str, shape: FixedShape) -> BuiltInInstrument {
     BuiltInInstrument {
         name,
         oscillators: &[EXACT],
         filter: None,
-        shape: Some(shape),
+        exact_table: Some(shape),
     }
 }
 
-pub(super) const TRIANGLE_INSTRUMENT: BuiltInInstrument = exact("triangle", Shape::Triangle);
+pub(super) const TRIANGLE_INSTRUMENT: BuiltInInstrument = exact("triangle", FixedShape::Triangle);
 
 pub const BUILT_IN_INSTRUMENTS: [BuiltInInstrument; 8] = [
     TRIANGLE_INSTRUMENT,
-    exact("tilted saw", Shape::TiltedSaw),
-    exact("saw", Shape::Saw),
-    exact("square", Shape::Square),
-    exact("pulse", Shape::Pulse),
-    exact("organ", Shape::Organ),
+    exact("tilted saw", FixedShape::TiltedSaw),
+    exact("saw", FixedShape::Saw),
+    exact("square", FixedShape::Square),
+    exact("pulse", FixedShape::Pulse),
+    exact("organ", FixedShape::Organ),
     BuiltInInstrument {
         name: "noise",
         oscillators: &[Oscillator {
@@ -173,7 +141,7 @@ pub const BUILT_IN_INSTRUMENTS: [BuiltInInstrument; 8] = [
         filter: Some(Filter {
             cutoff: PROVISIONAL_NOISE_CUTOFF,
         }),
-        shape: None,
+        exact_table: None,
     },
     BuiltInInstrument {
         name: "phaser",
@@ -186,7 +154,7 @@ pub const BUILT_IN_INSTRUMENTS: [BuiltInInstrument; 8] = [
             },
         ],
         filter: None,
-        shape: Some(Shape::Triangle),
+        exact_table: Some(FixedShape::Triangle),
     },
 ];
 
@@ -267,10 +235,10 @@ pub fn built_in_instrument(instrument: &BuiltInInstrument) -> PicotronInstrument
         .copy_from_slice(&PICOTRON_DEFAULT_ENVELOPE);
     bytes[WAVETABLE_DESCRIPTORS_AT..WAVETABLE_DESCRIPTORS_AT + 8]
         .copy_from_slice(&PICOTRON_DEFAULT_WAVETABLE_DESCRIPTORS);
-    if let Some(shape) = instrument.shape {
+    if let Some(shape) = instrument.exact_table {
         let at =
             WAVETABLE_DESCRIPTORS_AT + usize::from(Wavetable::Exact.index()) * DESCRIPTOR_BYTES;
-        bytes[at..at + DESCRIPTOR_BYTES].copy_from_slice(&shape.descriptor());
+        bytes[at..at + DESCRIPTOR_BYTES].copy_from_slice(&exact_table_descriptor(shape));
     }
     let mut instrument_bytes = PicotronInstrument::new(bytes);
     instrument_bytes.set_name(instrument.name);

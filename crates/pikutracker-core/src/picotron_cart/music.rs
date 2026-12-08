@@ -252,8 +252,6 @@ impl MusicImage {
         self.bytes[instrument_range(index)].copy_from_slice(&instrument.bytes);
     }
 
-    /// Writes wavetable samples, little-endian like Picotron's `poke2`, into the space
-    /// between the patterns and the instruments.
     pub fn set_wavetable(&mut self, at: usize, samples: &[i16]) {
         let end = at + samples.len() * 2;
         assert!(WAVETABLES_AT <= at && end <= INSTRUMENTS_AT);

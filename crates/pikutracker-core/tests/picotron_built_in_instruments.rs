@@ -19,6 +19,7 @@ const LOADED_AT: usize = 0x30000;
 const TABLES: std::ops::Range<usize> = 0x8000..0x10000;
 const SAMPLES: usize = 1024;
 const FULL_SCALE: i16 = i16::MAX;
+const ONE_ENTRY: u8 = 0;
 const OSCILLATOR_KIND: u8 = 0x02;
 const FILTER_KIND: u8 = 0x08;
 
@@ -127,7 +128,8 @@ fn exact_table(slot: usize) -> Vec<i16> {
     let at = WAVETABLE_DESCRIPTORS.start + usize::from(EXACT_WAVETABLE) * DESCRIPTOR_BYTES;
     let descriptor = &instrument.bytes()[at..at + DESCRIPTOR_BYTES];
     let address = (usize::from(descriptor[0]) << 8) | (usize::from(descriptor[1]) << 16);
-    assert_eq!(descriptor[2], 10, "slot {slot}: 1 << 10 samples");
+    assert_eq!(descriptor[2], 10, "slot {slot}");
+    assert_eq!(descriptor[3], ONE_ENTRY, "slot {slot}");
     let offset = address - LOADED_AT;
     assert!(
         TABLES.contains(&offset),
@@ -142,11 +144,7 @@ fn exact_table(slot: usize) -> Vec<i16> {
 
 #[test]
 fn triangle_plays_pico8s_triangle_from_its_own_table_in_the_music_file() {
-    let triangle = instrument(0);
-    let oscillators = oscillators(&triangle);
-    assert_eq!(oscillators.len(), 1);
-    assert_eq!(wavetable(&oscillators[0]), EXACT_WAVETABLE);
-    assert_eq!(oscillators[0][WAVE_POSITION_BYTE], 0);
+    plays_one_exact_oscillator(0);
 
     let table = exact_table(0);
 
@@ -156,6 +154,29 @@ fn triangle_plays_pico8s_triangle_from_its_own_table_in_the_music_file() {
     for i in 1..SAMPLES {
         assert_eq!(table[i], table[SAMPLES - i], "sample {i}");
     }
+}
+
+fn of_full_scale(fraction: f32) -> i16 {
+    (f32::from(FULL_SCALE) * fraction).round() as i16
+}
+
+fn exact_table_offset(slot: usize) -> usize {
+    let instrument = instrument(slot);
+    let at = WAVETABLE_DESCRIPTORS.start + usize::from(EXACT_WAVETABLE) * DESCRIPTOR_BYTES;
+    let descriptor = &instrument.bytes()[at..at + DESCRIPTOR_BYTES];
+    ((usize::from(descriptor[0]) << 8) | (usize::from(descriptor[1]) << 16)) - LOADED_AT
+}
+
+#[test]
+fn the_six_fixed_shapes_have_tables_that_do_not_overlap() {
+    let mut offsets: Vec<usize> = (0..6).map(exact_table_offset).collect();
+    offsets.sort_unstable();
+
+    assert!(
+        offsets
+            .windows(2)
+            .all(|pair| pair[1] - pair[0] >= SAMPLES * 2)
+    );
 }
 
 fn plays_one_exact_oscillator(slot: usize) {
@@ -191,7 +212,7 @@ fn saw_rises_through_its_whole_cycle_from_minus_to_plus_two_thirds_of_full_scale
 
     let table = exact_table(2);
 
-    let two_thirds = (f32::from(FULL_SCALE) * 2.0 / 3.0).round() as i16;
+    let two_thirds = of_full_scale(2.0 / 3.0);
     assert!(drops(&table).is_empty());
     assert_eq!(table[0], -two_thirds);
     assert_eq!(table[SAMPLES / 2], 0);
@@ -212,7 +233,11 @@ fn square_is_high_for_the_second_half_of_its_cycle_at_half_full_scale() {
         high_samples(&table),
         (SAMPLES / 2..SAMPLES).collect::<Vec<_>>()
     );
-    assert!(table.iter().all(|&sample| sample.abs() == 16384));
+    assert!(
+        table
+            .iter()
+            .all(|&sample| sample.abs() == of_full_scale(0.5))
+    );
 }
 
 #[test]
@@ -225,7 +250,11 @@ fn pulse_is_high_for_the_last_5_16ths_of_its_cycle_at_half_full_scale() {
         high_samples(&table),
         (SAMPLES * 11 / 16..SAMPLES).collect::<Vec<_>>()
     );
-    assert!(table.iter().all(|&sample| sample.abs() == 16384));
+    assert!(
+        table
+            .iter()
+            .all(|&sample| sample.abs() == of_full_scale(0.5))
+    );
 }
 
 #[test]
