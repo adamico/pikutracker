@@ -1,6 +1,7 @@
 use super::instruments::{
     BuiltInInstrument, TRIANGLE_INSTRUMENT, built_in_instrument, rebuilt_sfx_instrument,
 };
+use super::translate::restart_copy_of;
 use crate::cart::Sfx;
 use crate::export::{CompiledSong, SfxOrigin};
 use crate::picotron_cart::MusicImage;
@@ -93,7 +94,21 @@ pub(super) fn place_custom_instruments(
             .unwrap_or_else(|| built_in_instrument(&PLACEHOLDER));
         written.set_name(custom_instrument_name(project, instrument).unwrap_or_default());
         image.set_instrument(usize::from(instrument), &written);
+        let copy = restart_copy_of(instrument);
+        if plays_instrument(image, song, copy) {
+            image.set_instrument(usize::from(copy), &written);
+        }
     }
+}
+
+fn plays_instrument(image: &MusicImage, song: &CompiledSong, instrument: u8) -> bool {
+    (0..song.sfx.len()).any(|index| {
+        image
+            .track(index)
+            .rows
+            .iter()
+            .any(|row| row.instrument == instrument)
+    })
 }
 
 pub(super) fn add_losses(losses: &mut Vec<PicotronLoss>, song: &CompiledSong, project: &Project) {

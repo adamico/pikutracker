@@ -1,5 +1,6 @@
 use super::instruments::{
-    BUILT_IN_INSTRUMENTS, built_in_instrument, noise_note_volume, write_exact_wavetables,
+    BUILT_IN_INSTRUMENTS, built_in_instrument, noise_note_volume, rebuilt_sfx_instrument,
+    write_exact_wavetables,
 };
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
 use crate::export::{CompiledPattern, CompiledSong};
@@ -19,6 +20,12 @@ const SILENT: CartNote = CartNote {
     custom: false,
 };
 const EFFECT_LETTERS: [u8; 8] = [0, b's', b'v', b'-', b'<', b'>', b'a', b'b'];
+const DROP: u8 = 3;
+const RESTART_COPIES_AFTER: u8 = 8;
+
+pub(super) const fn restart_copy_of(instrument: u8) -> u8 {
+    instrument + RESTART_COPIES_AFTER
+}
 
 pub fn music_image(song: &CompiledSong) -> MusicImage {
     let mut image = MusicImage::blank();
@@ -26,8 +33,14 @@ pub fn music_image(song: &CompiledSong) -> MusicImage {
     for (slot, instrument) in BUILT_IN_INSTRUMENTS.iter().enumerate() {
         image.set_instrument(slot, &built_in_instrument(instrument));
     }
+    let rebuilt: Vec<u8> = song
+        .instruments
+        .iter()
+        .filter(|(_, sfx)| rebuilt_sfx_instrument(Sfx::new(sfx)).is_some())
+        .map(|(&slot, _)| slot)
+        .collect();
     for (index, sfx) in song.sfx.iter().enumerate() {
-        image.set_track(index, &track(Sfx::new(&sfx.bytes)));
+        image.set_track(index, &track(Sfx::new(&sfx.bytes), &rebuilt));
     }
     for (index, pattern) in song.patterns.iter().enumerate() {
         image.set_pattern(index, picotron_pattern(pattern));
@@ -35,7 +48,7 @@ pub fn music_image(song: &CompiledSong) -> MusicImage {
     image
 }
 
-fn track(sfx: Sfx<'_>) -> PicotronTrack {
+fn track(sfx: Sfx<'_>, rebuilt: &[u8]) -> PicotronTrack {
     let phrase_loop = (sfx.loop_start() < sfx.loop_end())
         .then(|| usize::from(sfx.loop_start())..usize::from(sfx.loop_end()));
     let length = phrase_loop
@@ -53,10 +66,45 @@ fn track(sfx: Sfx<'_>) -> PicotronTrack {
         Some(steps) => (steps.start as u8, steps.end as u8),
         None => (length as u8, 0),
     };
+    let mut retrigger = Retrigger::default();
     for (index, row) in track.rows.iter_mut().take(length).enumerate() {
-        *row = picotron_row(note(index));
+        let note = note(index);
+        *row = picotron_row(note);
+        if note.custom && rebuilt.contains(&note.instrument) {
+            row.instrument = retrigger.instrument_for(note, row.instrument);
+        }
+        retrigger.played(note, row.instrument);
     }
     track
+}
+
+#[derive(Default)]
+struct Retrigger {
+    sounding: Option<CartNote>,
+    written: u8,
+}
+
+impl Retrigger {
+    fn instrument_for(&self, note: CartNote, instrument: u8) -> u8 {
+        let Some(sounding) = self.sounding.filter(|sounding| {
+            sounding.custom && sounding.instrument == note.instrument && note.volume > 0
+        }) else {
+            return instrument;
+        };
+        match (note.effect, sounding.pitch == note.pitch) {
+            (DROP, true) if self.written == instrument => restart_copy_of(instrument),
+            (DROP, true) => instrument,
+            (DROP, false) => PicotronRow::EMPTY,
+            _ => self.written,
+        }
+    }
+
+    fn played(&mut self, note: CartNote, written: u8) {
+        self.sounding = (note.volume > 0).then_some(note);
+        if written != PicotronRow::EMPTY {
+            self.written = written;
+        }
+    }
 }
 
 fn picotron_row(note: CartNote) -> PicotronRow {
