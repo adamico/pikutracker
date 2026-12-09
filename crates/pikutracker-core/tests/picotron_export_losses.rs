@@ -151,7 +151,7 @@ fn playing_every_kind_of_custom_instrument() -> Project {
         0xE,
         sfx_named(
             "MIXED",
-            &(0..6).map(|shape| note(24, shape, 7)).collect::<Vec<_>>(),
+            &(0..8).map(|shape| note(24, shape, 7)).collect::<Vec<_>>(),
             4,
             Filters::default(),
         ),
@@ -175,7 +175,6 @@ fn a_rebuilt_sfx_instrument_logs_no_loss_and_every_other_custom_instrument_keeps
             "INSTRUMENT B WAVE IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
             "INSTRUMENT C SLOW IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
             "INSTRUMENT D LONG IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
-            "INSTRUMENT F SNARE IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
         ]
     );
 }
