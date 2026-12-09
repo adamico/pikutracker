@@ -10,7 +10,7 @@ use crate::picotron_cart::{
 use crate::project::custom_instrument_of_slot;
 
 const PITCH_OFFSET: u8 = 24;
-const VOLUME_SCALE: u8 = 8;
+pub(super) const VOLUME_SCALE: u8 = 8;
 const NOISE: u8 = 6;
 const SILENT: CartNote = CartNote {
     pitch: 0,

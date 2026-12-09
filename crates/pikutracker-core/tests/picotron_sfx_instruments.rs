@@ -1,6 +1,8 @@
 mod picotron_support;
 
-use picotron_support::envelope_playback::{heard_volume, played_tables, played_ticks};
+use picotron_support::envelope_playback::{
+    heard_oscillators, heard_volume, played_tables, played_ticks,
+};
 use picotron_support::{MUSIC_FILE, exported, music_image, note, project_playing};
 use pikutracker_core::picotron_cart::{
     MusicImage, PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronRow,
@@ -451,4 +453,106 @@ fn a_rebuilt_instrument_gets_no_copy_when_no_drop_needs_one() {
     let image = exported_image(playing_steps(&[note(24, BASS, 7), dropping(26, BASS)]));
 
     assert_eq!(image.instrument(usize::from(copy)).name(), "");
+}
+
+const TRIANGLE: u8 = 0;
+const NOISE: u8 = 6;
+const PHASER: u8 = 7;
+
+type HeardTick = Vec<(Option<u8>, bool, f32, f32)>;
+
+fn oscillators_heard(image: &MusicImage, instrument: u8, ticks: usize) -> Vec<HeardTick> {
+    let tables: Vec<usize> = (TRIANGLE..=NOISE)
+        .map(|slot| played_tables(&image.instrument(usize::from(slot)), OSCILLATOR, 1)[0])
+        .collect();
+    let full = played_ticks(&image.instrument(usize::from(SQUARE)), OSCILLATOR, 1)[0].volume;
+    heard_oscillators(&image.instrument(usize::from(instrument)), ticks)
+        .into_iter()
+        .map(|tick| {
+            tick.into_iter()
+                .map(|heard| {
+                    (
+                        tables
+                            .iter()
+                            .position(|&table| table == heard.table)
+                            .map(|slot| slot as u8),
+                        heard.bend != 0.0,
+                        heard.semitones,
+                        heard.volume / full,
+                    )
+                })
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn noise_and_phaser_notes_sound_only_on_their_own_oscillators_and_other_notes_only_on_the_shape_one()
+ {
+    let sfx = sfx_instrument(
+        &[
+            note(24, SQUARE, 7),
+            note(36, NOISE, 5),
+            note(31, PHASER, 6),
+            note(24, TRIANGLE, 7),
+        ],
+        1,
+        0,
+        0,
+    );
+
+    let image = exported_image(playing_bass(sfx));
+
+    let heard = oscillators_heard(&image, BASS, 5);
+    let sounding: Vec<Vec<(Option<u8>, bool, f32)>> = heard
+        .iter()
+        .map(|tick| {
+            tick.iter()
+                .map(|&(table, detuned, semitones, _)| (table, detuned, semitones))
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        sounding,
+        [
+            vec![(Some(SQUARE), false, 0.0)],
+            vec![(Some(NOISE), false, 12.0 - 72.0)],
+            vec![(Some(TRIANGLE), false, 7.0), (Some(TRIANGLE), true, 7.0)],
+            vec![(Some(TRIANGLE), false, 0.0)],
+            vec![],
+        ]
+    );
+    let phaser_volumes: Vec<f32> = heard[2].iter().map(|heard| heard.3).collect();
+    for (actual, expected) in phaser_volumes.iter().zip([6.0 / 7.0, 3.0 / 7.0]) {
+        assert!((actual - expected).abs() <= ONE_LEVEL, "{phaser_volumes:?}");
+    }
+}
+
+fn noise_inside_and_built_in(pitch: u8, volume: u8) -> (f32, f32) {
+    let mut project = playing_bass(sfx_instrument(&[note(pitch, NOISE, volume)], 1, 0, 0));
+    let phrase = project.phrase_mut(PhraseId::new(0));
+    phrase.set_length(2);
+    *phrase.step_mut(0) = note(24, BASS, FULL_STEP_VOLUME);
+    *phrase.step_mut(1) = note(pitch, NOISE, volume);
+
+    let image = exported_image(project);
+
+    let rows = image.track(0).rows;
+    let inside = heard_oscillators(&image.instrument(usize::from(BASS)), 1)[0][0];
+    let built_in = played_ticks(&image.instrument(usize::from(NOISE)), OSCILLATOR, 1)[0];
+    (
+        f32::from(rows[0].volume) * inside.volume,
+        heard_volume(&rows[1], &built_in),
+    )
+}
+
+#[test]
+fn noise_inside_an_sfx_instrument_played_at_c2_is_as_loud_as_the_built_in_noise_at_its_pitch() {
+    for (pitch, volume) in [(24, 7), (12, 3), (36, 5), (60, 7)] {
+        let (inside, built_in) = noise_inside_and_built_in(pitch, volume);
+        assert!(
+            (inside / built_in - 1.0).abs() < 0.02,
+            "pitch {pitch} volume {volume}: {inside} against {built_in}"
+        );
+    }
 }

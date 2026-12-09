@@ -12,6 +12,11 @@ const WAVETABLE_DESCRIPTORS_AT: usize = 0x1E0;
 const DESCRIPTOR_BYTES: usize = 4;
 const SAMPLE_BYTES: usize = 2;
 const WAVE_POSITIONS: f32 = 256.0;
+const NODES: usize = 8;
+const ROOT: usize = 0;
+const PARENT_BYTE: usize = 0x00;
+const NODE_KIND_BITS: u8 = 0x0F;
+const OSCILLATOR_KIND: u8 = 0x02;
 
 fn assumed_quantized(semitones: f32) -> f32 {
     semitones.round()
@@ -23,6 +28,10 @@ fn assumed_mapped_onto_range(level: f32, range_start: f32, value: f32) -> f32 {
 
 fn assumed_entry(wave: f32, entries: u8) -> usize {
     (wave * f32::from(entries) / WAVE_POSITIONS).floor() as usize
+}
+
+fn assumed_scaled_by_its_parents_volume(volume: f32, parent_volume: f32, parent_full: f32) -> f32 {
+    volume * parent_volume / parent_full
 }
 
 fn assumed_loops(envelope: &PicotronEnvelope) -> bool {
@@ -62,6 +71,67 @@ pub fn played_tables(instrument: &PicotronInstrument, node: usize, ticks: usize)
         .map(|tick| {
             let wave = played(instrument, node, PicotronKnob::Wave, tick);
             address + assumed_entry(wave, entries) * entry_bytes
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeardOscillator {
+    pub node: usize,
+    pub table: usize,
+    pub bend: f32,
+    pub semitones: f32,
+    pub volume: f32,
+}
+
+pub fn heard_oscillators(
+    instrument: &PicotronInstrument,
+    ticks: usize,
+) -> Vec<Vec<HeardOscillator>> {
+    let bytes = instrument.bytes();
+    let oscillators: Vec<usize> = (ROOT + 1..NODES)
+        .filter(|&node| bytes[node * NODE_BYTES + KIND_BYTE] & NODE_KIND_BITS == OSCILLATOR_KIND)
+        .collect();
+    let playing: Vec<(Vec<PlayedTick>, Vec<usize>)> = (0..NODES)
+        .map(|node| {
+            if oscillators.contains(&node) {
+                (
+                    played_ticks(instrument, node, ticks),
+                    played_tables(instrument, node, ticks),
+                )
+            } else {
+                (Vec::new(), Vec::new())
+            }
+        })
+        .collect();
+    (0..ticks)
+        .map(|tick| {
+            oscillators
+                .iter()
+                .map(|&node| {
+                    let own = playing[node].0[tick];
+                    let mut heard = HeardOscillator {
+                        node,
+                        table: playing[node].1[tick],
+                        bend: played(instrument, node, PicotronKnob::Bend, tick),
+                        semitones: own.semitones,
+                        volume: own.volume,
+                    };
+                    let mut parent = usize::from(bytes[node * NODE_BYTES + PARENT_BYTE]);
+                    while parent != ROOT {
+                        let above = playing[parent].0[tick];
+                        heard.semitones += above.semitones;
+                        heard.volume = assumed_scaled_by_its_parents_volume(
+                            heard.volume,
+                            above.volume,
+                            f32::from(instrument.parameter(parent, PicotronKnob::Vol).value),
+                        );
+                        parent = usize::from(bytes[parent * NODE_BYTES + PARENT_BYTE]);
+                    }
+                    heard
+                })
+                .filter(|heard| heard.volume > 0.0)
+                .collect()
         })
         .collect()
 }
