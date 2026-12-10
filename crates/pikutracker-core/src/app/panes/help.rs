@@ -189,6 +189,44 @@ const LOG_KEYS: &[Entry] = &[
     Entry::named(Keys::Of(&[Action::FocusPrevious])),
 ];
 
+const ANYWHERE: &str = "ANYWHERE";
+
+const ANYWHERE_KEYS: &[Entry] = &[
+    Entry::named(Keys::Of(&[Action::NewProject])),
+    Entry::named(Keys::Of(&[Action::OpenProject])),
+    Entry::named(Keys::Of(&[Action::Save])),
+    Entry::named(Keys::Of(&[Action::SaveAs])),
+    Entry::named(Keys::Of(&[Action::Import])),
+    Entry::named(Keys::Of(&[Action::Export])),
+    Entry::named(Keys::Of(&[Action::PicotronExport])),
+    Entry::named(Keys::Of(&[Action::PurgeUnused])),
+    Entry::named(Keys::Of(&[Action::Quit])),
+    Entry::named(Keys::Of(&[Action::ToggleCart])),
+    Entry::named(Keys::Of(&[Action::ToggleLog])),
+    Entry::named(Keys::Of(&[Action::ToggleHelp])),
+    Entry::group(
+        "MUTE",
+        Keys::Of(&[
+            Action::Mute { track_number: 1 },
+            Action::Mute { track_number: 2 },
+            Action::Mute { track_number: 3 },
+            Action::Mute { track_number: 4 },
+        ]),
+    ),
+    Entry::group(
+        "SOLO",
+        Keys::Of(&[
+            Action::Solo { track_number: 1 },
+            Action::Solo { track_number: 2 },
+            Action::Solo { track_number: 3 },
+            Action::Solo { track_number: 4 },
+        ]),
+    ),
+    Entry::named(Keys::Of(&[Action::ClearMutesAndSolos])),
+    Entry::named(Keys::Of(&[Action::ToggleFollow])),
+    Entry::named(Keys::Of(&[Action::PlaySongFromCursor])),
+];
+
 const CANCEL: Entry = Entry::named(Keys::Of(&midi_dialog::CANCEL));
 const BACKSPACE: Entry = Entry::named(Keys::Of(&[Action::Backspace]));
 const PICK_ENTRY: Entry = Entry::group(key_hints::PICK, Keys::Of(&key_hints::UP_DOWN));
@@ -337,6 +375,14 @@ impl Lookup<'_> {
         keys
     }
 
+    fn lines(&self, entries: &[Entry]) -> Vec<(Cow<'static, str>, Vec<String>)> {
+        entries
+            .iter()
+            .map(|entry| (entry.name(), self.entry_keys(&entry.keys)))
+            .filter(|(_, keys)| !keys.is_empty())
+            .collect()
+    }
+
     fn first_key(&self, action: Action) -> Option<String> {
         self.keys(action).into_iter().next()
     }
@@ -443,7 +489,7 @@ pub fn draw(grid: &mut Grid, area: Area, keymap: &Keymap, list: HelpList) {
             grid.put(placed.column, placed.row, name, HEADING);
         }
         grid.put(
-            placed.column + NAME_WIDTH,
+            placed.column + keys_offset(placed.line.name.as_deref()),
             placed.row,
             &placed.line.keys,
             VALUE,
@@ -475,11 +521,25 @@ fn entries_with_keys(keymap: &Keymap, list: HelpList) -> Vec<(Cow<'static, str>,
         contexts,
         selecting,
     };
-    entries
-        .iter()
-        .map(|entry| (entry.name(), lookup.entry_keys(&entry.keys)))
-        .filter(|(_, keys)| !keys.is_empty())
-        .collect()
+    let mut lines = lookup.lines(entries);
+    if list.is_a_pane() {
+        lines.push((ANYWHERE.into(), Vec::new()));
+        lines.extend(lookup.lines(ANYWHERE_KEYS));
+    }
+    lines
+}
+
+impl HelpList {
+    const fn is_a_pane(self) -> bool {
+        matches!(
+            self,
+            HelpList::Phrase
+                | HelpList::Chain
+                | HelpList::Song
+                | HelpList::CartView
+                | HelpList::Log
+        )
+    }
 }
 
 fn laid_out(entries: &[(Cow<'static, str>, Vec<String>)], area: Area) -> Vec<Placed> {
@@ -508,20 +568,30 @@ fn laid_out(entries: &[(Cow<'static, str>, Vec<String>)], area: Area) -> Vec<Pla
     }
 }
 
+fn keys_offset(name: Option<&str>) -> usize {
+    name.map_or(NAME_WIDTH, |name| NAME_WIDTH.max(name.chars().count() + 1))
+}
+
 fn wrapped(name: &str, keys: &[String], width: usize) -> Vec<Line> {
     let width = width.max(1);
+    let first_width = (width + NAME_WIDTH).saturating_sub(keys_offset(Some(name)));
+    let room = |rows: &Vec<String>| if rows.is_empty() { first_width } else { width };
     let mut rows: Vec<String> = Vec::new();
     let mut row = String::new();
     for key in keys {
         let mut key: Vec<char> = key.chars().collect();
-        while key.len() > width {
+        if rows.is_empty() && row.is_empty() && key.len() > first_width && first_width < width {
+            rows.push(String::new());
+        }
+        while key.len() > room(&rows) {
             if !row.is_empty() {
                 rows.push(std::mem::take(&mut row));
             }
-            rows.push(key.drain(..width).collect());
+            let taken = room(&rows);
+            rows.push(key.drain(..taken).collect());
         }
         let needed = row.chars().count() + KEY_GAP.len() + key.len();
-        if !row.is_empty() && needed > width {
+        if !row.is_empty() && needed > room(&rows) {
             rows.push(std::mem::take(&mut row));
         }
         if !row.is_empty() {
@@ -529,7 +599,7 @@ fn wrapped(name: &str, keys: &[String], width: usize) -> Vec<Line> {
         }
         row.extend(key);
     }
-    if !row.is_empty() {
+    if !row.is_empty() || rows.is_empty() {
         rows.push(row);
     }
     rows.into_iter()
@@ -575,6 +645,55 @@ mod tests {
                 name: Some("ACTION 59".to_owned()),
                 keys: "F59".to_owned()
             }
+        );
+    }
+
+    #[test]
+    fn a_name_longer_than_the_name_column_moves_its_first_keys_right() {
+        let keys = vec!["^SHIFT+E".to_owned(), "SHIFT+F8".to_owned()];
+
+        assert_eq!(
+            wrapped("PICOTRON EXPORT", &keys, 13),
+            [
+                Line {
+                    name: Some("PICOTRON EXPORT".to_owned()),
+                    keys: "^SHIFT+E".to_owned()
+                },
+                Line {
+                    name: None,
+                    keys: "SHIFT+F8".to_owned()
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_long_names_key_that_cannot_follow_it_starts_the_next_line() {
+        let keys = vec!["SHIFT+SPACE".to_owned()];
+
+        assert_eq!(
+            wrapped("CLEAR MUTES AND SOLOS", &keys, 13),
+            [
+                Line {
+                    name: Some("CLEAR MUTES AND SOLOS".to_owned()),
+                    keys: String::new()
+                },
+                Line {
+                    name: None,
+                    keys: "SHIFT+SPACE".to_owned()
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_heading_with_no_keys_takes_one_line() {
+        assert_eq!(
+            wrapped("ANYWHERE", &[], 41),
+            [Line {
+                name: Some("ANYWHERE".to_owned()),
+                keys: String::new()
+            }]
         );
     }
 
