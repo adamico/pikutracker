@@ -39,6 +39,16 @@ const MAJOR_CHORD: [i8; 4] = [0, 4, 7, 12];
 const LONG_SPEEDS: [u8; 4] = [9, 16, 24, 32];
 const HEARD_IN_STEP_SPEEDS: [u8; 2] = [9, 16];
 const RATE_SPEEDS: [u8; 7] = [16, 17, 20, 24, 32, 48, 64];
+const IN_STEP_PAIRS: [(u8, u8); 8] = [
+    (18, 20),
+    (20, 24),
+    (24, 32),
+    (28, 40),
+    (32, 48),
+    (40, 80),
+    (48, 112),
+    (64, 176),
+];
 const CHROMATIC_CLIMB: [i8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 const TWO_OCTAVES_UP: [i8; 16] = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24, 24];
 const TWO_OCTAVES_DOWN: [i8; 16] = [24, 23, 21, 19, 17, 16, 14, 12, 11, 9, 7, 5, 4, 2, 0, 0];
@@ -627,6 +637,14 @@ fn probe() -> ProbeCart {
             climbing(speed),
             |slot| held_until_the_last_row(speed, slot),
             &climbing_once(speed),
+        );
+    }
+    for (envelope_speed, track_speed) in IN_STEP_PAIRS {
+        cart.against_reference(
+            &format!("14 {envelope_speed} at {track_speed}"),
+            climbing(envelope_speed),
+            |slot| held_until_the_last_row(track_speed, slot),
+            &climbing_once(track_speed),
         );
     }
     cart
