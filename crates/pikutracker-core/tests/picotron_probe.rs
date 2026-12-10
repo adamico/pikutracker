@@ -37,9 +37,9 @@ const LEVELS: f32 = 255.0;
 const ARPEGGIO: [i8; 5] = [0, 3, 7, 12, -12];
 const MAJOR_CHORD: [i8; 4] = [0, 4, 7, 12];
 const LONG_SPEEDS: [u8; 4] = [9, 16, 24, 32];
-const HEARD_IN_STEP_SPEEDS: [u8; 2] = [9, 16];
+const HEARD_IN_TIME_SPEEDS: [u8; 2] = [9, 16];
 const RATE_SPEEDS: [u8; 7] = [16, 17, 20, 24, 32, 48, 64];
-const IN_STEP_PAIRS: [(u8, u8); 8] = [
+const IN_TIME_PAIRS: [(u8, u8); 8] = [
     (18, 20),
     (20, 24),
     (24, 32),
@@ -288,7 +288,7 @@ fn with_table_height(instrument: &PicotronInstrument, height: u8) -> PicotronIns
     PicotronInstrument::new(bytes)
 }
 
-fn stepping_wave(height: u8, positions: &[u8]) -> PicotronInstrument {
+fn wave_through(height: u8, positions: &[u8]) -> PicotronInstrument {
     let mut instrument = with_table_height(&triangle(), height);
     instrument.set_parameter(OSCILLATOR, PicotronKnob::Wave, on_envelope(0, 0, 0xFF, 1));
     instrument.set_envelope(1, &looping(positions, 16));
@@ -343,7 +343,7 @@ fn fading() -> PicotronInstrument {
     instrument
 }
 
-fn ramping_across_steps() -> PicotronInstrument {
+fn ramping_across_values() -> PicotronInstrument {
     let mut instrument = with_tune(
         triangle(),
         full_tune(3),
@@ -565,7 +565,7 @@ fn probe() -> ProbeCart {
     ] {
         cart.against_reference(
             name,
-            stepping_wave(height, &positions),
+            wave_through(height, &positions),
             |slot| held(16, slot, C4),
             &one_shape_per_row,
         );
@@ -611,7 +611,7 @@ fn probe() -> ProbeCart {
     });
     cart.against_reference(
         "10 lerp steps",
-        ramping_across_steps(),
+        ramping_across_values(),
         |slot| held(16, slot, C4),
         &stepping(16, TRIANGLE, C3, &MAJOR_CHORD),
     );
@@ -639,7 +639,7 @@ fn probe() -> ProbeCart {
             &climbing_once(speed),
         );
     }
-    for (envelope_speed, track_speed) in IN_STEP_PAIRS {
+    for (envelope_speed, track_speed) in IN_TIME_PAIRS {
         cart.against_reference(
             &format!("14 {envelope_speed} at {track_speed}"),
             climbing(envelope_speed),
@@ -658,33 +658,37 @@ fn probe_instrument(cart: &[u8], name: &str) -> PicotronInstrument {
         .unwrap_or_else(|| panic!("no instrument named {name}"))
 }
 
-fn semitones_per_step(instrument: &PicotronInstrument, speed: usize, steps: usize) -> Vec<f32> {
-    played_ticks(instrument, OSCILLATOR, speed * steps)
+fn semitones_per_value(instrument: &PicotronInstrument, speed: usize, values: usize) -> Vec<f32> {
+    played_ticks(instrument, OSCILLATOR, speed * values)
         .chunks(speed)
-        .map(|step| {
-            assert!(step.iter().all(|tick| tick.semitones == step[0].semitones));
-            step[0].semitones
+        .map(|value| {
+            assert!(
+                value
+                    .iter()
+                    .all(|tick| tick.semitones == value[0].semitones)
+            );
+            value[0].semitones
         })
         .collect()
 }
 
 #[test]
-fn the_full_range_tune_probe_steps_through_the_arpeggio_on_exact_semitones() {
+fn the_full_range_tune_probe_moves_through_the_arpeggio_on_exact_semitones() {
     let cart = probe().cart();
 
     assert_eq!(
-        semitones_per_step(&probe_instrument(&cart, "1a tune full"), 16, 6),
+        semitones_per_value(&probe_instrument(&cart, "1a tune full"), 16, 6),
         [0.0, 3.0, 7.0, 12.0, -12.0, 0.0]
     );
 }
 
 #[test]
-fn each_speed_heard_in_step_holds_each_semitone_for_its_speed() {
+fn each_speed_heard_in_time_holds_each_semitone_for_its_speed() {
     let cart = probe().cart();
 
-    for speed in HEARD_IN_STEP_SPEEDS {
+    for speed in HEARD_IN_TIME_SPEEDS {
         assert_eq!(
-            semitones_per_step(
+            semitones_per_value(
                 &probe_instrument(&cart, &format!("2 spd {speed}")),
                 usize::from(speed),
                 5
@@ -696,11 +700,11 @@ fn each_speed_heard_in_step_holds_each_semitone_for_its_speed() {
 }
 
 #[test]
-fn the_rate_probe_at_a_heard_speed_climbs_one_semitone_per_step() {
+fn the_rate_probe_at_a_heard_speed_climbs_one_semitone_per_value() {
     let cart = probe().cart();
 
     assert_eq!(
-        semitones_per_step(&probe_instrument(&cart, "13 rate spd 16"), 16, 16),
+        semitones_per_value(&probe_instrument(&cart, "13 rate spd 16"), 16, 16),
         CHROMATIC_CLIMB.map(f32::from)
     );
 }

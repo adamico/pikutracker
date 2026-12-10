@@ -9,7 +9,7 @@ use pikutracker_core::picotron_cart::{
 
 const OSCILLATOR: usize = 1;
 
-fn stepped(values: [u8; 16], speed: u8, loop_start: u8, loop_end: u8) -> PicotronEnvelope {
+fn data_envelope(values: [u8; 16], speed: u8, loop_start: u8, loop_end: u8) -> PicotronEnvelope {
     PicotronEnvelope {
         loop_start,
         loop_end,
@@ -41,13 +41,13 @@ fn an_instrument_with_data_envelopes_on_vol_tune_and_wave_round_trips_through_a_
         scale: 0x40,
         ..on_envelope(0, 0x00, 0xFF, 3)
     };
-    let vol_envelope = stepped(
+    let vol_envelope = data_envelope(
         [255, 170, 85, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         9,
         1,
         3,
     );
-    let tune_envelope = stepped(
+    let tune_envelope = data_envelope(
         [128, 131, 135, 140, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         16,
         0,
@@ -55,7 +55,7 @@ fn an_instrument_with_data_envelopes_on_vol_tune_and_wave_round_trips_through_a_
     );
     let wave_envelope = PicotronEnvelope {
         start_index: 2,
-        ..stepped(
+        ..data_envelope(
             [0, 51, 102, 153, 204, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7],
             32,
             0,
@@ -184,7 +184,7 @@ fn tick(semitones: f32, volume: f32, wave: f32) -> PlayedTick {
 }
 
 #[test]
-fn stepped_tune_and_wave_hold_each_value_for_spd_ticks() {
+fn data_envelope_tune_and_wave_hold_each_value_for_spd_ticks() {
     let instrument = instrument_with(
         fixed(PicotronParameter::MULTIPLY, 0x30),
         quantized_tune_from(0x80, 0x7F, 1),
@@ -234,7 +234,7 @@ fn volumes(instrument: &PicotronInstrument, ticks: usize) -> Vec<f32> {
 
 #[test]
 fn a_held_note_loops_from_lp0_back_before_lp1() {
-    let instrument = volume_on(stepped(values(&[255, 170, 85, 34]), 2, 1, 3));
+    let instrument = volume_on(data_envelope(values(&[255, 170, 85, 34]), 2, 1, 3));
 
     assert_eq!(
         volumes(&instrument, 12),

@@ -295,7 +295,7 @@ fn on_envelope(flags: u8, range_start: u8, value: u8, envelope: usize) -> Picotr
     }
 }
 
-fn tune_stepping(
+fn tune_through(
     instrument: &PicotronInstrument,
     nodes: &[usize],
     envelope: usize,
@@ -345,7 +345,7 @@ fn shared_envelopes(cart: &mut ProbeCart) {
     let two_triangles = with_oscillator(&triangle, SECOND, oscillator_of(&triangle), ROOT);
     cart.against(
         "n1a shared tune",
-        tune_stepping(
+        tune_through(
             &at_volume(&two_triangles, SECOND, HALF),
             &[OSCILLATOR, SECOND],
             1,
@@ -442,17 +442,17 @@ fn phaser_pairs(cart: &mut ProbeCart) {
     );
     cart.against(
         "n4b parent tuned",
-        tune_stepping(&phaser, &[OSCILLATOR], 1, &MAJOR_CHORD),
+        tune_through(&phaser, &[OSCILLATOR], 1, &MAJOR_CHORD),
         std::slice::from_ref(&phaser_stepping),
     );
     cart.against(
         "n4c both tuned",
-        tune_stepping(&phaser, &[OSCILLATOR, SECOND], 1, &MAJOR_CHORD),
+        tune_through(&phaser, &[OSCILLATOR, SECOND], 1, &MAJOR_CHORD),
         std::slice::from_ref(&phaser_stepping),
     );
     cart.against(
         "n4d pair on root",
-        tune_stepping(
+        tune_through(
             &under(&phaser, SECOND, ROOT),
             &[OSCILLATOR, SECOND],
             1,
@@ -501,16 +501,16 @@ fn probe_instrument(cart: &[u8], name: &str) -> PicotronInstrument {
         .unwrap_or_else(|| panic!("no instrument named {name}"))
 }
 
-fn semitones_per_step(instrument: &PicotronInstrument, node: usize) -> Vec<f32> {
+fn semitones_per_value(instrument: &PicotronInstrument, node: usize) -> Vec<f32> {
     let speed = usize::from(SPEED);
     played_ticks(instrument, node, speed * MAJOR_CHORD.len())
         .chunks(speed)
-        .map(|step| step[0].semitones)
+        .map(|value| value[0].semitones)
         .collect()
 }
 
 #[test]
-fn each_shared_tune_probe_steps_both_oscillators_through_the_chord() {
+fn each_shared_tune_probe_moves_both_oscillators_through_the_chord() {
     let cart = probe().cart();
     let chord = MAJOR_CHORD.map(f32::from);
 
@@ -518,7 +518,7 @@ fn each_shared_tune_probe_steps_both_oscillators_through_the_chord() {
         let instrument = probe_instrument(&cart, name);
         for node in [OSCILLATOR, SECOND] {
             assert_eq!(
-                semitones_per_step(&instrument, node),
+                semitones_per_value(&instrument, node),
                 chord,
                 "{name} {node}"
             );

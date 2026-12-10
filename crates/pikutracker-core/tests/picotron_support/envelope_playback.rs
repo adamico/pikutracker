@@ -34,7 +34,7 @@ fn assumed_scaled_by_its_parents_volume(volume: f32, parent_volume: f32, parent_
     volume * parent_volume / parent_full
 }
 
-fn heard_step_ticks(speed: u8) -> usize {
+fn heard_value_ticks(speed: u8) -> usize {
     let speed = usize::from(speed);
     match speed {
         0..=16 => speed,
@@ -47,7 +47,7 @@ fn assumed_loops(envelope: &PicotronEnvelope) -> bool {
     envelope.loop_start < envelope.loop_end
 }
 
-fn assumed_next_value_reached_on_the_next_steps_first_tick(tick: usize, speed: usize) -> f32 {
+fn assumed_next_value_reached_on_its_first_tick(tick: usize, speed: usize) -> f32 {
     (tick % speed) as f32 / speed as f32
 }
 
@@ -197,14 +197,14 @@ fn is_signed(knob: PicotronKnob, parameter: PicotronParameter) -> bool {
 fn level_at(envelope: &PicotronEnvelope, tick: usize) -> f32 {
     assert_eq!(envelope.kind, PicotronEnvelope::DATA);
     assert!((1..=HEARD_LONGEST_SPEED).contains(&envelope.speed));
-    let speed = heard_step_ticks(envelope.speed);
+    let speed = heard_value_ticks(envelope.speed);
     let index = wrapped(envelope, usize::from(envelope.start_index) + tick / speed);
     let value = value_at(envelope, index);
     if envelope.flags & PicotronEnvelope::LERP == 0 {
         return value;
     }
     let next = value_at(envelope, wrapped(envelope, index + 1));
-    value + (next - value) * assumed_next_value_reached_on_the_next_steps_first_tick(tick, speed)
+    value + (next - value) * assumed_next_value_reached_on_its_first_tick(tick, speed)
 }
 
 fn wrapped(envelope: &PicotronEnvelope, index: usize) -> usize {

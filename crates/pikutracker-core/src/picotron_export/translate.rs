@@ -65,25 +65,25 @@ fn track(sfx: Sfx<'_>, rebuilt: &[u8]) -> PicotronTrack {
         Some(steps) => (steps.start as u8, steps.end as u8),
         None => (length as u8, 0),
     };
-    let mut retrigger = Retrigger::default();
+    let mut restart_copies = RestartCopies::default();
     for (index, row) in track.rows.iter_mut().take(length).enumerate() {
         let note = note(index);
         *row = picotron_row(note);
         if note.custom && rebuilt.contains(&note.instrument) {
-            row.instrument = retrigger.instrument_for(note, row.instrument);
+            row.instrument = restart_copies.instrument_for(note, row.instrument);
         }
-        retrigger.played(note, row.instrument);
+        restart_copies.played(note, row.instrument);
     }
     track
 }
 
 #[derive(Default)]
-struct Retrigger {
+struct RestartCopies {
     sounding: Option<CartNote>,
     written: u8,
 }
 
-impl Retrigger {
+impl RestartCopies {
     fn instrument_for(&self, note: CartNote, instrument: u8) -> u8 {
         let Some(sounding) = self.sounding.filter(|sounding| {
             sounding.custom && sounding.instrument == note.instrument && note.volume > 0
