@@ -10,6 +10,7 @@ use pikutracker_core::picotron_cart::{
 const HEARD_FULL_TUNE_RANGE: (u8, u8) = (0x80, 0x7F);
 const HEARD_LONGEST_SPEED: u8 = 64;
 const ROOT: usize = 0;
+const HEARD_SILENT_PAST_ITS_LAST_VALUE: f32 = 0.0;
 
 fn heard_value_ticks(speed: u8) -> usize {
     let speed = usize::from(speed);
@@ -186,5 +187,8 @@ fn wrapped(envelope: &PicotronEnvelope, index: usize) -> usize {
 }
 
 fn value_at(envelope: &PicotronEnvelope, index: usize) -> f32 {
-    f32::from(envelope.values.get(index).copied().unwrap_or(0))
+    envelope
+        .values
+        .get(index)
+        .map_or(HEARD_SILENT_PAST_ITS_LAST_VALUE, |&value| f32::from(value))
 }

@@ -759,25 +759,38 @@ fn a_fade_out_before_an_audible_note_plays_plain_and_the_other_fades_still_ramp(
     assert_heard(&heard(&image, BASS, 20), &expected);
 }
 
-fn fade_in_then_plain(notes: u8) -> Vec<Step> {
+fn fade_in_then_plain_until(notes: u8, last_effect: u8) -> Vec<Step> {
     (0..notes)
         .map(|index| {
-            let effect = if index == 0 { FADE_IN } else { 0 };
+            let effect = match index {
+                0 => FADE_IN,
+                15 => last_effect,
+                _ => 0,
+            };
             fading(24 + index, 7, effect)
         })
         .collect()
 }
 
 #[test]
-fn fades_in_an_instrument_whose_16th_note_would_glide_past_the_last_value_play_plain() {
+fn an_instrument_with_fades_glides_its_16th_note_to_silence_when_it_doesnt_loop() {
     for notes in [16, 18] {
-        let steps = fade_in_then_plain(notes);
+        for last_effect in [0, FADE_OUT] {
+            let steps = fade_in_then_plain_until(notes, last_effect);
 
-        let image = exported_image(playing_bass(sfx_instrument(&steps, 1, 0, 0)));
+            let image = exported_image(playing_bass(sfx_instrument(&steps, 4, 0, 0)));
 
-        let mut expected = plain(&steps, 0..16);
-        expected.push((0.0, 0.0));
-        assert_heard(&heard(&image, BASS, 17), &expected);
+            let expected = [
+                faded(0.0, 1.0, FADE_IN, 4),
+                (1..15u8)
+                    .flat_map(|index| faded(f32::from(index), 1.0, 0, 4))
+                    .collect(),
+                faded(15.0, 1.0, FADE_OUT, 4),
+                vec![(0.0, 0.0); 4],
+            ]
+            .concat();
+            assert_heard(&heard(&image, BASS, 68), &expected);
+        }
     }
 }
 

@@ -22,6 +22,7 @@ pub enum LostPart {
     Drop,
     FadeIn,
     FadeOut,
+    LastEnvelopeNoteFades,
     ArpFast,
     ArpSlow,
     Restart,
@@ -38,6 +39,9 @@ impl fmt::Display for LostPart {
             Self::Drop => formatter.write_str("DROP"),
             Self::FadeIn => formatter.write_str("FADE IN"),
             Self::FadeOut => formatter.write_str("FADE OUT"),
+            Self::LastEnvelopeNoteFades => {
+                write!(formatter, "NOTE {} FADES", PicotronEnvelope::VALUES)
+            }
             Self::ArpFast => formatter.write_str("ARP FAST"),
             Self::ArpSlow => formatter.write_str("ARP SLOW"),
             Self::Restart => formatter.write_str("RESTART"),
@@ -51,7 +55,7 @@ impl fmt::Display for LostPart {
 }
 
 impl LostPart {
-    const fn is_effect(self) -> bool {
+    const fn is_on_its_own_notes(self) -> bool {
         matches!(
             self,
             Self::Slide
@@ -59,6 +63,7 @@ impl LostPart {
                 | Self::Drop
                 | Self::FadeIn
                 | Self::FadeOut
+                | Self::LastEnvelopeNoteFades
                 | Self::ArpFast
                 | Self::ArpSlow
         )
@@ -67,8 +72,11 @@ impl LostPart {
 
 fn add_restart(parts: &mut Vec<LostPart>) {
     if !parts.contains(&LostPart::Restart) {
-        let after_effects = parts.iter().take_while(|part| part.is_effect()).count();
-        parts.insert(after_effects, LostPart::Restart);
+        let after_its_own_notes = parts
+            .iter()
+            .take_while(|part| part.is_on_its_own_notes())
+            .count();
+        parts.insert(after_its_own_notes, LostPart::Restart);
     }
 }
 

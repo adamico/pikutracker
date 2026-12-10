@@ -350,32 +350,56 @@ fn an_sfx_instrument_whose_fade_out_comes_before_an_audible_note_loses_its_fade_
     );
 }
 
-fn fades_then_plain(notes: usize) -> Vec<Step> {
+fn fades_then_plain_until(notes: usize, last_effect: u8) -> Vec<Step> {
     let mut steps = vec![
         Step::new(24, 0, 7, 4).unwrap(),
         Step::new(24, 0, 7, 5).unwrap(),
         note(24, 0, 0),
     ];
     steps.resize(notes, note(24, 0, 7));
+    steps[15] = Step::new(24, 0, 7, last_effect).unwrap();
     steps
 }
 
 #[test]
-fn fades_whose_16th_note_would_glide_past_the_last_value_are_lost_in_effect_order() {
+fn fades_whose_16th_note_glides_to_silence_lose_only_note_16_fades() {
     for (notes, expected) in [
-        (
-            16,
-            "INSTRUMENT 9 BASS LOSES FADE IN, FADE OUT ENTER GO TO NOTE",
-        ),
+        (16, "INSTRUMENT 9 BASS LOSES NOTE 16 FADES ENTER GO TO NOTE"),
         (
             17,
-            "INSTRUMENT 9 BASS LOSES FADE IN, FADE OUT, NOTES PAST 16 ENTER GO TO NOTE",
+            "INSTRUMENT 9 BASS LOSES NOTE 16 FADES, NOTES PAST 16 ENTER GO TO NOTE",
         ),
     ] {
-        let app = exported_in_app(playing_bass(&fades_then_plain(notes), 0));
+        let app = exported_in_app(playing_bass(&fades_then_plain_until(notes, 0), 0));
 
         assert_eq!(log_items(&app), [expected]);
     }
+}
+
+#[test]
+fn fades_whose_16th_note_fades_out_lose_nothing_for_it() {
+    let app = exported_in_app(playing_bass(&fades_then_plain_until(16, 5), 0));
+    assert!(log_items(&app).is_empty(), "{:?}", log_items(&app));
+
+    let app = exported_in_app(playing_bass(&fades_then_plain_until(17, 5), 0));
+    assert_eq!(
+        log_items(&app),
+        ["INSTRUMENT 9 BASS LOSES NOTES PAST 16 ENTER GO TO NOTE"]
+    );
+}
+
+#[test]
+fn note_16_fades_is_named_after_the_fades_and_before_the_arpeggios() {
+    let mut steps = fades_then_plain_until(16, 0);
+    steps[4] = Step::new(24, 0, 7, 4).unwrap();
+    steps[5] = Step::new(24, 0, 7, 6).unwrap();
+
+    let app = exported_in_app(playing_bass(&steps, 0));
+
+    assert_eq!(
+        log_items(&app),
+        ["INSTRUMENT 9 BASS LOSES FADE IN, NOTE 16 FADES, ARP FAST ENTER GO TO NOTE"]
+    );
 }
 
 #[test]
@@ -677,6 +701,31 @@ fn a_note_held_into_the_next_chain_row_on_a_rebuilt_instrument_loses_restart() {
     let app = exported_in_app(project);
 
     assert_eq!(log_items(&app), [LOSES_RESTART]);
+}
+
+#[test]
+fn restart_is_named_after_note_16_fades() {
+    let held = [bass(24), bass(24)];
+    let mut project = playing_plain_bass(
+        &[(0, &held)],
+        &[[Some(0), None, None, None], [Some(0), None, None, None]],
+    );
+    project.set_custom_instrument(
+        BASS,
+        sfx_named(
+            "BASS",
+            &fades_then_plain_until(16, 0),
+            8,
+            Filters::default(),
+        ),
+    );
+
+    let app = exported_in_app(project);
+
+    assert_eq!(
+        log_items(&app),
+        ["INSTRUMENT 9 BASS LOSES NOTE 16 FADES, RESTART ENTER GO TO NOTE"]
+    );
 }
 
 #[test]

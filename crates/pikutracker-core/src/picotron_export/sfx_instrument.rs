@@ -138,12 +138,15 @@ fn is_carried(effect: u8) -> bool {
     matches!(effect, 0 | FX_FADE_IN | FX_FADE_OUT)
 }
 
-const EFFECT_PARTS: [(u8, LostPart); 7] = [
+const EFFECT_PARTS_UP_TO_FADES: [(u8, LostPart); 5] = [
     (FX_SLIDE, LostPart::Slide),
     (FX_VIBRATO, LostPart::Vibrato),
     (FX_DROP, LostPart::Drop),
     (FX_FADE_IN, LostPart::FadeIn),
     (FX_FADE_OUT, LostPart::FadeOut),
+];
+
+const ARPEGGIO_PARTS: [(u8, LostPart); 2] = [
     (FX_ARP_FAST, LostPart::ArpFast),
     (FX_ARP_SLOW, LostPart::ArpSlow),
 ];
@@ -213,6 +216,17 @@ fn asked_levels(notes: &[CartNote], loop_points: Option<(u8, u8)>) -> Vec<AskedL
         .collect()
 }
 
+fn glides_last_note_to_silence_unlike_pico8(
+    notes: &[CartNote],
+    loop_points: Option<(u8, u8)>,
+    fades: Option<[u8; PicotronEnvelope::VALUES]>,
+) -> bool {
+    let last = notes.get(PicotronEnvelope::VALUES - 1);
+    fades.is_some()
+        && loop_points.is_none()
+        && last.is_some_and(|last| last.volume > 0 && last.effect != FX_FADE_OUT)
+}
+
 fn written_fades(
     notes: &mut [CartNote],
     loop_points: Option<(u8, u8)>,
@@ -230,15 +244,6 @@ fn written_fades(
         return None;
     }
     let asked = asked_levels(notes, loop_points);
-    if asked
-        .iter()
-        .any(|asked| asked.value_index == PicotronEnvelope::VALUES)
-    {
-        for note in notes.iter_mut().filter(|note| is_fade(**note)) {
-            note.effect = 0;
-        }
-        return None;
-    }
     Some(std::array::from_fn(|value_index| {
         asked
             .iter()
@@ -325,6 +330,7 @@ struct CarriedSfx<'a> {
     spd: u8,
     exact_speed: bool,
     fades: Option<[u8; PicotronEnvelope::VALUES]>,
+    last_note_fades: bool,
 }
 
 impl<'a> CarriedSfx<'a> {
@@ -349,6 +355,8 @@ impl<'a> CarriedSfx<'a> {
         let loop_points = (loops && sfx.loop_start() < envelope_end)
             .then(|| (sfx.loop_start(), sfx.loop_end().min(envelope_end)));
         let fades = written_fades(&mut carried, loop_points);
+        let last_note_fades =
+            glides_last_note_to_silence_unlike_pico8(&carried, loop_points, fades);
         Self {
             sfx,
             kept,
@@ -358,6 +366,7 @@ impl<'a> CarriedSfx<'a> {
             spd,
             exact_speed,
             fades,
+            last_note_fades,
         }
     }
 
@@ -369,8 +378,11 @@ impl<'a> CarriedSfx<'a> {
             .collect()
     }
 
-    fn lost_parts(&self) -> Vec<LostPart> {
-        let effects = EFFECT_PARTS.into_iter().filter_map(|(effect, part)| {
+    fn dropped_effects<'b>(
+        &'b self,
+        parts: &'b [(u8, LostPart)],
+    ) -> impl Iterator<Item = LostPart> + 'b {
+        parts.iter().filter_map(|&(effect, part)| {
             self.kept
                 .iter()
                 .zip(&self.carried)
@@ -378,8 +390,16 @@ impl<'a> CarriedSfx<'a> {
                     kept.volume > 0 && kept.effect == effect && carried.effect != effect
                 })
                 .then_some(part)
-        });
-        effects
+        })
+    }
+
+    fn lost_parts(&self) -> Vec<LostPart> {
+        self.dropped_effects(&EFFECT_PARTS_UP_TO_FADES)
+            .chain(
+                self.last_note_fades
+                    .then_some(LostPart::LastEnvelopeNoteFades),
+            )
+            .chain(self.dropped_effects(&ARPEGGIO_PARTS))
             .chain(
                 filter_names(filters_of(self.sfx))
                     .into_iter()
