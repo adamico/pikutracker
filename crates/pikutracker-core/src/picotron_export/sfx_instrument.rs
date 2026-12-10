@@ -7,12 +7,14 @@ use super::losses::{LostPart, filter_names};
 use super::translate::VOLUME_SCALE;
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
 use crate::cart_import::filters_of;
+use crate::export::CompiledSong;
 use crate::picotron_cart::{PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronParameter};
 use crate::project::MAX_VOLUME;
 use crate::synth::{
     FX_ARP_FAST, FX_ARP_SLOW, FX_DROP, FX_FADE_IN, FX_FADE_OUT, FX_SLIDE, FX_VIBRATO, FixedShape,
     INST_NOISE, INST_PHASER, MIDDLE_KEY,
 };
+use std::collections::BTreeMap;
 
 fn every_exact_shape_instrument() -> PicotronInstrument {
     let first = FixedShape::ALL[0];
@@ -309,9 +311,9 @@ fn oscillator_groups(audible: &[CartNote]) -> OscillatorGroups {
     }
 }
 
-pub struct RebuiltSfxInstrument {
-    pub instrument: PicotronInstrument,
-    pub lost: Vec<LostPart>,
+pub(super) struct RebuiltSfxInstrument {
+    pub(super) instrument: PicotronInstrument,
+    pub(super) lost: Vec<LostPart>,
 }
 
 struct CarriedSfx<'a> {
@@ -511,7 +513,16 @@ fn add_fades(
     );
 }
 
-pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<RebuiltSfxInstrument> {
+pub(super) type RebuiltSfxInstruments = BTreeMap<u8, Option<RebuiltSfxInstrument>>;
+
+pub(super) fn rebuilt_sfx_instruments(song: &CompiledSong) -> RebuiltSfxInstruments {
+    song.instruments
+        .iter()
+        .map(|(&slot, sfx)| (slot, rebuilt_sfx_instrument(Sfx::new(sfx))))
+        .collect()
+}
+
+fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<RebuiltSfxInstrument> {
     if sfx.is_waveform_instrument() {
         return None;
     }
@@ -533,4 +544,10 @@ pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<RebuiltSfxInstrument> {
         instrument,
         lost: carried.lost_parts(),
     })
+}
+
+const RESTART_COPIES_AFTER: u8 = 8;
+
+pub(super) const fn restart_copy_of(instrument: u8) -> u8 {
+    instrument + RESTART_COPIES_AFTER
 }

@@ -8,12 +8,13 @@ pub use instruments::{
     built_in_instrument,
 };
 pub use losses::{InstrumentLoss, LostPart, PicotronLoss};
-pub use translate::music_image;
 
 use crate::export::{self, ExportFailure};
 use crate::picotron_cart::{PicotronCart, PicotronCartError, Section};
 use crate::project::{OwnedFile, Project};
+use sfx_instrument::rebuilt_sfx_instruments;
 use std::fmt;
+use translate::music_image;
 
 pub const PICOTRON_CART_EXTENSION: &str = ".p64";
 pub const MUSIC_FOLDER: &str = "sfx/";
@@ -137,9 +138,10 @@ fn music_files(project: &Project) -> Result<MusicFiles, Vec<ExportFailure>> {
     for tune in tunes {
         match export::compile(project, tune.rows()) {
             Ok(song) => {
-                let mut image = music_image(&song);
-                losses::place_custom_instruments(&mut image, &song, project);
-                losses::add_losses(&mut found_losses, &song, project);
+                let rebuilt = rebuilt_sfx_instruments(&song);
+                let mut image = music_image(&song, &rebuilt);
+                losses::place_custom_instruments(&mut image, &rebuilt, project);
+                losses::add_losses(&mut found_losses, &song, &rebuilt, project);
                 files.push(MusicFile {
                     path: music_file_path(tune.number(), project.tune_name(tune.first_row())),
                     bytes: image.to_music_file(MUSIC_FILE_METADATA),

@@ -1,7 +1,7 @@
 use super::instruments::{
     BUILT_IN_INSTRUMENTS, built_in_instrument, noise_note_volume, write_exact_wavetables,
 };
-use super::sfx_instrument::rebuilt_sfx_instrument;
+use super::sfx_instrument::{RebuiltSfxInstruments, restart_copy_of};
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
 use crate::export::{CompiledPattern, CompiledSong};
 use crate::picotron_cart::{
@@ -20,22 +20,15 @@ const SILENT: CartNote = CartNote {
     custom: false,
 };
 const EFFECT_LETTERS: [u8; 8] = [0, b's', b'v', b'-', b'<', b'>', b'a', b'b'];
-const RESTART_COPIES_AFTER: u8 = 8;
-
-pub(super) const fn restart_copy_of(instrument: u8) -> u8 {
-    instrument + RESTART_COPIES_AFTER
-}
-
-pub fn music_image(song: &CompiledSong) -> MusicImage {
+pub(super) fn music_image(song: &CompiledSong, rebuilt: &RebuiltSfxInstruments) -> MusicImage {
     let mut image = MusicImage::blank();
     write_exact_wavetables(&mut image);
     for (slot, instrument) in BUILT_IN_INSTRUMENTS.iter().enumerate() {
         image.set_instrument(slot, &built_in_instrument(instrument));
     }
-    let rebuilt: Vec<u8> = song
-        .instruments
+    let rebuilt: Vec<u8> = rebuilt
         .iter()
-        .filter(|(_, sfx)| rebuilt_sfx_instrument(Sfx::new(sfx)).is_some())
+        .filter(|(_, rebuilt)| rebuilt.is_some())
         .map(|(&slot, _)| slot)
         .collect();
     for (index, sfx) in song.sfx.iter().enumerate() {

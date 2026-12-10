@@ -17,6 +17,7 @@ const TRACK_HEADER_BYTES: usize = 8;
 pub const TRACK_ROWS: usize = 64;
 const TRACK_COLUMNS: usize = 5;
 const TRACK_BYTES: usize = TRACK_HEADER_BYTES + TRACK_ROWS * TRACK_COLUMNS;
+const TRACK_COUNT: usize = (MUSIC_IMAGE_BYTES - TRACKS_AT) / TRACK_BYTES;
 const TRACK_SPEED_BYTE: usize = 2;
 const TRACK_LOOP_START_BYTE: usize = 3;
 const TRACK_LOOP_END_BYTE: usize = 4;
@@ -395,6 +396,15 @@ impl MusicImage {
         let mut bytes = [0; INSTRUMENT_BYTES];
         bytes.copy_from_slice(&self.bytes[instrument_range(index)]);
         PicotronInstrument::new(bytes)
+    }
+
+    pub fn plays_instrument(&self, instrument: u8) -> bool {
+        (0..TRACK_COUNT).any(|index| {
+            self.track(index)
+                .rows
+                .iter()
+                .any(|row| row.instrument == instrument)
+        })
     }
 
     pub fn set_instrument(&mut self, index: usize, instrument: &PicotronInstrument) {

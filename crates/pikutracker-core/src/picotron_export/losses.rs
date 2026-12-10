@@ -1,6 +1,5 @@
 use super::instruments::{BuiltInInstrument, TRIANGLE_INSTRUMENT, built_in_instrument};
-use super::sfx_instrument::{RebuiltSfxInstrument, rebuilt_sfx_instrument};
-use super::translate::restart_copy_of;
+use super::sfx_instrument::{RebuiltSfxInstrument, RebuiltSfxInstruments, restart_copy_of};
 use crate::cart::Sfx;
 use crate::export::{CompiledSong, SfxOrigin};
 use crate::picotron_cart::{MusicImage, PicotronEnvelope};
@@ -133,40 +132,35 @@ impl fmt::Display for PicotronLoss {
 
 pub(super) fn place_custom_instruments(
     image: &mut MusicImage,
-    song: &CompiledSong,
+    rebuilt: &RebuiltSfxInstruments,
     project: &Project,
 ) {
-    for (&slot, sfx) in &song.instruments {
+    for (&slot, rebuilt) in rebuilt {
         let instrument = custom_instrument_of_slot(slot);
-        let mut written = rebuilt_sfx_instrument(Sfx::new(sfx)).map_or_else(
+        let mut written = rebuilt.as_ref().map_or_else(
             || built_in_instrument(&PLACEHOLDER),
-            |rebuilt| rebuilt.instrument,
+            |rebuilt| rebuilt.instrument.clone(),
         );
         written.set_name(custom_instrument_name(project, instrument).unwrap_or_default());
         image.set_instrument(usize::from(instrument), &written);
         let copy = restart_copy_of(instrument);
-        if plays_instrument(image, song, copy) {
+        if image.plays_instrument(copy) {
             image.set_instrument(usize::from(copy), &written);
         }
     }
 }
 
-fn plays_instrument(image: &MusicImage, song: &CompiledSong, instrument: u8) -> bool {
-    (0..song.sfx.len()).any(|index| {
-        image
-            .track(index)
-            .rows
-            .iter()
-            .any(|row| row.instrument == instrument)
-    })
-}
-
-pub(super) fn add_losses(losses: &mut Vec<PicotronLoss>, song: &CompiledSong, project: &Project) {
-    let instruments = song.instruments.iter().filter_map(|(&slot, sfx)| {
-        let lost = match rebuilt_sfx_instrument(Sfx::new(sfx)) {
+pub(super) fn add_losses(
+    losses: &mut Vec<PicotronLoss>,
+    song: &CompiledSong,
+    rebuilt: &RebuiltSfxInstruments,
+    project: &Project,
+) {
+    let instruments = rebuilt.iter().filter_map(|(&slot, rebuilt)| {
+        let lost = match rebuilt {
             None => InstrumentLoss::Placeholder,
             Some(RebuiltSfxInstrument { lost, .. }) if lost.is_empty() => return None,
-            Some(RebuiltSfxInstrument { lost, .. }) => InstrumentLoss::Parts(lost),
+            Some(RebuiltSfxInstrument { lost, .. }) => InstrumentLoss::Parts(lost.clone()),
         };
         let instrument = custom_instrument_of_slot(slot);
         Some(PicotronLoss::CustomInstrument {
