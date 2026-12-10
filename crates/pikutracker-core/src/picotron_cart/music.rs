@@ -158,12 +158,12 @@ impl PicotronTrack {
     }
 }
 
-const NODE_BYTES: usize = 0x20;
+pub const NODE_BYTES: usize = 0x20;
 const NODE_COUNT: usize = 8;
 const NODE_PARAMETERS_AT: usize = 4;
 const PARAMETER_BYTES: usize = 4;
 const ENVELOPE_INDEX_BITS: u8 = 0x0F;
-const ENVELOPES_AT: usize = 0x100;
+pub const ENVELOPES_AT: usize = 0x100;
 const ENVELOPE_BYTES: usize = 24;
 const ENVELOPE_VALUES: usize = 16;
 const ENVELOPE_VALUES_AT: usize = ENVELOPE_BYTES - ENVELOPE_VALUES;

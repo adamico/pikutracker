@@ -1,4 +1,6 @@
-use crate::picotron_cart::{INSTRUMENT_BYTES, MusicImage, PicotronInstrument, WAVETABLES_AT};
+use crate::picotron_cart::{
+    ENVELOPES_AT, INSTRUMENT_BYTES, MusicImage, NODE_BYTES, PicotronInstrument, WAVETABLES_AT,
+};
 use crate::project::SEMITONES_PER_OCTAVE;
 use crate::synth::{FixedShape, noise_loudness, smoothed_noise_samples};
 
@@ -210,7 +212,6 @@ pub const BUILT_IN_INSTRUMENTS: [BuiltInInstrument; 8] = [
     },
 ];
 
-const NODE_BYTES: usize = 0x20;
 pub(super) const ROOT_NODE: usize = 0;
 pub(super) const FIRST_OSCILLATOR_NODE: usize = 1;
 const PARENT_BYTE: usize = 0x00;
@@ -231,7 +232,6 @@ const PICOTRON_DEFAULT_OSCILLATOR_NODE: [u8; 0x1C] = [
     0x00, 0x02, 0x00, 0x00, 0x02, 0x30, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x21, 0x00, 0x00, 0x00,
     0x01, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 ];
-const ENVELOPES_AT: usize = 0x100;
 const PICOTRON_DEFAULT_ENVELOPE: [u8; 0x0B] = [
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x28, 0xFF,
 ];
