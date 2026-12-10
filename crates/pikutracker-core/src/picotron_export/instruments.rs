@@ -6,7 +6,7 @@ use crate::picotron_cart::{
     INSTRUMENT_BYTES, MusicImage, PicotronEnvelope, PicotronInstrument, PicotronKnob,
     PicotronParameter, WAVETABLES_AT,
 };
-use crate::project::MAX_VOLUME;
+use crate::project::{MAX_VOLUME, SEMITONES_PER_OCTAVE};
 use crate::synth::{
     FX_ARP_FAST, FX_ARP_SLOW, FX_DROP, FX_FADE_IN, FX_FADE_OUT, FX_SLIDE, FX_VIBRATO, FixedShape,
     INST_NOISE, INST_PHASER, MIDDLE_KEY, noise_loudness, smoothed_noise_samples,
@@ -39,6 +39,7 @@ const SHAPE_SAMPLES: usize = 1 << SHAPE_SIZE_LOG2;
 const NOISE_SIZE_LOG2: u8 = 13;
 const NOISE_SAMPLES: usize = 1 << NOISE_SIZE_LOG2;
 const NOISE_OCTAVES_DOWN: i8 = 6;
+const NOISE_TUNE: i8 = -NOISE_OCTAVES_DOWN * SEMITONES_PER_OCTAVE as i8;
 const NOISE_NOTE_CYCLES_PER_TABLE_SAMPLE: f32 = 1.0 / 16.0;
 const NOISE_LEVEL_KEY: i16 = 48;
 const LOUDEST_VOLUME: u8 = 0x40;
@@ -200,7 +201,7 @@ pub const BUILT_IN_INSTRUMENTS: [BuiltInInstrument; 8] = [
     BuiltInInstrument {
         name: "noise",
         oscillators: &[Oscillator {
-            semitones: -12 * NOISE_OCTAVES_DOWN,
+            semitones: NOISE_TUNE,
             ..EXACT
         }],
         table: ExactTable::Noise,
@@ -404,7 +405,7 @@ fn noise_level(note: CartNote) -> u8 {
 }
 
 fn noise_tune_level(note: CartNote) -> u8 {
-    tune_level(note).wrapping_add_signed(-12 * NOISE_OCTAVES_DOWN)
+    tune_level(note).wrapping_add_signed(NOISE_TUNE)
 }
 
 fn only_on(wanted: Voice, level: fn(CartNote) -> u8) -> impl Fn(CartNote) -> u8 {
