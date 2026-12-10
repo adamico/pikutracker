@@ -33,6 +33,8 @@ const HEARD_IN_TIME_SPEEDS: [u8; 2] = [9, 16];
 const RATE_SPEEDS: [u8; 7] = [16, 17, 20, 24, 32, 48, 64];
 const FIRST_ROW_PROBE_ROWS: usize = 8;
 const SLOW_CLIMB: u8 = 12;
+const PAST_THE_END_SPEED: u8 = 48;
+const PAST_THE_END_TRACK_SPEED: u8 = 32;
 const IN_TIME_PAIRS: [(u8, u8); 8] = [
     (18, 20),
     (20, 24),
@@ -258,6 +260,30 @@ fn ramping_across_values() -> PicotronInstrument {
         &PicotronEnvelope {
             flags: PicotronEnvelope::LERP,
             ..looping(&[255, 255, 255, 0], 16)
+        },
+    );
+    instrument
+}
+
+fn gliding_past_the_last_value() -> PicotronInstrument {
+    let mut instrument = with_tune(
+        triangle(),
+        full_tune(3),
+        3,
+        &once(&full_range_levels(&CHROMATIC_CLIMB), PAST_THE_END_SPEED),
+    );
+    instrument.set_parameter(
+        ROOT,
+        PicotronKnob::Vol,
+        on_envelope(PicotronParameter::MULTIPLY, 0, LOUD, 1),
+    );
+    let mut levels = [255; PicotronEnvelope::VALUES];
+    levels[0] = 128;
+    instrument.set_envelope(
+        1,
+        &PicotronEnvelope {
+            flags: PicotronEnvelope::LERP,
+            ..once(&levels, PAST_THE_END_SPEED)
         },
     );
     instrument
@@ -612,6 +638,9 @@ fn probe() -> ProbeCart {
     let clock = cart.track(&ticking_every(FIRST_ROW_PROBE_ROWS, TRACK_ROWS));
     let pattern = cart.pattern(&[looped, clock]);
     cart.entry("15c loop silent", &[control], &[looped, clock], pattern);
+    cart.alone("16 glide end", gliding_past_the_last_value(), |slot| {
+        held_until_the_last_row(PAST_THE_END_TRACK_SPEED, slot)
+    });
     cart
 }
 
