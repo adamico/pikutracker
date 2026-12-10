@@ -7,9 +7,7 @@ use super::losses::filter_names;
 use super::translate::VOLUME_SCALE;
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
 use crate::cart_import::filters_of;
-use crate::picotron_cart::{
-    INSTRUMENT_BYTES, PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronParameter,
-};
+use crate::picotron_cart::{PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronParameter};
 use crate::project::MAX_VOLUME;
 use crate::synth::{
     FX_ARP_FAST, FX_ARP_SLOW, FX_DROP, FX_FADE_IN, FX_FADE_OUT, FX_SLIDE, FX_VIBRATO, FixedShape,
@@ -92,18 +90,17 @@ const PHASER_OSCILLATORS: [Oscillator; 2] = [
     },
 ];
 
-fn with_oscillators(
-    instrument: &PicotronInstrument,
+fn add_oscillators(
+    instrument: &mut PicotronInstrument,
     oscillators: &[(usize, usize, Oscillator)],
-    edit: impl FnOnce(&mut [u8; INSTRUMENT_BYTES]),
-) -> PicotronInstrument {
-    let mut instrument = instrument.clone();
+    wavetable: Wavetable,
+    table: ExactTable,
+) {
     let bytes = instrument.bytes_mut();
     for (index, parent, oscillator) in oscillators {
         write_oscillator(node(bytes, *index), *parent, oscillator);
     }
-    edit(bytes);
-    instrument
+    write_descriptor(bytes, wavetable, table.descriptor(ONE_ENTRY));
 }
 
 fn tune_level(note: CartNote) -> u8 {
@@ -272,6 +269,14 @@ fn exact_shape(note: CartNote) -> Option<FixedShape> {
     }
 }
 
+fn shape_volume_level(note: CartNote) -> u8 {
+    if exact_shape(note).is_some() {
+        volume_level(note)
+    } else {
+        0
+    }
+}
+
 fn wave_level(note: CartNote) -> u8 {
     exact_shape(note).map_or(0, |shape| WAVE_ON_ENTRIES[shape as usize])
 }
@@ -311,72 +316,99 @@ pub struct RebuiltSfxInstrument {
     pub lost: Vec<&'static str>,
 }
 
-fn lost_parts(
-    sfx: Sfx<'_>,
-    kept: &[CartNote],
-    carried: &[CartNote],
-    exact_speed: bool,
+struct CarriedSfx<'a> {
+    sfx: Sfx<'a>,
+    kept: Vec<CartNote>,
+    carried: Vec<CartNote>,
     past_envelope: bool,
-) -> Vec<&'static str> {
-    let effects = EFFECT_NAMES.into_iter().filter_map(|(effect, name)| {
-        kept.iter()
-            .zip(carried)
-            .any(|(kept, carried)| {
-                kept.volume > 0 && kept.effect == effect && carried.effect != effect
-            })
-            .then_some(name)
-    });
-    effects
-        .chain(filter_names(filters_of(sfx)))
-        .chain((!exact_speed).then_some(SPEED_PART))
-        .chain(past_envelope.then_some(NOTES_PAST_WHAT_FITS))
-        .collect()
+    loop_points: Option<(u8, u8)>,
+    spd: u8,
+    exact_speed: bool,
+    fades: Option<[u8; PicotronEnvelope::VALUES]>,
 }
 
-pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<RebuiltSfxInstrument> {
-    if sfx.is_waveform_instrument() {
-        return None;
-    }
-    let (spd, exact_speed) = envelope_speed(sfx.speed());
-    let notes: Vec<CartNote> = (0..SFX_NOTES).map(|index| sfx.note(index)).collect();
-    let envelope_end = PicotronEnvelope::VALUES as u8;
-    let loops = sfx.loop_start() < sfx.loop_end();
-    let played = if loops {
-        usize::from(sfx.loop_end())
-    } else {
-        notes
+impl<'a> CarriedSfx<'a> {
+    fn of(sfx: Sfx<'a>) -> Self {
+        let (spd, exact_speed) = envelope_speed(sfx.speed());
+        let notes: Vec<CartNote> = (0..SFX_NOTES).map(|index| sfx.note(index)).collect();
+        let envelope_end = PicotronEnvelope::VALUES as u8;
+        let loops = sfx.loop_start() < sfx.loop_end();
+        let played = if loops {
+            usize::from(sfx.loop_end())
+        } else {
+            notes
+                .iter()
+                .rposition(|note| note.volume > 0)
+                .map_or(0, |last| last + 1)
+        };
+        let kept = notes[..played.min(PicotronEnvelope::VALUES)].to_vec();
+        let mut carried: Vec<CartNote> = kept
             .iter()
-            .rposition(|note| note.volume > 0)
-            .map_or(0, |last| last + 1)
-    };
-    let past_envelope = played > PicotronEnvelope::VALUES;
-    let kept = &notes[..played.min(PicotronEnvelope::VALUES)];
-    let mut notes: Vec<CartNote> = kept
-        .iter()
-        .map(|&note| without_dropped_effect(note))
-        .collect();
-    let loop_points = (loops && sfx.loop_start() < envelope_end)
-        .then(|| (sfx.loop_start(), sfx.loop_end().min(envelope_end)));
-    let fades = written_fades(&mut notes, loop_points);
-    let lost = lost_parts(sfx, kept, &notes, exact_speed, past_envelope);
-    let audible: Vec<CartNote> = notes
-        .iter()
-        .copied()
-        .filter(|note| note.volume > 0)
-        .collect();
-    let groups = oscillator_groups(&audible);
-    let levels = |level: &dyn Fn(CartNote) -> u8| {
-        std::array::from_fn(|index| notes.get(index).map_or(0, |&note| level(note)))
-    };
-    let envelope = |values| {
-        let mut envelope = PicotronEnvelope::data(values, spd);
-        if let Some((start, end)) = loop_points {
+            .map(|&note| without_dropped_effect(note))
+            .collect();
+        let loop_points = (loops && sfx.loop_start() < envelope_end)
+            .then(|| (sfx.loop_start(), sfx.loop_end().min(envelope_end)));
+        let fades = written_fades(&mut carried, loop_points);
+        Self {
+            sfx,
+            kept,
+            carried,
+            past_envelope: played > PicotronEnvelope::VALUES,
+            loop_points,
+            spd,
+            exact_speed,
+            fades,
+        }
+    }
+
+    fn audible(&self) -> Vec<CartNote> {
+        self.carried
+            .iter()
+            .copied()
+            .filter(|note| note.volume > 0)
+            .collect()
+    }
+
+    fn lost_parts(&self) -> Vec<&'static str> {
+        let effects = EFFECT_NAMES.into_iter().filter_map(|(effect, name)| {
+            self.kept
+                .iter()
+                .zip(&self.carried)
+                .any(|(kept, carried)| {
+                    kept.volume > 0 && kept.effect == effect && carried.effect != effect
+                })
+                .then_some(name)
+        });
+        effects
+            .chain(filter_names(filters_of(self.sfx)))
+            .chain((!self.exact_speed).then_some(SPEED_PART))
+            .chain(self.past_envelope.then_some(NOTES_PAST_WHAT_FITS))
+            .collect()
+    }
+
+    fn envelope(&self, values: [u8; PicotronEnvelope::VALUES]) -> PicotronEnvelope {
+        let mut envelope = PicotronEnvelope::data(values, self.spd);
+        if let Some((start, end)) = self.loop_points {
             envelope.loop_start = start;
             envelope.loop_end = end;
         }
         envelope
-    };
-    let mut instrument = match groups.shapes {
+    }
+
+    fn write_levels(
+        &self,
+        instrument: &mut PicotronInstrument,
+        slot: EnvelopeSlot,
+        level: impl Fn(CartNote) -> u8,
+    ) {
+        let values =
+            std::array::from_fn(|index| self.carried.get(index).map_or(0, |&note| level(note)));
+        instrument.set_envelope(slot.index(), &self.envelope(values));
+    }
+}
+
+fn shape_oscillator(shapes: Shapes, carried: &CarriedSfx<'_>) -> PicotronInstrument {
+    let mut instrument = match shapes {
         Shapes::One(shape) => built_in_instrument(&exact("", shape)),
         Shapes::Several => {
             let mut instrument = every_exact_shape_instrument();
@@ -385,7 +417,7 @@ pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<RebuiltSfxInstrument> {
                 PicotronKnob::Wave,
                 on_envelope(EnvelopeSlot::Wave, 0, FULL_WAVE_RANGE),
             );
-            instrument.set_envelope(EnvelopeSlot::Wave.index(), &envelope(levels(&wave_level)));
+            carried.write_levels(&mut instrument, EnvelopeSlot::Wave, wave_level);
             instrument
         }
     };
@@ -394,88 +426,109 @@ pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<RebuiltSfxInstrument> {
         PicotronKnob::Tune,
         tune_on(EnvelopeSlot::Tune),
     );
-    instrument.set_envelope(EnvelopeSlot::Tune.index(), &envelope(levels(&tune_level)));
-    let shape_volume = |note: CartNote| {
-        if exact_shape(note).is_some() {
-            volume_level(note)
-        } else {
-            0
-        }
-    };
+    carried.write_levels(&mut instrument, EnvelopeSlot::Tune, tune_level);
     instrument.set_parameter(
         FIRST_OSCILLATOR_NODE,
         PicotronKnob::Vol,
         volume_on(EnvelopeSlot::Vol, FULL_VOLUME),
     );
-    instrument.set_envelope(EnvelopeSlot::Vol.index(), &envelope(levels(&shape_volume)));
+    carried.write_levels(&mut instrument, EnvelopeSlot::Vol, shape_volume_level);
+    instrument
+}
+
+fn add_noise_oscillator(
+    instrument: &mut PicotronInstrument,
+    node: usize,
+    carried: &CarriedSfx<'_>,
+) {
+    add_oscillators(
+        instrument,
+        &[(node, ROOT_NODE, NOISE_OSCILLATOR)],
+        Wavetable::Noise,
+        ExactTable::Noise,
+    );
+    instrument.set_parameter(node, PicotronKnob::Tune, tune_on(EnvelopeSlot::NoiseTune));
+    carried.write_levels(
+        instrument,
+        EnvelopeSlot::NoiseTune,
+        only_on(OscillatorGroup::Noise, noise_tune_level),
+    );
+    instrument.set_parameter(
+        node,
+        PicotronKnob::Vol,
+        volume_on(EnvelopeSlot::NoiseVol, LOUDEST_VOLUME),
+    );
+    carried.write_levels(
+        instrument,
+        EnvelopeSlot::NoiseVol,
+        only_on(OscillatorGroup::Noise, noise_level),
+    );
+}
+
+fn add_phaser_oscillators(
+    instrument: &mut PicotronInstrument,
+    node: usize,
+    carried: &CarriedSfx<'_>,
+) {
+    let [first, second] = PHASER_OSCILLATORS;
+    add_oscillators(
+        instrument,
+        &[(node, ROOT_NODE, first), (node + 1, node, second)],
+        Wavetable::Phaser,
+        ExactTable::Shape(FixedShape::Triangle),
+    );
+    instrument.set_parameter(node, PicotronKnob::Tune, tune_on(EnvelopeSlot::Tune));
+    instrument.set_parameter(
+        node,
+        PicotronKnob::Vol,
+        volume_on(EnvelopeSlot::PhaserVol, FULL_VOLUME),
+    );
+    carried.write_levels(
+        instrument,
+        EnvelopeSlot::PhaserVol,
+        only_on(OscillatorGroup::Phaser, volume_level),
+    );
+}
+
+fn add_fades(
+    instrument: &mut PicotronInstrument,
+    fades: [u8; PicotronEnvelope::VALUES],
+    carried: &CarriedSfx<'_>,
+) {
+    instrument.set_parameter(
+        ROOT_NODE,
+        PicotronKnob::Vol,
+        volume_on(EnvelopeSlot::Fade, FULL_VOLUME),
+    );
+    instrument.set_envelope(
+        EnvelopeSlot::Fade.index(),
+        &PicotronEnvelope {
+            flags: PicotronEnvelope::LERP,
+            ..carried.envelope(fades)
+        },
+    );
+}
+
+pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<RebuiltSfxInstrument> {
+    if sfx.is_waveform_instrument() {
+        return None;
+    }
+    let carried = CarriedSfx::of(sfx);
+    let groups = oscillator_groups(&carried.audible());
+    let mut instrument = shape_oscillator(groups.shapes, &carried);
     let mut next_node = FIRST_OSCILLATOR_NODE + 1;
     if groups.noise {
-        let node = next_node;
+        add_noise_oscillator(&mut instrument, next_node, &carried);
         next_node += 1;
-        instrument = with_oscillators(
-            &instrument,
-            &[(node, ROOT_NODE, NOISE_OSCILLATOR)],
-            |bytes| {
-                write_descriptor(
-                    bytes,
-                    Wavetable::Noise,
-                    ExactTable::Noise.descriptor(ONE_ENTRY),
-                );
-            },
-        );
-        instrument.set_parameter(node, PicotronKnob::Tune, tune_on(EnvelopeSlot::NoiseTune));
-        instrument.set_envelope(
-            EnvelopeSlot::NoiseTune.index(),
-            &envelope(levels(&only_on(OscillatorGroup::Noise, noise_tune_level))),
-        );
-        instrument.set_parameter(
-            node,
-            PicotronKnob::Vol,
-            volume_on(EnvelopeSlot::NoiseVol, LOUDEST_VOLUME),
-        );
-        instrument.set_envelope(
-            EnvelopeSlot::NoiseVol.index(),
-            &envelope(levels(&only_on(OscillatorGroup::Noise, noise_level))),
-        );
     }
     if groups.phaser {
-        let node = next_node;
-        let [first, second] = PHASER_OSCILLATORS;
-        instrument = with_oscillators(
-            &instrument,
-            &[(node, ROOT_NODE, first), (node + 1, node, second)],
-            |bytes| {
-                write_descriptor(
-                    bytes,
-                    Wavetable::Phaser,
-                    ExactTable::Shape(FixedShape::Triangle).descriptor(ONE_ENTRY),
-                );
-            },
-        );
-        instrument.set_parameter(node, PicotronKnob::Tune, tune_on(EnvelopeSlot::Tune));
-        instrument.set_parameter(
-            node,
-            PicotronKnob::Vol,
-            volume_on(EnvelopeSlot::PhaserVol, FULL_VOLUME),
-        );
-        instrument.set_envelope(
-            EnvelopeSlot::PhaserVol.index(),
-            &envelope(levels(&only_on(OscillatorGroup::Phaser, volume_level))),
-        );
+        add_phaser_oscillators(&mut instrument, next_node, &carried);
     }
-    if let Some(fades) = fades {
-        instrument.set_parameter(
-            ROOT_NODE,
-            PicotronKnob::Vol,
-            volume_on(EnvelopeSlot::Fade, FULL_VOLUME),
-        );
-        instrument.set_envelope(
-            EnvelopeSlot::Fade.index(),
-            &PicotronEnvelope {
-                flags: PicotronEnvelope::LERP,
-                ..envelope(fades)
-            },
-        );
+    if let Some(fades) = carried.fades {
+        add_fades(&mut instrument, fades, &carried);
     }
-    Some(RebuiltSfxInstrument { instrument, lost })
+    Some(RebuiltSfxInstrument {
+        instrument,
+        lost: carried.lost_parts(),
+    })
 }
