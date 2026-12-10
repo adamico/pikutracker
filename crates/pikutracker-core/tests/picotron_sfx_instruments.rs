@@ -447,7 +447,7 @@ fn drops_on_a_built_in_instrument_are_written_as_they_were() {
         instrument: SQUARE,
         volume: 56,
         effect: b'-',
-        parameter: 0,
+        parameter: 0x80,
     };
     assert_eq!(rows[1..3], [dropped(48), dropped(50)]);
 }

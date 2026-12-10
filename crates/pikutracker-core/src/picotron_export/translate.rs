@@ -21,6 +21,7 @@ const SILENT: CartNote = CartNote {
     custom: false,
 };
 const EFFECT_LETTERS: [u8; 8] = [0, b's', b'v', b'-', b'<', b'>', b'a', b'b'];
+const DROP_PARAMETER: u8 = 0x80;
 pub(super) type CarriedWraps = BTreeMap<usize, u8>;
 
 pub(super) fn music_image(
@@ -199,7 +200,11 @@ fn picotron_row(note: CartNote) -> PicotronRow {
         instrument,
         volume: volume(note),
         effect: EFFECT_LETTERS[usize::from(note.effect)],
-        parameter: 0,
+        parameter: if note.effect == FX_DROP {
+            DROP_PARAMETER
+        } else {
+            0
+        },
     }
 }
 
