@@ -35,6 +35,12 @@ const FIRST_ROW_PROBE_ROWS: usize = 8;
 const SLOW_CLIMB: u8 = 12;
 const PAST_THE_END_SPEED: u8 = 48;
 const PAST_THE_END_TRACK_SPEED: u8 = 32;
+const KICK_PITCH: u8 = 36;
+const KICK_VOLUME: u8 = 32;
+const KICK_SPEED: u8 = 20;
+const KICK_ROWS: usize = 16;
+const KICK_EVERY: usize = 4;
+const DROP_PARAMETERS: [u8; 6] = [0, 0x10, 0x20, 0x40, 0x80, 0xff];
 const IN_TIME_PAIRS: [(u8, u8); 8] = [
     (18, 20),
     (20, 24),
@@ -310,6 +316,27 @@ fn ending_after(track: &mut PicotronTrack, rows: usize) {
     if rows < TRACK_ROWS {
         track.loop_start = rows as u8;
     }
+}
+
+fn kicking(effect: u8, parameter: u8) -> PicotronTrack {
+    let mut track = PicotronTrack::new(KICK_SPEED);
+    ending_after(&mut track, KICK_ROWS);
+    for (index, slot) in track.rows[..KICK_ROWS].iter_mut().enumerate() {
+        *slot = if index.is_multiple_of(KICK_EVERY) {
+            PicotronRow {
+                volume: KICK_VOLUME,
+                effect,
+                parameter,
+                ..row(KICK_PITCH, TRIANGLE)
+            }
+        } else {
+            PicotronRow {
+                volume: 0,
+                ..PicotronRow::BLANK
+            }
+        };
+    }
+    track
 }
 
 fn ticking_every(rows: usize, length: usize) -> PicotronTrack {
@@ -641,6 +668,19 @@ fn probe() -> ProbeCart {
     cart.alone("16 glide end", gliding_past_the_last_value(), |slot| {
         held_until_the_last_row(PAST_THE_END_TRACK_SPEED, slot)
     });
+    let track = cart.track(&kicking(0, 0));
+    let pattern = cart.pattern(&[track]);
+    cart.entry("17 kick plain", &[TRIANGLE], &[track], pattern);
+    for parameter in DROP_PARAMETERS {
+        let track = cart.track(&kicking(DROP, parameter));
+        let pattern = cart.pattern(&[track]);
+        cart.entry(
+            &format!("17 kick drop {parameter}"),
+            &[TRIANGLE],
+            &[track],
+            pattern,
+        );
+    }
     cart
 }
 
