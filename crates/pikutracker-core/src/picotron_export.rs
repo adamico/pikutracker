@@ -1,5 +1,6 @@
 mod instruments;
 mod losses;
+mod restarts;
 mod sfx_instrument;
 mod translate;
 
@@ -139,9 +140,17 @@ fn music_files(project: &Project) -> Result<MusicFiles, Vec<ExportFailure>> {
         match export::compile(project, tune.rows()) {
             Ok(song) => {
                 let rebuilt = rebuilt_sfx_instruments(&song);
-                let mut image = music_image(&song, &rebuilt);
+                let (mut image, carried_wraps) = music_image(&song, &rebuilt);
                 losses::place_custom_instruments(&mut image, &rebuilt, project);
-                losses::add_losses(&mut found_losses, &song, &rebuilt, project);
+                let carried_restarts =
+                    restarts::carried_restarts(&song, &image, &carried_wraps, &rebuilt, project);
+                losses::add_losses(
+                    &mut found_losses,
+                    &song,
+                    &rebuilt,
+                    &carried_restarts,
+                    project,
+                );
                 files.push(MusicFile {
                     path: music_file_path(tune.number(), project.tune_name(tune.first_row())),
                     bytes: image.to_music_file(MUSIC_FILE_METADATA),

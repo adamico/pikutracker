@@ -4,6 +4,7 @@ use crate::cart::Sfx;
 use crate::export::{CompiledSong, SfxOrigin};
 use crate::picotron_cart::{MusicImage, PicotronEnvelope};
 use crate::project::{Filters, PhraseId, Project, SongPlace, custom_instrument_of_slot};
+use std::collections::BTreeSet;
 use std::fmt;
 
 const PLACEHOLDER: BuiltInInstrument = TRIANGLE_INSTRUMENT;
@@ -23,6 +24,7 @@ pub enum LostPart {
     FadeOut,
     ArpFast,
     ArpSlow,
+    Restart,
     Filter(&'static str),
     Speed,
     NotesPastEnvelope,
@@ -38,12 +40,35 @@ impl fmt::Display for LostPart {
             Self::FadeOut => formatter.write_str("FADE OUT"),
             Self::ArpFast => formatter.write_str("ARP FAST"),
             Self::ArpSlow => formatter.write_str("ARP SLOW"),
+            Self::Restart => formatter.write_str("RESTART"),
             Self::Filter(name) => formatter.write_str(name),
             Self::Speed => formatter.write_str("SPEED"),
             Self::NotesPastEnvelope => {
                 write!(formatter, "NOTES PAST {}", PicotronEnvelope::VALUES)
             }
         }
+    }
+}
+
+impl LostPart {
+    const fn is_effect(self) -> bool {
+        matches!(
+            self,
+            Self::Slide
+                | Self::Vibrato
+                | Self::Drop
+                | Self::FadeIn
+                | Self::FadeOut
+                | Self::ArpFast
+                | Self::ArpSlow
+        )
+    }
+}
+
+fn add_restart(parts: &mut Vec<LostPart>) {
+    if !parts.contains(&LostPart::Restart) {
+        let after_effects = parts.iter().take_while(|part| part.is_effect()).count();
+        parts.insert(after_effects, LostPart::Restart);
     }
 }
 
@@ -77,8 +102,8 @@ impl PicotronLoss {
         }
     }
 
-    fn is_listed_in(&self, losses: &[Self]) -> bool {
-        losses.iter().any(|listed| match (self, listed) {
+    fn listed_in<'a>(&self, losses: &'a mut [Self]) -> Option<&'a mut Self> {
+        losses.iter_mut().find(|listed| match (self, &**listed) {
             (
                 Self::CustomInstrument { instrument, .. },
                 Self::CustomInstrument {
@@ -90,6 +115,26 @@ impl PicotronLoss {
             }
             _ => false,
         })
+    }
+
+    fn loses_restart(&self) -> bool {
+        matches!(
+            self,
+            Self::CustomInstrument {
+                lost: InstrumentLoss::Parts(parts),
+                ..
+            } if parts.contains(&LostPart::Restart)
+        )
+    }
+
+    fn add_restart(&mut self) {
+        if let Self::CustomInstrument {
+            lost: InstrumentLoss::Parts(parts),
+            ..
+        } = self
+        {
+            add_restart(parts);
+        }
     }
 }
 
@@ -154,13 +199,22 @@ pub(super) fn add_losses(
     losses: &mut Vec<PicotronLoss>,
     song: &CompiledSong,
     rebuilt: &RebuiltSfxInstruments,
+    carried_restarts: &BTreeSet<u8>,
     project: &Project,
 ) {
     let instruments = rebuilt.iter().filter_map(|(&slot, rebuilt)| {
         let lost = match rebuilt {
             None => InstrumentLoss::Placeholder,
-            Some(RebuiltSfxInstrument { lost, .. }) if lost.is_empty() => return None,
-            Some(RebuiltSfxInstrument { lost, .. }) => InstrumentLoss::Parts(lost.clone()),
+            Some(RebuiltSfxInstrument { lost, .. }) => {
+                let mut lost = lost.clone();
+                if carried_restarts.contains(&slot) {
+                    add_restart(&mut lost);
+                }
+                if lost.is_empty() {
+                    return None;
+                }
+                InstrumentLoss::Parts(lost)
+            }
         };
         let instrument = custom_instrument_of_slot(slot);
         Some(PicotronLoss::CustomInstrument {
@@ -172,8 +226,10 @@ pub(super) fn add_losses(
     });
     let found: Vec<PicotronLoss> = instruments.chain(filter_losses(song, project)).collect();
     for loss in found {
-        if !loss.is_listed_in(losses) {
-            losses.push(loss);
+        match loss.listed_in(losses) {
+            None => losses.push(loss),
+            Some(listed) if loss.loses_restart() => listed.add_restart(),
+            Some(_) => {}
         }
     }
     losses.sort_by_key(PicotronLoss::listing_order);
@@ -193,7 +249,7 @@ fn filter_losses(song: &CompiledSong, project: &Project) -> Vec<PicotronLoss> {
             filters,
             first_play: place_of(origin, 0),
         };
-        if !loss.is_listed_in(&losses) {
+        if loss.listed_in(&mut losses).is_none() {
             losses.push(loss);
         }
     }

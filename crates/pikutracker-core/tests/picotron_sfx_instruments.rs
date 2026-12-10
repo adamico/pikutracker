@@ -14,7 +14,8 @@ use pikutracker_core::picotron_cart::{
 };
 use pikutracker_core::picotron_export::{InstrumentLoss, PicotronLoss, export, music_file_path};
 use pikutracker_core::project::{
-    CustomInstrument, Filters, InstrumentSound, PhraseId, Project, SfxInstrument, Step,
+    ChainEntry, ChainId, CustomInstrument, Filters, InstrumentSound, PhraseId, Project,
+    SfxInstrument, Step,
 };
 
 const ROOT: usize = 0;
@@ -459,6 +460,84 @@ fn a_rebuilt_instrument_gets_no_copy_when_no_drop_needs_one() {
     let image = exported_image(playing_steps(&[note(24, BASS, 7), dropping(26, BASS)]));
 
     assert_eq!(image.instrument(usize::from(copy)).name(), "");
+}
+
+fn looping_steps(steps: &[Step], loop_start: i32) -> Project {
+    let mut project = playing_steps(steps);
+    project
+        .phrase_mut(PhraseId::new(0))
+        .set_loop(loop_start, steps.len() as i32);
+    *project.phrase_mut(PhraseId::new(1)).step_mut(0) = note(24, SQUARE, 7);
+    *project.chain_mut(ChainId::new(1)).entry_mut(0) = Some(ChainEntry::new(PhraseId::new(1)));
+    project.set_song_cell(0, 1, Some(ChainId::new(1)));
+    project
+}
+
+fn written_instruments(image: &MusicImage, rows: usize) -> Vec<u8> {
+    image.track(0).rows[..rows]
+        .iter()
+        .map(|row| row.instrument)
+        .collect()
+}
+
+#[test]
+fn a_loop_ending_on_its_first_rows_pitch_moves_to_the_copy_at_its_last_new_pitch_so_it_restarts_as_it_comes_round()
+ {
+    let image = exported_image(looping_steps(
+        &[
+            note(24, BASS, 7),
+            note(26, BASS, 7),
+            note(24, BASS, 7),
+            note(24, BASS, 7),
+        ],
+        0,
+    ));
+
+    let written = written_instruments(&image, 4);
+    let copy = written[2];
+    assert_ne!(copy, BASS);
+    assert_ne!(copy, PicotronRow::EMPTY);
+    assert_eq!(written, [BASS, BASS, copy, copy]);
+    assert_eq!(
+        image.instrument(usize::from(copy)),
+        image.instrument(usize::from(BASS))
+    );
+}
+
+#[test]
+fn a_loop_entered_on_a_held_note_keeps_its_first_row_holding_it_on_the_first_pass() {
+    let image = exported_image(looping_steps(
+        &[
+            note(24, BASS, 7),
+            note(24, BASS, 7),
+            note(26, BASS, 7),
+            note(24, BASS, 7),
+            note(24, BASS, 7),
+        ],
+        1,
+    ));
+
+    let written = written_instruments(&image, 5);
+    let copy = written[3];
+    assert_eq!(written, [BASS, BASS, BASS, copy, copy]);
+    assert_ne!(copy, BASS);
+}
+
+#[test]
+fn a_loop_that_already_restarts_as_it_comes_round_is_written_as_before() {
+    let image = exported_image(looping_steps(
+        &[note(24, BASS, 7), note(26, BASS, 7), note(26, BASS, 7)],
+        0,
+    ));
+
+    assert_eq!(written_instruments(&image, 3), [BASS, BASS, BASS]);
+}
+
+#[test]
+fn a_loop_held_on_one_note_with_no_row_free_to_move_is_written_as_before() {
+    let image = exported_image(looping_steps(&[note(24, BASS, 7); 4], 0));
+
+    assert_eq!(written_instruments(&image, 4), [BASS; 4]);
 }
 
 const TRIANGLE: u8 = 0;

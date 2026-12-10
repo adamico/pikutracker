@@ -515,6 +515,13 @@ fn add_fades(
 
 pub(super) type RebuiltSfxInstruments = BTreeMap<u8, Option<RebuiltSfxInstrument>>;
 
+pub(super) fn rebuilt_slots(rebuilt: &RebuiltSfxInstruments) -> impl Iterator<Item = u8> + '_ {
+    rebuilt
+        .iter()
+        .filter(|(_, rebuilt)| rebuilt.is_some())
+        .map(|(&slot, _)| slot)
+}
+
 pub(super) fn rebuilt_sfx_instruments(song: &CompiledSong) -> RebuiltSfxInstruments {
     song.instruments
         .iter()

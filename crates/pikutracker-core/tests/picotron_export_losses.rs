@@ -638,3 +638,189 @@ fn speed_is_named_after_the_filters_and_before_the_notes_past_16() {
         ["INSTRUMENT 9 BASS LOSES NOIZ, SPEED, NOTES PAST 16 ENTER GO TO NOTE"]
     );
 }
+
+const BASS: u8 = 9;
+const TRIANGLE: u8 = 0;
+
+fn bass(pitch: u8) -> Step {
+    note(pitch, BASS, 5)
+}
+
+fn bass_dropping(pitch: u8) -> Step {
+    Step::new(pitch, BASS, 5, 3).unwrap()
+}
+
+fn playing_plain_bass(phrases: &[(u8, &[Step])], song: &[[Option<u8>; 4]]) -> Project {
+    let mut project = project_playing(phrases, song);
+    for &(id, steps) in phrases {
+        project
+            .phrase_mut(PhraseId::new(id))
+            .set_length(steps.len() as i32);
+    }
+    project.set_custom_instrument(
+        BASS,
+        sfx_named("BASS", &[note(24, 0, 7)], 8, Filters::default()),
+    );
+    project
+}
+
+const LOSES_RESTART: &str = "INSTRUMENT 9 BASS LOSES RESTART ENTER GO TO NOTE";
+
+#[test]
+fn a_note_held_into_the_next_chain_row_on_a_rebuilt_instrument_loses_restart() {
+    let held = [bass(24), bass(24)];
+    let project = playing_plain_bass(
+        &[(0, &held)],
+        &[[Some(0), None, None, None], [Some(0), None, None, None]],
+    );
+
+    let app = exported_in_app(project);
+
+    assert_eq!(log_items(&app), [LOSES_RESTART]);
+}
+
+#[test]
+fn a_new_pitch_or_the_end_of_the_tune_after_a_chain_row_loses_nothing() {
+    let project = playing_plain_bass(
+        &[(0, &[bass(24), bass(24)]), (1, &[bass(26), bass(24)])],
+        &[[Some(0), None, None, None], [Some(1), None, None, None]],
+    );
+
+    let app = exported_in_app(project);
+
+    assert!(log_items(&app).is_empty(), "{:?}", log_items(&app));
+}
+
+#[test]
+fn a_note_held_across_a_loop_back_loses_restart() {
+    let held = [bass(24), bass(24)];
+    let mut project = playing_plain_bass(&[(0, &held)], &[[Some(0), None, None, None]]);
+    project.set_song_row_marks(
+        0,
+        SongRowMarks {
+            loop_back: true,
+            ..SongRowMarks::default()
+        },
+    );
+
+    let app = exported_in_app(project);
+
+    assert_eq!(log_items(&app), [LOSES_RESTART]);
+}
+
+fn looping_bass_beside_a_triangle_of(
+    looped: &[Step],
+    loop_start: i32,
+    triangle_steps: usize,
+    song_rows: usize,
+) -> Project {
+    let triangle = vec![note(24, TRIANGLE, 5); triangle_steps];
+    let mut project = playing_plain_bass(
+        &[(0, looped), (1, &triangle)],
+        &vec![[Some(0), Some(1), None, None]; song_rows],
+    );
+    project
+        .phrase_mut(PhraseId::new(0))
+        .set_loop(loop_start, looped.len() as i32);
+    project
+}
+
+#[test]
+fn a_looping_track_ending_its_chain_row_mid_loop_loses_restart_only_where_it_ends_on_the_next_rows_note()
+ {
+    let looped = [bass(24), bass(26)];
+    for (triangle_steps, expected) in [(3, vec![LOSES_RESTART]), (4, vec![])] {
+        let project = looping_bass_beside_a_triangle_of(&looped, 0, triangle_steps, 2);
+
+        let app = exported_in_app(project);
+
+        assert_eq!(log_items(&app), expected, "{triangle_steps}");
+    }
+}
+
+#[test]
+fn a_loop_held_on_one_note_loses_restart_only_when_it_comes_round() {
+    for (triangle_steps, expected) in [(6, vec![LOSES_RESTART]), (4, vec![])] {
+        let project = looping_bass_beside_a_triangle_of(&[bass(24); 4], 0, triangle_steps, 1);
+
+        let app = exported_in_app(project);
+
+        assert_eq!(log_items(&app), expected, "{triangle_steps}");
+    }
+}
+
+#[test]
+fn a_drop_at_a_new_pitch_on_a_loops_first_row_loses_restart_when_it_comes_round() {
+    let looped = [bass(24), bass_dropping(26), bass(26)];
+
+    let app = exported_in_app(looping_bass_beside_a_triangle_of(&looped, 1, 5, 1));
+
+    assert_eq!(log_items(&app), [LOSES_RESTART]);
+}
+
+#[test]
+fn a_loop_its_rows_restart_as_it_comes_round_loses_nothing() {
+    let looped = [bass(24), bass(26), bass(24), bass(24)];
+
+    let app = exported_in_app(looping_bass_beside_a_triangle_of(&looped, 0, 6, 1));
+
+    assert!(log_items(&app).is_empty(), "{:?}", log_items(&app));
+}
+
+#[test]
+fn restart_is_named_after_the_effects_and_before_the_filters() {
+    let held = [bass(24), bass(24)];
+    let mut project = playing_plain_bass(
+        &[(0, &held)],
+        &[[Some(0), None, None, None], [Some(0), None, None, None]],
+    );
+    let mut noiz = Filters::default();
+    noiz.set_noiz(true);
+    project.set_custom_instrument(
+        BASS,
+        sfx_named("BASS", &[Step::new(24, 0, 7, 2).unwrap()], 8, noiz),
+    );
+
+    let app = exported_in_app(project);
+
+    assert_eq!(
+        log_items(&app),
+        ["INSTRUMENT 9 BASS LOSES VIBRATO, RESTART, NOIZ ENTER GO TO NOTE"]
+    );
+}
+
+#[test]
+fn restart_lost_in_a_later_tune_joins_the_instruments_one_loss() {
+    let held = [bass(24), bass(24)];
+    let mut project = playing_plain_bass(
+        &[(0, &held)],
+        &[
+            [Some(0), None, None, None],
+            [Some(0), None, None, None],
+            [Some(0), None, None, None],
+        ],
+    );
+    project.set_song_row_marks(
+        0,
+        SongRowMarks {
+            stop: true,
+            ..SongRowMarks::default()
+        },
+    );
+    project.set_custom_instrument(
+        BASS,
+        sfx_named(
+            "BASS",
+            &[Step::new(24, 0, 7, 2).unwrap()],
+            8,
+            Filters::default(),
+        ),
+    );
+
+    let app = exported_in_app(project);
+
+    assert_eq!(
+        log_items(&app),
+        ["INSTRUMENT 9 BASS LOSES VIBRATO, RESTART ENTER GO TO NOTE"]
+    );
+}
