@@ -35,13 +35,13 @@ const OCTAVE_PHASE_UNITS: [u32; 12] = [
     1554, 1646, 1744, 1848, 1958, 2074, 2199, 2330, 2469, 2615, 2770, 2924,
 ];
 
-const FX_SLIDE: u8 = 1;
-const FX_VIBRATO: u8 = 2;
-const FX_DROP: u8 = 3;
+pub(crate) const FX_SLIDE: u8 = 1;
+pub(crate) const FX_VIBRATO: u8 = 2;
+pub(crate) const FX_DROP: u8 = 3;
 pub(crate) const FX_FADE_IN: u8 = 4;
 pub(crate) const FX_FADE_OUT: u8 = 5;
-const FX_ARP_FAST: u8 = 6;
-const FX_ARP_SLOW: u8 = 7;
+pub(crate) const FX_ARP_FAST: u8 = 6;
+pub(crate) const FX_ARP_SLOW: u8 = 7;
 
 const INST_TRIANGLE: u8 = 0;
 const INST_TILTED_SAW: u8 = 1;

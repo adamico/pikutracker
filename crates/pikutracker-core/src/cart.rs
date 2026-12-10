@@ -130,10 +130,6 @@ impl<'a> Sfx<'a> {
         self.bytes[LOOP_END_BYTE]
     }
 
-    pub const fn has_filters(self) -> bool {
-        self.filters() & !EDITOR_MODE_BIT != 0
-    }
-
     pub const fn is_waveform_instrument(self) -> bool {
         self.loop_start() & WAVEFORM_INSTRUMENT_BIT != 0
     }

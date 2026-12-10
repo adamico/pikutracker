@@ -43,7 +43,7 @@ fn exported_in_app(project: Project) -> App {
 fn named(name: &str) -> Option<CustomInstrument> {
     Some(CustomInstrument {
         name: Some(name.to_owned()),
-        ..CustomInstrument::default()
+        sound: InstrumentSound::Waveform(WaveformInstrument::default()),
     })
 }
 
@@ -61,7 +61,7 @@ fn playing_custom_instruments() -> Project {
 }
 
 #[test]
-fn each_custom_instrument_becomes_a_triangle_placeholder_named_after_it() {
+fn each_waveform_instrument_becomes_a_triangle_placeholder_named_after_it() {
     let image = music_image(&exported(playing_custom_instruments()), MUSIC_FILE);
 
     let triangle = image.instrument(0);
@@ -74,7 +74,7 @@ fn each_custom_instrument_becomes_a_triangle_placeholder_named_after_it() {
 }
 
 #[test]
-fn notes_on_a_custom_instrument_play_its_placeholder_slot() {
+fn notes_on_a_waveform_instrument_play_its_placeholder_slot() {
     let image = music_image(&exported(playing_custom_instruments()), MUSIC_FILE);
 
     let first = image.track(0);
@@ -86,7 +86,7 @@ fn notes_on_a_custom_instrument_play_its_placeholder_slot() {
 }
 
 #[test]
-fn each_custom_instrument_played_is_one_loss_on_the_status_line_and_in_the_log() {
+fn each_waveform_instrument_played_is_one_loss_on_the_status_line_and_in_the_log() {
     let app = exported_in_app(playing_custom_instruments());
 
     assert!(
@@ -164,19 +164,117 @@ fn playing_every_kind_of_custom_instrument() -> Project {
 }
 
 #[test]
-fn a_rebuilt_sfx_instrument_logs_no_loss_and_every_other_custom_instrument_keeps_its_placeholder() {
+fn a_fully_carried_sfx_instrument_logs_nothing_and_a_partly_carried_one_names_what_it_loses() {
     let app = exported_in_app(playing_every_kind_of_custom_instrument());
 
     assert_eq!(
         log_items(&app),
         [
-            "INSTRUMENT 8 FUZZ IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
-            "INSTRUMENT A WOBBLE IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
+            "INSTRUMENT 8 FUZZ LOSES NOIZ ENTER GO TO NOTE",
+            "INSTRUMENT A WOBBLE LOSES VIBRATO ENTER GO TO NOTE",
             "INSTRUMENT B WAVE IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
             "INSTRUMENT C SLOW IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
-            "INSTRUMENT D LONG IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
+            "INSTRUMENT D LONG LOSES NOTES PAST 16 ENTER GO TO NOTE",
         ]
     );
+}
+
+fn every_dropped_part() -> Vec<Step> {
+    let mut steps: Vec<Step> = [1, 2, 3, 6, 7]
+        .into_iter()
+        .map(|effect| Step::new(24, 0, 7, effect).unwrap())
+        .collect();
+    steps.resize(17, note(24, 0, 7));
+    steps
+}
+
+fn every_filter() -> Filters {
+    let mut filters = Filters::default();
+    filters.set_noiz(true);
+    filters.set_buzz(true);
+    filters.set_detune(1);
+    filters.set_reverb(2);
+    filters.set_dampen(1);
+    filters
+}
+
+#[test]
+fn one_loss_names_every_part_an_sfx_instrument_loses() {
+    let mut project = project_playing(&[(0, &[note(24, 9, 5)])], &[[Some(0), None, None, None]]);
+    project.set_custom_instrument(
+        9,
+        sfx_named("BASS", &every_dropped_part(), 4, every_filter()),
+    );
+
+    let app = exported_in_app(project);
+
+    assert!(
+        status_line(&app).starts_with("! EXPORTED TO MUSIC.P64: 1 FILE, 1 LOSS."),
+        "{}",
+        status_line(&app)
+    );
+    assert_eq!(
+        log_items(&app),
+        [
+            "INSTRUMENT 9 BASS LOSES SLIDE, VIBRATO, DROP, ARP FAST, ARP SLOW, NOIZ, BUZZ, DETUNE, REVERB, DAMPEN, NOTES PAST 16 ENTER GO TO NOTE"
+        ]
+    );
+}
+
+#[test]
+fn effects_on_silent_notes_are_not_named() {
+    let steps = [note(24, 0, 7), Step::new(24, 0, 0, 2).unwrap()];
+    let mut project = project_playing(&[(0, &[note(24, 9, 5)])], &[[Some(0), None, None, None]]);
+    project.set_custom_instrument(9, sfx_named("BASS", &steps, 4, Filters::default()));
+
+    let app = exported_in_app(project);
+
+    assert!(log_items(&app).is_empty(), "{:?}", log_items(&app));
+}
+
+#[test]
+fn an_sfx_instrument_with_no_audible_note_is_carried_and_logs_nothing() {
+    let mut project = project_playing(&[(0, &[note(24, 9, 5)])], &[[Some(0), None, None, None]]);
+    project.set_custom_instrument(
+        9,
+        Some(CustomInstrument {
+            name: Some("QUIET".to_owned()),
+            ..CustomInstrument::default()
+        }),
+    );
+
+    let app = exported_in_app(project);
+
+    assert!(log_items(&app).is_empty(), "{:?}", log_items(&app));
+}
+
+#[test]
+fn enter_on_an_sfx_instrument_loss_opens_its_first_audible_step() {
+    let mut project = project_playing(
+        &[
+            (0, &[note(12, 0, 5), note(12, 11, 0)]),
+            (1, &[note(19, 9, 4), note(21, 11, 6)]),
+        ],
+        &[[Some(0), Some(1), None, None]],
+    );
+    let vibrato = [Step::new(24, 0, 7, 2).unwrap()];
+    project.set_custom_instrument(9, sfx_named("BASS", &vibrato, 4, Filters::default()));
+    project.set_custom_instrument(11, sfx_named("LEAD", &vibrato, 4, Filters::default()));
+    let mut app = exported_in_app(project);
+    assert_eq!(
+        log_items(&app),
+        [
+            "INSTRUMENT 9 BASS LOSES VIBRATO ENTER GO TO NOTE",
+            "INSTRUMENT B LEAD LOSES VIBRATO ENTER GO TO NOTE",
+        ]
+    );
+    app.apply(Action::FocusNext);
+    app.apply(Action::Move(Direction::Down));
+
+    app.apply(Action::Confirm);
+
+    assert_eq!(app.key_context(), KeyContext::PhrasePitch);
+    assert!(pane_text(&app, layout::PHRASE, 0).starts_with("PHRASE 01"));
 }
 
 #[test]
@@ -294,7 +392,7 @@ fn enter_on_a_filter_loss_opens_its_phrase() {
 }
 
 #[test]
-fn enter_on_a_custom_instrument_loss_opens_its_first_note() {
+fn enter_on_a_waveform_instrument_loss_opens_its_first_note() {
     let mut app = exported_in_app(playing_custom_instruments());
     app.apply(Action::FocusNext);
     app.apply(Action::Move(Direction::Down));

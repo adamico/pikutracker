@@ -76,7 +76,7 @@ fn notes_when_setting_length(sfx: Sfx<'_>) -> u32 {
     }
 }
 
-pub(super) fn filters_of(sfx: Sfx<'_>) -> Filters {
+pub(crate) fn filters_of(sfx: Sfx<'_>) -> Filters {
     let byte = sfx.filters();
     let level = |divisor: u8| i32::from(byte / divisor % FILTER_LEVELS);
     let mut filters = Filters::default();

@@ -556,3 +556,68 @@ fn noise_inside_an_sfx_instrument_played_at_c2_is_as_loud_as_the_built_in_noise_
         );
     }
 }
+
+const SLIDE: u8 = 1;
+const VIBRATO: u8 = 2;
+const ARP_FAST: u8 = 6;
+
+fn eighteen_notes_with_dropped_effects() -> Vec<Step> {
+    (0..18u8)
+        .map(|index| {
+            let effect = match index {
+                1 => SLIDE,
+                2 => VIBRATO,
+                3 => ARP_FAST,
+                _ => 0,
+            };
+            Step::new(24 + index, SQUARE, 1 + index % 7, effect).unwrap()
+        })
+        .collect()
+}
+
+fn plain(steps: &[Step], indexes: impl Iterator<Item = usize>) -> Vec<(f32, f32)> {
+    indexes
+        .map(|index| {
+            let step = steps[index];
+            (
+                f32::from(step.pitch()) - 24.0,
+                f32::from(step.volume()) / 7.0,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_partly_carried_sfx_instrument_still_plays_its_first_16_notes_plain_then_falls_silent() {
+    let steps = eighteen_notes_with_dropped_effects();
+    let mut sfx = sfx_instrument(&steps, 1, 0, 0);
+    sfx.filters.set_noiz(true);
+    sfx.filters.set_reverb(1);
+
+    let image = exported_image(playing_bass(sfx));
+
+    let mut expected = plain(&steps, 0..16);
+    expected.extend([(0.0, 0.0); 2]);
+    assert_heard(&heard(&image, BASS, 18), &expected);
+}
+
+#[test]
+fn a_loop_ending_past_16_notes_loops_back_after_the_16th() {
+    let steps = eighteen_notes_with_dropped_effects();
+
+    let image = exported_image(playing_bass(sfx_instrument(&steps, 1, 2, 18)));
+
+    let expected = plain(&steps, (0..16).chain(2..16).chain(2..4));
+    assert_heard(&heard(&image, BASS, 32), &expected);
+}
+
+#[test]
+fn a_loop_starting_past_16_notes_is_dropped_with_them() {
+    let steps = eighteen_notes_with_dropped_effects();
+
+    let image = exported_image(playing_bass(sfx_instrument(&steps, 1, 16, 18)));
+
+    let mut expected = plain(&steps, 0..16);
+    expected.extend([(0.0, 0.0); 4]);
+    assert_heard(&heard(&image, BASS, 20), &expected);
+}

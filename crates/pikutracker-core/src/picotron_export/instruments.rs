@@ -1,12 +1,15 @@
+use super::losses::filter_names;
 use super::translate::VOLUME_SCALE;
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
+use crate::cart_import::filters_of;
 use crate::picotron_cart::{
     INSTRUMENT_BYTES, MusicImage, PicotronEnvelope, PicotronInstrument, PicotronKnob,
     PicotronParameter, WAVETABLES_AT,
 };
 use crate::project::MAX_VOLUME;
 use crate::synth::{
-    FX_FADE_IN, FX_FADE_OUT, FixedShape, MIDDLE_KEY, noise_loudness, smoothed_noise_samples,
+    FX_ARP_FAST, FX_ARP_SLOW, FX_DROP, FX_FADE_IN, FX_FADE_OUT, FX_SLIDE, FX_VIBRATO, FixedShape,
+    MIDDLE_KEY, noise_loudness, smoothed_noise_samples,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -407,7 +410,7 @@ fn noise_tune_level(note: CartNote) -> u8 {
 
 fn only_on(wanted: Voice, level: fn(CartNote) -> u8) -> impl Fn(CartNote) -> u8 {
     move |note| {
-        if note.volume > 0 && voice(note) == Some(wanted) {
+        if note.volume > 0 && voice(note) == wanted {
             level(note)
         } else {
             0
@@ -417,6 +420,23 @@ fn only_on(wanted: Voice, level: fn(CartNote) -> u8) -> impl Fn(CartNote) -> u8 
 
 fn is_carried(effect: u8) -> bool {
     matches!(effect, 0 | FX_FADE_IN | FX_FADE_OUT)
+}
+
+const DROPPED_EFFECTS: [(u8, &str); 5] = [
+    (FX_SLIDE, "SLIDE"),
+    (FX_VIBRATO, "VIBRATO"),
+    (FX_DROP, "DROP"),
+    (FX_ARP_FAST, "ARP FAST"),
+    (FX_ARP_SLOW, "ARP SLOW"),
+];
+const NOTES_PAST_WHAT_FITS: &str = "NOTES PAST 16";
+
+fn without_dropped_effect(note: CartNote) -> CartNote {
+    if is_carried(note.effect) {
+        note
+    } else {
+        CartNote { effect: 0, ..note }
+    }
 }
 
 fn fade_levels(effect: u8) -> (u8, u8) {
@@ -474,21 +494,16 @@ enum Voice {
     Phaser,
 }
 
-fn voice(note: CartNote) -> Option<Voice> {
-    if note.custom || !is_carried(note.effect) {
-        return None;
-    }
+fn voice(note: CartNote) -> Voice {
     match note.instrument {
-        NOISE_INSTRUMENT => Some(Voice::Noise),
-        PHASER_INSTRUMENT => Some(Voice::Phaser),
-        instrument => FixedShape::ALL
-            .get(usize::from(instrument))
-            .map(|&shape| Voice::Shape(shape)),
+        NOISE_INSTRUMENT => Voice::Noise,
+        PHASER_INSTRUMENT => Voice::Phaser,
+        instrument => Voice::Shape(FixedShape::ALL[usize::from(instrument)]),
     }
 }
 
 fn exact_shape(note: CartNote) -> Option<FixedShape> {
-    match voice(note)? {
+    match voice(note) {
         Voice::Shape(shape) => Some(shape),
         Voice::Noise | Voice::Phaser => None,
     }
@@ -509,11 +524,8 @@ struct Voices {
     phaser: bool,
 }
 
-fn voices(audible: &[CartNote]) -> Option<Voices> {
-    let voices = audible
-        .iter()
-        .map(|&note| voice(note))
-        .collect::<Option<Vec<Voice>>>()?;
+fn voices(audible: &[CartNote]) -> Voices {
+    let voices: Vec<Voice> = audible.iter().map(|&note| voice(note)).collect();
     let mut shapes = voices.iter().filter_map(|voice| match voice {
         Voice::Shape(shape) => Some(*shape),
         Voice::Noise | Voice::Phaser => None,
@@ -524,18 +536,36 @@ fn voices(audible: &[CartNote]) -> Option<Voices> {
     } else {
         Shapes::Several
     };
-    Some(Voices {
+    Voices {
         shapes,
         noise: voices.contains(&Voice::Noise),
         phaser: voices.contains(&Voice::Phaser),
-    })
+    }
 }
 
-pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<PicotronInstrument> {
-    if sfx.is_waveform_instrument() || sfx.has_filters() || sfx.speed() > LONGEST_EXACT_SPEED {
+pub struct RebuiltSfxInstrument {
+    pub instrument: PicotronInstrument,
+    pub lost: Vec<&'static str>,
+}
+
+fn lost_parts(sfx: Sfx<'_>, kept: &[CartNote], cut: bool) -> Vec<&'static str> {
+    let effects = DROPPED_EFFECTS.into_iter().filter_map(|(effect, name)| {
+        kept.iter()
+            .any(|note| note.volume > 0 && note.effect == effect)
+            .then_some(name)
+    });
+    effects
+        .chain(filter_names(filters_of(sfx)))
+        .chain(cut.then_some(NOTES_PAST_WHAT_FITS))
+        .collect()
+}
+
+pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<RebuiltSfxInstrument> {
+    if sfx.is_waveform_instrument() || sfx.speed() > LONGEST_EXACT_SPEED {
         return None;
     }
     let notes: Vec<CartNote> = (0..SFX_NOTES).map(|index| sfx.note(index)).collect();
+    let fits = PicotronEnvelope::VALUES as u8;
     let loops = sfx.loop_start() < sfx.loop_end();
     let played = if loops {
         usize::from(sfx.loop_end())
@@ -545,20 +575,22 @@ pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<PicotronInstrument> {
             .rposition(|note| note.volume > 0)
             .map_or(0, |last| last + 1)
     };
-    if played > PicotronEnvelope::VALUES {
-        return None;
-    }
-    let notes = &notes[..played];
+    let cut = played > PicotronEnvelope::VALUES;
+    let kept = &notes[..played.min(PicotronEnvelope::VALUES)];
+    let lost = lost_parts(sfx, kept, cut);
+    let notes: Vec<CartNote> = kept
+        .iter()
+        .map(|&note| without_dropped_effect(note))
+        .collect();
+    let loop_points =
+        (loops && sfx.loop_start() < fits).then(|| (sfx.loop_start(), sfx.loop_end().min(fits)));
     let audible: Vec<CartNote> = notes
         .iter()
         .copied()
         .filter(|note| note.volume > 0)
         .collect();
-    if audible.is_empty() {
-        return None;
-    }
-    let voices = voices(&audible)?;
-    let fades = match fades(notes, loops.then(|| (sfx.loop_start(), sfx.loop_end()))) {
+    let voices = voices(&audible);
+    let fades = match fades(&notes, loop_points) {
         Fades::Unwritable => return None,
         Fades::None => None,
         Fades::Glide(levels) => Some(levels),
@@ -568,9 +600,9 @@ pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<PicotronInstrument> {
     };
     let envelope = |values| {
         let mut envelope = PicotronEnvelope::data(values, sfx.speed().max(1));
-        if loops {
-            envelope.loop_start = sfx.loop_start();
-            envelope.loop_end = sfx.loop_end();
+        if let Some((start, end)) = loop_points {
+            envelope.loop_start = start;
+            envelope.loop_end = end;
         }
         envelope
     };
@@ -675,5 +707,5 @@ pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<PicotronInstrument> {
             },
         );
     }
-    Some(instrument)
+    Some(RebuiltSfxInstrument { instrument, lost })
 }

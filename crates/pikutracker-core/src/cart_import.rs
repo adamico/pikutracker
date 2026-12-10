@@ -8,6 +8,7 @@ use crate::project::{
 };
 use crate::wording::counted;
 use instruments::imported_instrument;
+pub(crate) use rebuild::filters_of;
 use rebuild::{RebuiltChannel, RebuiltPattern, has_bit_7, loose_phrase, rebuild_pattern};
 use std::collections::BTreeSet;
 

@@ -1,5 +1,6 @@
 use super::instruments::{
-    BuiltInInstrument, TRIANGLE_INSTRUMENT, built_in_instrument, rebuilt_sfx_instrument,
+    BuiltInInstrument, RebuiltSfxInstrument, TRIANGLE_INSTRUMENT, built_in_instrument,
+    rebuilt_sfx_instrument,
 };
 use super::translate::restart_copy_of;
 use crate::cart::Sfx;
@@ -11,10 +12,17 @@ use std::fmt;
 const PLACEHOLDER: BuiltInInstrument = TRIANGLE_INSTRUMENT;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InstrumentLoss {
+    Placeholder,
+    Parts(Vec<&'static str>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PicotronLoss {
     CustomInstrument {
         instrument: u8,
         name: Option<String>,
+        lost: InstrumentLoss,
         first_note: SongPlace,
     },
     Filters {
@@ -59,17 +67,25 @@ impl fmt::Display for PicotronLoss {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::CustomInstrument {
-                instrument, name, ..
+                instrument,
+                name,
+                lost,
+                ..
             } => {
                 write!(formatter, "INSTRUMENT {instrument:X} ")?;
                 if let Some(name) = name {
                     write!(formatter, "{name} ")?;
                 }
-                write!(
-                    formatter,
-                    "IS A {} PLACEHOLDER",
-                    PLACEHOLDER.name.to_uppercase()
-                )
+                match lost {
+                    InstrumentLoss::Placeholder => write!(
+                        formatter,
+                        "IS A {} PLACEHOLDER",
+                        PLACEHOLDER.name.to_uppercase()
+                    ),
+                    InstrumentLoss::Parts(parts) => {
+                        write!(formatter, "LOSES {}", parts.join(", "))
+                    }
+                }
             }
             Self::Filters {
                 phrase, filters, ..
@@ -90,8 +106,10 @@ pub(super) fn place_custom_instruments(
 ) {
     for (&slot, sfx) in &song.instruments {
         let instrument = custom_instrument_of_slot(slot);
-        let mut written = rebuilt_sfx_instrument(Sfx::new(sfx))
-            .unwrap_or_else(|| built_in_instrument(&PLACEHOLDER));
+        let mut written = rebuilt_sfx_instrument(Sfx::new(sfx)).map_or_else(
+            || built_in_instrument(&PLACEHOLDER),
+            |rebuilt| rebuilt.instrument,
+        );
         written.set_name(custom_instrument_name(project, instrument).unwrap_or_default());
         image.set_instrument(usize::from(instrument), &written);
         let copy = restart_copy_of(instrument);
@@ -112,15 +130,17 @@ fn plays_instrument(image: &MusicImage, song: &CompiledSong, instrument: u8) -> 
 }
 
 pub(super) fn add_losses(losses: &mut Vec<PicotronLoss>, song: &CompiledSong, project: &Project) {
-    let placeholders = song
-        .instruments
-        .iter()
-        .filter(|(_, sfx)| rebuilt_sfx_instrument(Sfx::new(sfx)).is_none());
-    let instruments = placeholders.filter_map(|(&slot, _)| {
+    let instruments = song.instruments.iter().filter_map(|(&slot, sfx)| {
+        let lost = match rebuilt_sfx_instrument(Sfx::new(sfx)) {
+            None => InstrumentLoss::Placeholder,
+            Some(RebuiltSfxInstrument { lost, .. }) if lost.is_empty() => return None,
+            Some(RebuiltSfxInstrument { lost, .. }) => InstrumentLoss::Parts(lost),
+        };
         let instrument = custom_instrument_of_slot(slot);
         Some(PicotronLoss::CustomInstrument {
             instrument,
             name: custom_instrument_name(project, instrument).map(str::to_owned),
+            lost,
             first_note: first_note_on(song, slot)?,
         })
     });
@@ -154,7 +174,7 @@ fn filter_losses(song: &CompiledSong, project: &Project) -> Vec<PicotronLoss> {
     losses
 }
 
-fn filter_names(filters: Filters) -> Vec<&'static str> {
+pub(super) fn filter_names(filters: Filters) -> Vec<&'static str> {
     [
         ("NOIZ", filters.noiz()),
         ("BUZZ", filters.buzz()),
