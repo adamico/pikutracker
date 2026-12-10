@@ -150,6 +150,17 @@ impl Keymap {
         found.into_iter().map(|(_, trigger)| trigger).collect()
     }
 
+    pub fn triggers_anywhere(&self, action: Action) -> Vec<Trigger> {
+        let mut found: Vec<Trigger> = self
+            .bindings
+            .iter()
+            .filter(|&(&(scope, _), &bound)| bound == action && scope == Scope::Anywhere)
+            .map(|(&(_, trigger), _)| trigger)
+            .collect();
+        found.sort_by_key(|&trigger| (trigger.rank(), trigger.to_string()));
+        found
+    }
+
     pub fn typed_trigger(&self, action: Action, context: KeyContext) -> Option<Trigger> {
         (typing_a_name(context) && action == Action::Backspace)
             .then_some(Trigger::Press(Key::Backspace, Modifiers::NONE))

@@ -351,25 +351,44 @@ impl Entry {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Bound {
+    In {
+        contexts: &'static [KeyContext],
+        selecting: &'static [bool],
+    },
+    Anywhere,
+}
+
 struct Lookup<'a> {
     keymap: &'a Keymap,
-    contexts: &'static [KeyContext],
-    selecting: &'static [bool],
+    bound: Bound,
 }
 
 impl Lookup<'_> {
     fn keys(&self, action: Action) -> Vec<String> {
+        let triggers = match self.bound {
+            Bound::Anywhere => self.keymap.triggers_anywhere(action),
+            Bound::In {
+                contexts,
+                selecting,
+            } => contexts
+                .iter()
+                .flat_map(|&context| {
+                    selecting.iter().flat_map(move |&selecting| {
+                        self.keymap
+                            .typed_trigger(action, context)
+                            .into_iter()
+                            .chain(self.keymap.triggers_when(action, context, selecting))
+                    })
+                })
+                .collect(),
+        };
         let mut keys: Vec<String> = Vec::new();
-        for &context in self.contexts {
-            for &selecting in self.selecting {
-                let typed = self.keymap.typed_trigger(action, context);
-                let bound = self.keymap.triggers_when(action, context, selecting);
-                for trigger in typed.into_iter().chain(bound) {
-                    let key = trigger.to_string();
-                    if !keys.contains(&key) {
-                        keys.push(key);
-                    }
-                }
+        for trigger in triggers {
+            let key = trigger.to_string();
+            if !keys.contains(&key) {
+                keys.push(key);
             }
         }
         keys
@@ -498,48 +517,48 @@ pub fn draw(grid: &mut Grid, area: Area, keymap: &Keymap, list: HelpList) {
 }
 
 fn entries_with_keys(keymap: &Keymap, list: HelpList) -> Vec<(Cow<'static, str>, Vec<String>)> {
-    let (entries, contexts, selecting): (&[Entry], &'static [KeyContext], &'static [bool]) =
-        match list {
-            HelpList::Phrase => (PHRASE_KEYS, PHRASE_CONTEXTS, &[false, true]),
-            HelpList::Chain => (CHAIN_KEYS, REFERENCE_CONTEXTS, &[false, true]),
-            HelpList::Song => (SONG_KEYS, REFERENCE_CONTEXTS, &[false, true]),
-            HelpList::CartView => (CART_VIEW_KEYS, CLAIM_TEXT_CONTEXTS, &[false]),
-            HelpList::Log => (LOG_KEYS, NAVIGATION_CONTEXTS, &[false]),
-            HelpList::OpenList => (OPEN_LIST_KEYS, NAVIGATION_CONTEXTS, &[false]),
-            HelpList::SaveList => (SAVE_LIST_KEYS, FILE_NAME_CONTEXTS, &[false]),
-            HelpList::SpeedEntry => (SPEED_ENTRY_KEYS, SPEED_ENTRY_CONTEXTS, &[false]),
-            HelpList::MidiVoices => (MIDI_VOICES_KEYS, MIDI_IMPORT_CONTEXTS, &[false]),
-            HelpList::MidiStepsPerBeat => {
-                (MIDI_STEPS_PER_BEAT_KEYS, MIDI_IMPORT_CONTEXTS, &[false])
-            }
-            HelpList::MidiPrograms => (MIDI_PROGRAMS_KEYS, MIDI_IMPORT_CONTEXTS, &[false]),
-            HelpList::MidiDrumKit => (MIDI_DRUM_KIT_KEYS, MIDI_IMPORT_CONTEXTS, &[false]),
-            HelpList::MidiReview => (MIDI_REVIEW_KEYS, MIDI_IMPORT_CONTEXTS, &[false]),
-        };
-    let lookup = Lookup {
-        keymap,
-        contexts,
-        selecting,
+    let (entries, contexts, selecting, is_a_pane): (
+        &[Entry],
+        &'static [KeyContext],
+        &'static [bool],
+        bool,
+    ) = match list {
+        HelpList::Phrase => (PHRASE_KEYS, PHRASE_CONTEXTS, &[false, true], true),
+        HelpList::Chain => (CHAIN_KEYS, REFERENCE_CONTEXTS, &[false, true], true),
+        HelpList::Song => (SONG_KEYS, REFERENCE_CONTEXTS, &[false, true], true),
+        HelpList::CartView => (CART_VIEW_KEYS, CLAIM_TEXT_CONTEXTS, &[false], true),
+        HelpList::Log => (LOG_KEYS, NAVIGATION_CONTEXTS, &[false], true),
+        HelpList::OpenList => (OPEN_LIST_KEYS, NAVIGATION_CONTEXTS, &[false], false),
+        HelpList::SaveList => (SAVE_LIST_KEYS, FILE_NAME_CONTEXTS, &[false], false),
+        HelpList::SpeedEntry => (SPEED_ENTRY_KEYS, SPEED_ENTRY_CONTEXTS, &[false], false),
+        HelpList::MidiVoices => (MIDI_VOICES_KEYS, MIDI_IMPORT_CONTEXTS, &[false], false),
+        HelpList::MidiStepsPerBeat => (
+            MIDI_STEPS_PER_BEAT_KEYS,
+            MIDI_IMPORT_CONTEXTS,
+            &[false],
+            false,
+        ),
+        HelpList::MidiPrograms => (MIDI_PROGRAMS_KEYS, MIDI_IMPORT_CONTEXTS, &[false], false),
+        HelpList::MidiDrumKit => (MIDI_DRUM_KIT_KEYS, MIDI_IMPORT_CONTEXTS, &[false], false),
+        HelpList::MidiReview => (MIDI_REVIEW_KEYS, MIDI_IMPORT_CONTEXTS, &[false], false),
     };
-    let mut lines = lookup.lines(entries);
-    if list.is_a_pane() {
+    let pane = Lookup {
+        keymap,
+        bound: Bound::In {
+            contexts,
+            selecting,
+        },
+    };
+    let mut lines = pane.lines(entries);
+    if is_a_pane {
+        let anywhere = Lookup {
+            keymap,
+            bound: Bound::Anywhere,
+        };
         lines.push((ANYWHERE.into(), Vec::new()));
-        lines.extend(lookup.lines(ANYWHERE_KEYS));
+        lines.extend(anywhere.lines(ANYWHERE_KEYS));
     }
     lines
-}
-
-impl HelpList {
-    const fn is_a_pane(self) -> bool {
-        matches!(
-            self,
-            HelpList::Phrase
-                | HelpList::Chain
-                | HelpList::Song
-                | HelpList::CartView
-                | HelpList::Log
-        )
-    }
 }
 
 fn laid_out(entries: &[(Cow<'static, str>, Vec<String>)], area: Area) -> Vec<Placed> {
@@ -574,24 +593,34 @@ fn keys_offset(name: Option<&str>) -> usize {
 
 fn wrapped(name: &str, keys: &[String], width: usize) -> Vec<Line> {
     let width = width.max(1);
-    let first_width = (width + NAME_WIDTH).saturating_sub(keys_offset(Some(name)));
-    let room = |rows: &Vec<String>| if rows.is_empty() { first_width } else { width };
+    let width_beside_name = (width + NAME_WIDTH).saturating_sub(keys_offset(Some(name)));
+    let line_width = |rows: &Vec<String>| {
+        if rows.is_empty() {
+            width_beside_name
+        } else {
+            width
+        }
+    };
     let mut rows: Vec<String> = Vec::new();
     let mut row = String::new();
     for key in keys {
         let mut key: Vec<char> = key.chars().collect();
-        if rows.is_empty() && row.is_empty() && key.len() > first_width && first_width < width {
+        let cannot_follow_the_name = rows.is_empty()
+            && row.is_empty()
+            && key.len() > width_beside_name
+            && width_beside_name < width;
+        if cannot_follow_the_name {
             rows.push(String::new());
         }
-        while key.len() > room(&rows) {
+        while key.len() > line_width(&rows) {
             if !row.is_empty() {
                 rows.push(std::mem::take(&mut row));
             }
-            let taken = room(&rows);
+            let taken = line_width(&rows);
             rows.push(key.drain(..taken).collect());
         }
         let needed = row.chars().count() + KEY_GAP.len() + key.len();
-        if !row.is_empty() && needed > room(&rows) {
+        if !row.is_empty() && needed > line_width(&rows) {
             rows.push(std::mem::take(&mut row));
         }
         if !row.is_empty() {

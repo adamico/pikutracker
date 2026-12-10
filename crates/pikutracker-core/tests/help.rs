@@ -160,26 +160,16 @@ fn help_columns(rows: &[String], width: usize) -> Vec<Vec<String>> {
     if !two_columns {
         return vec![rows.to_vec()];
     }
-    let left = rows
-        .iter()
-        .map(|row| {
-            row.chars()
-                .take(column_width)
-                .collect::<String>()
-                .trim_end()
-                .to_owned()
-        })
-        .collect();
-    let right = rows
-        .iter()
-        .map(|row| {
-            row.chars()
-                .skip(column_width + 1)
-                .collect::<String>()
-                .trim_end()
-                .to_owned()
-        })
-        .collect();
+    let part = |skip: usize, take: usize| -> Vec<String> {
+        rows.iter()
+            .map(|row| {
+                let part: String = row.chars().skip(skip).take(take).collect();
+                part.trim_end().to_owned()
+            })
+            .collect()
+    };
+    let left = part(0, column_width);
+    let right = part(column_width + 1, width);
     vec![left, right]
 }
 
@@ -320,26 +310,6 @@ fn help_shows_a_key_rebound_in_config_ron_instead_of_the_presets_key() {
 
 const ANYWHERE: &str = "ANYWHERE";
 
-const ANYWHERE_NAMES: [&str; 17] = [
-    "NEW",
-    "OPEN",
-    "SAVE",
-    "SAVE AS",
-    "IMPORT",
-    "EXPORT",
-    "PICOTRON EXPORT",
-    "PURGE UNUSED",
-    "QUIT",
-    "CART",
-    "LOG",
-    "HELP",
-    "MUTE",
-    "SOLO",
-    "CLEAR MUTES AND SOLOS",
-    "FOLLOW",
-    "PLAY SONG",
-];
-
 type InThePane = fn(&str) -> App;
 
 const PANES: [(InThePane, Area); 5] = [
@@ -370,22 +340,22 @@ fn anywhere_section(entries: &[(String, String)]) -> &[(String, String)] {
 
 #[test]
 fn help_ends_each_pane_list_with_the_anywhere_keys_in_the_keymaps_order() {
+    let expected = anywhere_names();
     with_help_on_each_pane(|config, entries| {
-        let heading = entries
-            .iter()
-            .position(|(name, _)| name == ANYWHERE)
-            .unwrap_or_else(|| panic!("no {ANYWHERE} in {config} {entries:#?}"));
+        let section = anywhere_section(&entries);
+        let heading = entries.len() - section.len() - 1;
         assert_eq!(entries[heading].1, "", "{entries:#?}");
         assert_eq!(entries[heading - 1].0, "PREVIOUS PANE", "{entries:#?}");
-        let names: Vec<&str> = anywhere_section(&entries)
-            .iter()
-            .map(|(name, _)| name.as_str())
-            .collect();
-        assert_eq!(names, ANYWHERE_NAMES, "{config} {entries:#?}");
-        for (name, keys) in anywhere_section(&entries) {
-            assert!(!keys.is_empty(), "{name} in {config} {entries:#?}");
-        }
+        let names: Vec<String> = section.iter().map(|(name, _)| name.clone()).collect();
+        assert_eq!(names, expected, "{config} {entries:#?}");
     });
+}
+
+fn anywhere_names() -> Vec<String> {
+    anywhere_keys(["", "", ""])
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
 }
 
 fn anywhere_keys(toggles: [&str; 3]) -> Vec<(String, String)> {
@@ -444,6 +414,20 @@ fn help_shows_a_picotron_export_key_rebound_in_config_ron() {
             "{entries:#?}"
         );
     }
+}
+
+#[test]
+fn help_lists_an_anywhere_key_even_where_the_pane_binds_the_same_key() {
+    let mut app = in_the_cart_view(r#"(version: 1, keys: {"SuggestClaim": "Ctrl+S"})"#);
+
+    app.apply(Action::ToggleHelp);
+
+    let entries = help_entries(&app, layout::LEFT_AREA);
+    let save = anywhere_section(&entries)
+        .iter()
+        .find(|(name, _)| name == "SAVE")
+        .map(|(_, keys)| keys.as_str());
+    assert_eq!(save, Some("^S"), "{entries:#?}");
 }
 
 #[test]
@@ -534,7 +518,7 @@ fn help_for_an_overlay_lists_no_anywhere_keys() {
         let entries = help_entries(&app, area);
         for (name, keys) in &entries {
             assert_ne!(name, ANYWHERE, "{entries:#?}");
-            let anywhere = ANYWHERE_NAMES.contains(&name.as_str());
+            let anywhere = anywhere_names().contains(name);
             let midi_import = name == "IMPORT" && keys == "ENTER";
             assert!(!anywhere || midi_import, "{name} in {entries:#?}");
         }
