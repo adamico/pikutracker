@@ -1,3 +1,4 @@
+use super::assumed;
 use super::{
     DESCRIPTOR_BYTES, KIND_BYTE, NODE_BYTES, NODE_KIND_BITS, NODES, OSCILLATOR_KIND, PARENT_BYTE,
     SAMPLE_BYTES, WAVETABLE_SHIFT, descriptor_at,
@@ -6,27 +7,9 @@ use pikutracker_core::picotron_cart::{
     PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronParameter, PicotronRow,
 };
 
-const ASSUMED_ENVELOPE_FULL_SCALE: f32 = 255.0;
 const HEARD_FULL_TUNE_RANGE: (u8, u8) = (0x80, 0x7F);
 const HEARD_LONGEST_SPEED: u8 = 64;
-const WAVE_POSITIONS: f32 = 256.0;
 const ROOT: usize = 0;
-
-fn assumed_quantized(semitones: f32) -> f32 {
-    semitones.round()
-}
-
-fn assumed_mapped_onto_range(level: f32, range_start: f32, value: f32) -> f32 {
-    range_start + level * (value - range_start)
-}
-
-fn assumed_entry(wave: f32, entries: u8) -> usize {
-    (wave * f32::from(entries) / WAVE_POSITIONS).floor() as usize
-}
-
-fn assumed_scaled_by_its_parents_volume(volume: f32, parent_volume: f32, parent_full: f32) -> f32 {
-    volume * parent_volume / parent_full
-}
 
 fn heard_value_ticks(speed: u8) -> usize {
     let speed = usize::from(speed);
@@ -35,14 +18,6 @@ fn heard_value_ticks(speed: u8) -> usize {
         17..=32 => 2 * speed - 16,
         _ => 4 * speed - 80,
     }
-}
-
-fn assumed_loops(envelope: &PicotronEnvelope) -> bool {
-    envelope.loop_start < envelope.loop_end
-}
-
-fn assumed_next_value_reached_on_its_first_tick(tick: usize, speed: usize) -> f32 {
-    (tick % speed) as f32 / speed as f32
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -72,7 +47,7 @@ pub fn played_tables(instrument: &PicotronInstrument, node: usize, ticks: usize)
     (0..ticks)
         .map(|tick| {
             let wave = played(instrument, node, PicotronKnob::Wave, tick);
-            address + assumed_entry(wave, entries) * entry_bytes
+            address + assumed::entry(wave, entries) * entry_bytes
         })
         .collect()
 }
@@ -123,7 +98,7 @@ pub fn heard_oscillators(
                     while parent != ROOT {
                         let above = playing[parent].0[tick];
                         heard.semitones += above.semitones;
-                        heard.volume = assumed_scaled_by_its_parents_volume(
+                        heard.volume = assumed::scaled_by_its_parents_volume(
                             heard.volume,
                             above.volume,
                             f32::from(instrument.parameter(parent, PicotronKnob::Vol).value),
@@ -165,8 +140,8 @@ fn played(instrument: &PicotronInstrument, node: usize, knob: PicotronKnob, tick
         as_number(parameter.value)
     } else {
         let envelope = instrument.envelope(usize::from(parameter.envelope_index));
-        let level = level_at(&envelope, tick) / ASSUMED_ENVELOPE_FULL_SCALE;
-        assumed_mapped_onto_range(
+        let level = level_at(&envelope, tick) / assumed::ENVELOPE_FULL_SCALE;
+        assumed::mapped_onto_range(
             level,
             as_number(parameter.range_start),
             as_number(parameter.value),
@@ -175,7 +150,7 @@ fn played(instrument: &PicotronInstrument, node: usize, knob: PicotronKnob, tick
     if parameter.flags & PicotronParameter::QUANTIZED == 0 {
         mapped
     } else {
-        assumed_quantized(mapped)
+        assumed::quantized(mapped)
     }
 }
 
@@ -197,11 +172,11 @@ fn level_at(envelope: &PicotronEnvelope, tick: usize) -> f32 {
         return value;
     }
     let next = value_at(envelope, wrapped(envelope, index + 1));
-    value + (next - value) * assumed_next_value_reached_on_its_first_tick(tick, speed)
+    value + (next - value) * assumed::next_value_reached_on_its_first_tick(tick, speed)
 }
 
 fn wrapped(envelope: &PicotronEnvelope, index: usize) -> usize {
-    if assumed_loops(envelope) && index >= usize::from(envelope.loop_end) {
+    if assumed::loops(envelope) && index >= usize::from(envelope.loop_end) {
         let loop_start = usize::from(envelope.loop_start);
         let loop_length = usize::from(envelope.loop_end) - loop_start;
         loop_start + (index - loop_start) % loop_length

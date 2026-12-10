@@ -213,5 +213,6 @@ pub fn nodes(instrument: &PicotronInstrument) -> Vec<Vec<u8>> {
         .map(<[u8]>::to_vec)
         .collect()
 }
+pub mod assumed;
 pub mod envelope_playback;
 pub mod probe_cart;
