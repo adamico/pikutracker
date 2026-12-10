@@ -7,8 +7,8 @@ use picotron_support::probe_cart::{
 };
 use picotron_support::{DESCRIPTOR_ENTRIES_BYTE, EXACT_WAVETABLE, descriptor_at, music_image};
 use pikutracker_core::picotron_cart::{
-    PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronParameter, PicotronRow,
-    PicotronTrack, TRACK_ROWS,
+    PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronParameter, PicotronPattern,
+    PicotronRow, PicotronTrack, TRACK_ROWS,
 };
 
 const PROBE_CART_NAME: &str = "data-envelope-probe.p64";
@@ -31,6 +31,7 @@ const MAJOR_CHORD: [i8; 4] = [0, 4, 7, 12];
 const LONG_SPEEDS: [u8; 4] = [9, 16, 24, 32];
 const HEARD_IN_TIME_SPEEDS: [u8; 2] = [9, 16];
 const RATE_SPEEDS: [u8; 7] = [16, 17, 20, 24, 32, 48, 64];
+const FIRST_ROW_PROBE_ROWS: usize = 8;
 const IN_TIME_PAIRS: [(u8, u8); 8] = [
     (18, 20),
     (20, 24),
@@ -272,6 +273,35 @@ fn running_out(semitones: &[i8]) -> PicotronInstrument {
         2,
         &once(&[255; 4], 6),
     )
+}
+
+fn ticking_every(rows: usize, row_count: usize) -> PicotronTrack {
+    let mut track = PicotronTrack::new(16);
+    track.row_count = row_count as u16;
+    for (index, slot) in track.rows[..row_count].iter_mut().enumerate() {
+        *slot = if index.is_multiple_of(rows) {
+            row(C3, TRIANGLE)
+        } else {
+            PicotronRow {
+                volume: 0,
+                ..PicotronRow::BLANK
+            }
+        };
+    }
+    track
+}
+
+fn held_for(rows: usize, instrument: u8) -> PicotronTrack {
+    let mut track = PicotronTrack::new(16);
+    track.row_count = rows as u16;
+    holding(&mut track, 0..rows, row(C4, instrument));
+    track
+}
+
+fn held_in_a_loop(rows: usize, instrument: u8) -> PicotronTrack {
+    let mut track = held_for(rows, instrument);
+    track.loop_end = rows as u8;
+    track
 }
 
 fn climbing(speed: u8) -> PicotronInstrument {
@@ -543,6 +573,19 @@ fn probe() -> ProbeCart {
             &climbing_once(track_speed),
         );
     }
+    let wrapping = cart.instrument("15a loop wrap", running_out(&MAJOR_CHORD));
+    let looped = cart.track(&held_in_a_loop(FIRST_ROW_PROBE_ROWS, wrapping));
+    let clock = cart.track(&ticking_every(FIRST_ROW_PROBE_ROWS, TRACK_ROWS));
+    let pattern = cart.pattern(&[looped, clock]);
+    cart.entry("15a loop wrap", &[wrapping], &[looped, clock], pattern);
+    let crossing = cart.instrument("15b pattern", running_out(&MAJOR_CHORD));
+    let first = cart.track(&held_for(FIRST_ROW_PROBE_ROWS, crossing));
+    let second = cart.track(&held_for(FIRST_ROW_PROBE_ROWS, crossing));
+    let clock = cart.track(&ticking_every(FIRST_ROW_PROBE_ROWS, FIRST_ROW_PROBE_ROWS));
+    let pattern = cart.pattern_flowing(&[first, clock], PicotronPattern::LOOP_START);
+    cart.entry("15b pattern a", &[crossing], &[first, clock], pattern);
+    let pattern = cart.pattern_flowing(&[second, clock], PicotronPattern::LOOP_BACK);
+    cart.entry("15b pattern b", &[crossing], &[second, clock], pattern);
     cart
 }
 

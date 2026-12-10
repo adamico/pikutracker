@@ -59,12 +59,16 @@ impl ProbeCart {
     }
 
     pub fn pattern(&mut self, tracks: &[usize]) -> usize {
+        self.pattern_flowing(tracks, 0)
+    }
+
+    pub fn pattern_flowing(&mut self, tracks: &[usize], flow: u8) -> usize {
         let index = self.next_pattern;
         let channels: [u8; PATTERN_CHANNELS] =
             std::array::from_fn(|channel| tracks.get(channel).map_or(0, |&track| track as u8));
         let mask = (1u8 << tracks.len()) - 1;
         self.image
-            .set_pattern(index, PicotronPattern::new(channels, 0, mask));
+            .set_pattern(index, PicotronPattern::new(channels, flow, mask));
         self.next_pattern += 1;
         index
     }
