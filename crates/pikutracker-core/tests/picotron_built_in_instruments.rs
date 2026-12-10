@@ -87,7 +87,7 @@ fn every_built_in_instrument_keeps_the_default_and_noise_wavetables_picotron_giv
 }
 
 #[test]
-fn phaser_is_two_exact_triangles_at_volumes_2_to_1_the_second_detuned_by_13_6_cents() {
+fn phaser_is_two_exact_triangles_at_volumes_2_to_1_the_second_bent_to_pico8s_127_to_128() {
     let phaser = instrument(7);
 
     let oscillators = oscillators(&phaser);
@@ -100,8 +100,10 @@ fn phaser_is_two_exact_triangles_at_volumes_2_to_1_the_second_detuned_by_13_6_ce
     assert_eq!(exact_table(7), exact_table(0));
     assert_eq!(oscillators[0][VOLUME_BYTE], 2 * oscillators[1][VOLUME_BYTE]);
     assert_eq!(oscillators[0][BEND_BYTE], 0);
-    let bend_steps_per_semitone = 256.0;
-    let expected = (-13.6_f64 / 100.0 * bend_steps_per_semitone).round() as i8;
+    let bend_steps_per_semitone = 248.0;
+    let semitones = 12.0 * (127.0_f64 / 128.0).log2();
+    let expected = (semitones * bend_steps_per_semitone).round() as i8;
+    assert_eq!(expected, -34);
     assert_eq!(oscillators[1][BEND_BYTE] as i8, expected);
 }
 

@@ -2,7 +2,7 @@ use crate::picotron_cart::{
     ENVELOPES_AT, INSTRUMENT_BYTES, MusicImage, NODE_BYTES, PicotronInstrument, WAVETABLES_AT,
 };
 use crate::project::SEMITONES_PER_OCTAVE;
-use crate::synth::{FixedShape, noise_loudness, smoothed_noise_samples};
+use crate::synth::{FixedShape, PHASER_SECOND_WAVE, noise_loudness, smoothed_noise_samples};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wavetable {
@@ -128,18 +128,25 @@ pub fn noise_note_volume(volume: u8, key: u8) -> u8 {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Detune {
-    pub tenths_of_a_cent: i16,
+pub struct Bend {
+    pub numerator: u32,
+    pub denominator: u32,
 }
 
-impl Detune {
-    pub const NONE: Self = Self {
-        tenths_of_a_cent: 0,
-    };
+impl Bend {
+    pub const NONE: Self = Self::of((1, 1));
 
-    fn bend_value(self) -> u8 {
-        let tenths_per_bend_step = 1000.0 / f64::from(BEND_STEPS_PER_SEMITONE);
-        (f64::from(self.tenths_of_a_cent) / tenths_per_bend_step).round() as i8 as u8
+    pub const fn of((numerator, denominator): (u32, u32)) -> Self {
+        Self {
+            numerator,
+            denominator,
+        }
+    }
+
+    fn value(self) -> u8 {
+        let ratio = f64::from(self.numerator) / f64::from(self.denominator);
+        let semitones = f64::from(SEMITONES_PER_OCTAVE) * ratio.log2();
+        (semitones * f64::from(BEND_STEPS_PER_SEMITONE)).round() as i8 as u8
     }
 }
 
@@ -148,7 +155,7 @@ pub struct Oscillator {
     pub wavetable: Wavetable,
     pub wave_position: u8,
     pub semitones: i8,
-    pub detune: Detune,
+    pub bend: Bend,
     pub volume: u8,
 }
 
@@ -161,15 +168,13 @@ pub struct BuiltInInstrument {
 
 pub(super) const FULL_VOLUME: u8 = 0x30;
 pub(super) const HALF_VOLUME: u8 = FULL_VOLUME / 2;
-pub(super) const PHASER_DETUNE: Detune = Detune {
-    tenths_of_a_cent: -136,
-};
+pub(super) const PHASER_BEND: Bend = Bend::of(PHASER_SECOND_WAVE);
 
 pub(super) const EXACT: Oscillator = Oscillator {
     wavetable: Wavetable::Exact,
     wave_position: 0,
     semitones: 0,
-    detune: Detune::NONE,
+    bend: Bend::NONE,
     volume: FULL_VOLUME,
 };
 
@@ -203,7 +208,7 @@ pub const BUILT_IN_INSTRUMENTS: [BuiltInInstrument; 8] = [
         oscillators: &[
             EXACT,
             Oscillator {
-                detune: PHASER_DETUNE,
+                bend: PHASER_BEND,
                 volume: HALF_VOLUME,
                 ..EXACT
             },
@@ -222,7 +227,7 @@ const BEND_BYTE: usize = 0x11;
 const WAVE_POSITION_BYTE: usize = 0x15;
 const WAVETABLE_SHIFT: u8 = 4;
 const OSCILLATOR_KIND: u8 = 0x02;
-const BEND_STEPS_PER_SEMITONE: u16 = 0x100;
+const BEND_STEPS_PER_SEMITONE: u16 = 248;
 
 const PICOTRON_DEFAULT_ROOT_NODE: [u8; 0x14] = [
     0x00, 0x01, 0x00, 0x00, 0x06, 0x30, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
@@ -250,7 +255,7 @@ pub(super) fn write_oscillator(node: &mut [u8], parent: usize, oscillator: &Osci
     node[PARENT_BYTE] = parent as u8;
     node[VOLUME_BYTE] = oscillator.volume;
     node[TUNE_BYTE] = oscillator.semitones as u8;
-    node[BEND_BYTE] = oscillator.detune.bend_value();
+    node[BEND_BYTE] = oscillator.bend.value();
     node[WAVE_POSITION_BYTE] = oscillator.wave_position;
     node[KIND_BYTE] = OSCILLATOR_KIND | oscillator.wavetable.index() << WAVETABLE_SHIFT;
 }
