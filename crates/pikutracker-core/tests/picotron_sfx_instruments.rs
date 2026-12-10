@@ -768,7 +768,7 @@ fn custom_instruments_played(image: &MusicImage) -> Vec<u8> {
     played
 }
 
-fn lost_by(losses: &[PicotronLoss], instruments: &[u8]) -> Vec<(u8, Vec<&'static str>)> {
+fn lost_by(losses: &[PicotronLoss], instruments: &[u8]) -> Vec<(u8, Vec<String>)> {
     losses
         .iter()
         .filter_map(|loss| match loss {
@@ -776,12 +776,16 @@ fn lost_by(losses: &[PicotronLoss], instruments: &[u8]) -> Vec<(u8, Vec<&'static
                 instrument,
                 lost: InstrumentLoss::Parts(parts),
                 ..
-            } if instruments.contains(instrument) => Some((*instrument, parts.clone())),
+            } if instruments.contains(instrument) => {
+                Some((*instrument, parts.iter().map(ToString::to_string).collect()))
+            }
             PicotronLoss::CustomInstrument {
                 instrument,
                 lost: InstrumentLoss::Placeholder,
                 ..
-            } if instruments.contains(instrument) => Some((*instrument, vec!["PLACEHOLDER"])),
+            } if instruments.contains(instrument) => {
+                Some((*instrument, vec!["PLACEHOLDER".to_owned()]))
+            }
             _ => None,
         })
         .collect()
@@ -818,7 +822,7 @@ fn the_picotunes_vol_2_tune_at_pattern_56_rebuilds_sfx_instruments_1_6_and_7() {
     assert_eq!(custom_instruments_played(&image), [9, 0xE, 0xF]);
     assert_eq!(
         lost_by(&exported.losses, &[9, 0xE, 0xF]),
-        [(9, vec!["FADE IN", "FADE OUT"])]
+        [(9, vec!["FADE IN".to_owned(), "FADE OUT".to_owned()])]
     );
 
     let ticks = 160;

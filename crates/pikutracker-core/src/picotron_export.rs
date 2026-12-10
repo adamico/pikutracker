@@ -7,7 +7,7 @@ pub use instruments::{
     BUILT_IN_INSTRUMENTS, BuiltInInstrument, Detune, ExactTable, Oscillator, Wavetable,
     built_in_instrument,
 };
-pub use losses::{InstrumentLoss, PicotronLoss};
+pub use losses::{InstrumentLoss, LostPart, PicotronLoss};
 pub use translate::music_image;
 
 use crate::export::{self, ExportFailure};

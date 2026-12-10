@@ -3,7 +3,7 @@ use super::instruments::{
     ONE_ENTRY, Oscillator, PHASER_DETUNE, ROOT_NODE, Wavetable, built_in_instrument, exact, node,
     noise_note_volume, write_descriptor, write_exact_descriptor, write_oscillator,
 };
-use super::losses::filter_names;
+use super::losses::{LostPart, filter_names};
 use super::translate::VOLUME_SCALE;
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
 use crate::cart_import::filters_of;
@@ -136,17 +136,15 @@ fn is_carried(effect: u8) -> bool {
     matches!(effect, 0 | FX_FADE_IN | FX_FADE_OUT)
 }
 
-const EFFECT_NAMES: [(u8, &str); 7] = [
-    (FX_SLIDE, "SLIDE"),
-    (FX_VIBRATO, "VIBRATO"),
-    (FX_DROP, "DROP"),
-    (FX_FADE_IN, "FADE IN"),
-    (FX_FADE_OUT, "FADE OUT"),
-    (FX_ARP_FAST, "ARP FAST"),
-    (FX_ARP_SLOW, "ARP SLOW"),
+const EFFECT_PARTS: [(u8, LostPart); 7] = [
+    (FX_SLIDE, LostPart::Slide),
+    (FX_VIBRATO, LostPart::Vibrato),
+    (FX_DROP, LostPart::Drop),
+    (FX_FADE_IN, LostPart::FadeIn),
+    (FX_FADE_OUT, LostPart::FadeOut),
+    (FX_ARP_FAST, LostPart::ArpFast),
+    (FX_ARP_SLOW, LostPart::ArpSlow),
 ];
-const NOTES_PAST_WHAT_FITS: &str = "NOTES PAST 16";
-const SPEED_PART: &str = "SPEED";
 
 fn value_ticks(spd: u8) -> u16 {
     let spd = u16::from(spd);
@@ -313,7 +311,7 @@ fn oscillator_groups(audible: &[CartNote]) -> OscillatorGroups {
 
 pub struct RebuiltSfxInstrument {
     pub instrument: PicotronInstrument,
-    pub lost: Vec<&'static str>,
+    pub lost: Vec<LostPart>,
 }
 
 struct CarriedSfx<'a> {
@@ -369,20 +367,24 @@ impl<'a> CarriedSfx<'a> {
             .collect()
     }
 
-    fn lost_parts(&self) -> Vec<&'static str> {
-        let effects = EFFECT_NAMES.into_iter().filter_map(|(effect, name)| {
+    fn lost_parts(&self) -> Vec<LostPart> {
+        let effects = EFFECT_PARTS.into_iter().filter_map(|(effect, part)| {
             self.kept
                 .iter()
                 .zip(&self.carried)
                 .any(|(kept, carried)| {
                     kept.volume > 0 && kept.effect == effect && carried.effect != effect
                 })
-                .then_some(name)
+                .then_some(part)
         });
         effects
-            .chain(filter_names(filters_of(self.sfx)))
-            .chain((!self.exact_speed).then_some(SPEED_PART))
-            .chain(self.past_envelope.then_some(NOTES_PAST_WHAT_FITS))
+            .chain(
+                filter_names(filters_of(self.sfx))
+                    .into_iter()
+                    .map(LostPart::Filter),
+            )
+            .chain((!self.exact_speed).then_some(LostPart::Speed))
+            .chain(self.past_envelope.then_some(LostPart::NotesPastEnvelope))
             .collect()
     }
 

@@ -3,7 +3,7 @@ use super::sfx_instrument::{RebuiltSfxInstrument, rebuilt_sfx_instrument};
 use super::translate::restart_copy_of;
 use crate::cart::Sfx;
 use crate::export::{CompiledSong, SfxOrigin};
-use crate::picotron_cart::MusicImage;
+use crate::picotron_cart::{MusicImage, PicotronEnvelope};
 use crate::project::{Filters, PhraseId, Project, SongPlace, custom_instrument_of_slot};
 use std::fmt;
 
@@ -12,7 +12,40 @@ const PLACEHOLDER: BuiltInInstrument = TRIANGLE_INSTRUMENT;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InstrumentLoss {
     Placeholder,
-    Parts(Vec<&'static str>),
+    Parts(Vec<LostPart>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LostPart {
+    Slide,
+    Vibrato,
+    Drop,
+    FadeIn,
+    FadeOut,
+    ArpFast,
+    ArpSlow,
+    Filter(&'static str),
+    Speed,
+    NotesPastEnvelope,
+}
+
+impl fmt::Display for LostPart {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Slide => formatter.write_str("SLIDE"),
+            Self::Vibrato => formatter.write_str("VIBRATO"),
+            Self::Drop => formatter.write_str("DROP"),
+            Self::FadeIn => formatter.write_str("FADE IN"),
+            Self::FadeOut => formatter.write_str("FADE OUT"),
+            Self::ArpFast => formatter.write_str("ARP FAST"),
+            Self::ArpSlow => formatter.write_str("ARP SLOW"),
+            Self::Filter(name) => formatter.write_str(name),
+            Self::Speed => formatter.write_str("SPEED"),
+            Self::NotesPastEnvelope => {
+                write!(formatter, "NOTES PAST {}", PicotronEnvelope::VALUES)
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,7 +114,8 @@ impl fmt::Display for PicotronLoss {
                         PLACEHOLDER.name.to_uppercase()
                     ),
                     InstrumentLoss::Parts(parts) => {
-                        write!(formatter, "LOSES {}", parts.join(", "))
+                        let names: Vec<String> = parts.iter().map(LostPart::to_string).collect();
+                        write!(formatter, "LOSES {}", names.join(", "))
                     }
                 }
             }
