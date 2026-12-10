@@ -31,7 +31,7 @@ fn image(project: Project) -> MusicImage {
 }
 
 #[test]
-fn effects_1_to_7_become_picotrons_effect_letters_with_parameter_0() {
+fn effects_1_to_7_become_picotrons_effect_letters_with_parameter_0_but_drops_with_0x80() {
     let steps: Vec<Step> = (1..=7).map(|number| effect(12 + number, number)).collect();
 
     let track = image(one_phrase(&steps, 7)).track(0);
@@ -39,7 +39,10 @@ fn effects_1_to_7_become_picotrons_effect_letters_with_parameter_0() {
     let letters = *b"sv-<>ab";
     let expected: Vec<PicotronRow> = (37..)
         .zip(letters)
-        .map(|(pitch, letter)| row(pitch, 0, 40, letter))
+        .map(|(pitch, letter)| PicotronRow {
+            parameter: if letter == b'-' { 0x80 } else { 0 },
+            ..row(pitch, 0, 40, letter)
+        })
         .collect();
     assert_eq!(track.rows[..7], expected);
 }
