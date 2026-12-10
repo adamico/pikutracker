@@ -487,6 +487,7 @@ struct Line {
 struct Placed {
     column: usize,
     row: usize,
+    keys_column: usize,
     line: Line,
 }
 
@@ -507,12 +508,7 @@ pub fn draw(grid: &mut Grid, area: Area, keymap: &Keymap, list: HelpList) {
         if let Some(name) = &placed.line.name {
             grid.put(placed.column, placed.row, name, HEADING);
         }
-        grid.put(
-            placed.column + keys_offset(placed.line.name.as_deref()),
-            placed.row,
-            &placed.line.keys,
-            VALUE,
-        );
+        grid.put(placed.keys_column, placed.row, &placed.line.keys, VALUE);
     }
 }
 
@@ -576,10 +572,14 @@ fn laid_out(entries: &[(Cow<'static, str>, Vec<String>)], area: Area) -> Vec<Pla
             return lines
                 .into_iter()
                 .enumerate()
-                .map(|(index, line)| Placed {
-                    column: area.column + index / area.rows * (width + COLUMN_GAP),
-                    row: area.row + index % area.rows,
-                    line,
+                .map(|(index, line)| {
+                    let column = area.column + index / area.rows * (width + COLUMN_GAP);
+                    Placed {
+                        column,
+                        row: area.row + index % area.rows,
+                        keys_column: column + keys_offset(&line, width),
+                        line,
+                    }
                 })
                 .collect();
         }
@@ -587,13 +587,20 @@ fn laid_out(entries: &[(Cow<'static, str>, Vec<String>)], area: Area) -> Vec<Pla
     }
 }
 
-fn keys_offset(name: Option<&str>) -> usize {
-    name.map_or(NAME_WIDTH, |name| NAME_WIDTH.max(name.chars().count() + 1))
+fn keys_offset(line: &Line, width: usize) -> usize {
+    match &line.name {
+        Some(name) => name_offset(name),
+        None => NAME_WIDTH.min(width.saturating_sub(line.keys.chars().count())),
+    }
+}
+
+fn name_offset(name: &str) -> usize {
+    NAME_WIDTH.max(name.chars().count() + 1)
 }
 
 fn wrapped(name: &str, keys: &[String], width: usize) -> Vec<Line> {
     let width = width.max(1);
-    let width_beside_name = (width + NAME_WIDTH).saturating_sub(keys_offset(Some(name)));
+    let width_beside_name = (width + NAME_WIDTH).saturating_sub(name_offset(name));
     let line_width = |rows: &Vec<String>| {
         if rows.is_empty() {
             width_beside_name
@@ -605,12 +612,13 @@ fn wrapped(name: &str, keys: &[String], width: usize) -> Vec<Line> {
     let mut row = String::new();
     for key in keys {
         let mut key: Vec<char> = key.chars().collect();
-        let cannot_follow_the_name = rows.is_empty()
-            && row.is_empty()
-            && key.len() > width_beside_name
-            && width_beside_name < width;
-        if cannot_follow_the_name {
-            rows.push(String::new());
+        let fits_on_a_row_of_its_own = key.len() <= width + NAME_WIDTH;
+        if key.len() > line_width(&rows) && fits_on_a_row_of_its_own {
+            if !row.is_empty() || rows.is_empty() {
+                rows.push(std::mem::take(&mut row));
+            }
+            rows.push(key.into_iter().collect());
+            continue;
         }
         while key.len() > line_width(&rows) {
             if !row.is_empty() {

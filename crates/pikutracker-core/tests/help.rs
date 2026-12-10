@@ -122,9 +122,9 @@ fn help_entries(app: &App, area: Area) -> Vec<(String, String)> {
     let rows = &slot[1..];
     let mut entries: Vec<(String, String)> = Vec::new();
     for column in help_columns(rows, area.width) {
-        for row in column {
+        for row in column.into_iter().filter(|row| !row.is_empty()) {
             let name_part: String = row.chars().take(NAME_COLUMNS).collect();
-            if name_part.trim().is_empty() {
+            if row.starts_with(' ') {
                 let keys = row.trim();
                 if let Some((_, previous)) = entries.last_mut().filter(|_| !keys.is_empty()) {
                     if !previous.is_empty() {
@@ -643,6 +643,7 @@ fn help_lists_the_song_panes_pc_tracker_keys() {
             ("MOVE", "ARROWS"),
             ("JUMP", "ALT+UP/ALT+DOWN"),
             ("DIGIT", "0-F"),
+            ("SELECT JUMP", "ALT+SHIFT+UP/ALT+SHIFT+DOWN"),
             ("CLONE", "^D"),
             ("DEEP CLONE", "^SHIFT+D"),
             ("NEW UNUSED", "^SHIFT+N"),
