@@ -3,10 +3,16 @@ mod picotron_support;
 use picotron_support::envelope_playback::{
     heard_oscillators, heard_volume, played_tables, played_ticks,
 };
-use picotron_support::{MUSIC_FILE, exported, music_image, note, project_playing};
+use picotron_support::{
+    MUSIC_FILE, exported, music_image, new_picotron_cart, note, played_rows, playing_patterns,
+    playing_tracks, plays, project_playing,
+};
+use pikutracker_core::cart::Cart;
+use pikutracker_core::cart_import::import;
 use pikutracker_core::picotron_cart::{
     MusicImage, PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronRow,
 };
+use pikutracker_core::picotron_export::{InstrumentLoss, PicotronLoss, export, music_file_path};
 use pikutracker_core::project::{
     CustomInstrument, Filters, InstrumentSound, PhraseId, Project, SfxInstrument, Step,
 };
@@ -733,4 +739,125 @@ fn any_other_speed_steps_at_the_nearest_step_length_picotron_plays() {
     ] {
         two_notes_heard_at(speed, step_ticks);
     }
+}
+
+const PICOTUNES_VOL_2_TUNE_PATTERN: usize = 56;
+const RESTART_COPIES: u8 = 16;
+
+fn picotunes_vol_2() -> Project {
+    let png = include_bytes!("fixtures/picotron/picotunes_vol_2.p8.png");
+    import(&Cart::read(png).unwrap(), "picotunes_vol_2.p8.png").project
+}
+
+fn custom_instruments_played(image: &MusicImage) -> Vec<u8> {
+    let mut played: Vec<u8> = playing_patterns(image)
+        .flat_map(|pattern| playing_tracks(image, pattern))
+        .flatten()
+        .flat_map(|track| played_rows(&track).to_vec())
+        .filter(|row| plays(row) && (8..0xFF).contains(&row.instrument))
+        .map(|row| {
+            if row.instrument >= RESTART_COPIES {
+                row.instrument - 8
+            } else {
+                row.instrument
+            }
+        })
+        .collect();
+    played.sort_unstable();
+    played.dedup();
+    played
+}
+
+fn lost_by(losses: &[PicotronLoss], instruments: &[u8]) -> Vec<(u8, Vec<&'static str>)> {
+    losses
+        .iter()
+        .filter_map(|loss| match loss {
+            PicotronLoss::CustomInstrument {
+                instrument,
+                lost: InstrumentLoss::Parts(parts),
+                ..
+            } if instruments.contains(instrument) => Some((*instrument, parts.clone())),
+            PicotronLoss::CustomInstrument {
+                instrument,
+                lost: InstrumentLoss::Placeholder,
+                ..
+            } if instruments.contains(instrument) => Some((*instrument, vec!["PLACEHOLDER"])),
+            _ => None,
+        })
+        .collect()
+}
+
+fn looping(
+    notes: &[(f32, f32)],
+    loop_start: usize,
+    ticks_per_note: usize,
+    ticks: usize,
+) -> Vec<(f32, f32)> {
+    let mut each = notes.to_vec();
+    while each.len() * ticks_per_note < ticks {
+        each.extend_from_within(loop_start..notes.len());
+    }
+    let mut heard = repeated(&each, ticks_per_note);
+    heard.truncate(ticks);
+    heard
+}
+
+#[test]
+fn the_picotunes_vol_2_tune_at_pattern_56_rebuilds_sfx_instruments_1_6_and_7() {
+    let project = picotunes_vol_2();
+    let tune = project
+        .tunes()
+        .into_iter()
+        .find(|tune| tune.contains(PICOTUNES_VOL_2_TUNE_PATTERN))
+        .unwrap();
+    assert_eq!(tune.first_row(), PICOTUNES_VOL_2_TUNE_PATTERN);
+
+    let exported = export(&project, &new_picotron_cart()).unwrap();
+    let image = music_image(&exported.cart_bytes, &music_file_path(tune.number(), None));
+
+    assert_eq!(custom_instruments_played(&image), [9, 0xE, 0xF]);
+    assert_eq!(
+        lost_by(&exported.losses, &[9, 0xE, 0xF]),
+        [(9, vec!["FADE IN", "FADE OUT"])]
+    );
+
+    let ticks = 160;
+    assert_heard(
+        &heard(&image, 9, ticks),
+        &looping(
+            &[
+                (-5.0, 1.0),
+                (-4.0, 1.0),
+                (0.0, 1.0),
+                (0.0, 6.0 / 7.0),
+                (0.0, 5.0 / 7.0),
+                (0.0, 4.0 / 7.0),
+                (0.0, 3.0 / 7.0),
+                (0.0, 2.0 / 7.0),
+                (0.0, 1.0 / 7.0),
+                (0.0, 1.0 / 7.0),
+            ],
+            8,
+            8,
+            ticks,
+        ),
+    );
+    assert_heard(
+        &heard(&image, 0xE, ticks),
+        &looping(
+            &[(0.0, 1.0), (2.0, 1.0), (-3.0, 1.0), (-2.0, 1.0)],
+            0,
+            9,
+            ticks,
+        ),
+    );
+    assert_heard(
+        &heard(&image, 0xF, ticks),
+        &looping(
+            &[(0.0, 1.0), (-2.0, 1.0), (-5.0, 1.0), (-7.0, 1.0)],
+            0,
+            9,
+            ticks,
+        ),
+    );
 }
