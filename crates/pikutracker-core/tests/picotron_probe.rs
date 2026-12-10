@@ -280,10 +280,16 @@ fn running_out_at(semitones: &[i8], speed: u8) -> PicotronInstrument {
     )
 }
 
-fn ticking_every(rows: usize, row_count: usize) -> PicotronTrack {
+fn ending_after(track: &mut PicotronTrack, rows: usize) {
+    if rows < TRACK_ROWS {
+        track.loop_start = rows as u8;
+    }
+}
+
+fn ticking_every(rows: usize, length: usize) -> PicotronTrack {
     let mut track = PicotronTrack::new(16);
-    track.row_count = row_count as u16;
-    for (index, slot) in track.rows[..row_count].iter_mut().enumerate() {
+    ending_after(&mut track, length);
+    for (index, slot) in track.rows[..length].iter_mut().enumerate() {
         *slot = if index % rows == rows / 2 {
             row(C3, TRIANGLE)
         } else {
@@ -298,13 +304,14 @@ fn ticking_every(rows: usize, row_count: usize) -> PicotronTrack {
 
 fn held_for(rows: usize, instrument: u8) -> PicotronTrack {
     let mut track = PicotronTrack::new(16);
-    track.row_count = rows as u16;
+    ending_after(&mut track, rows);
     holding(&mut track, 0..rows, row(C4, instrument));
     track
 }
 
 fn held_in_a_loop(rows: usize, instrument: u8) -> PicotronTrack {
     let mut track = held_for(rows, instrument);
+    track.loop_start = 0;
     track.loop_end = rows as u8;
     track
 }
