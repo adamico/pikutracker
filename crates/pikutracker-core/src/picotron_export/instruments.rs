@@ -422,10 +422,12 @@ fn is_carried(effect: u8) -> bool {
     matches!(effect, 0 | FX_FADE_IN | FX_FADE_OUT)
 }
 
-const DROPPED_EFFECTS: [(u8, &str); 5] = [
+const EFFECT_NAMES: [(u8, &str); 7] = [
     (FX_SLIDE, "SLIDE"),
     (FX_VIBRATO, "VIBRATO"),
     (FX_DROP, "DROP"),
+    (FX_FADE_IN, "FADE IN"),
+    (FX_FADE_OUT, "FADE OUT"),
     (FX_ARP_FAST, "ARP FAST"),
     (FX_ARP_SLOW, "ARP SLOW"),
 ];
@@ -447,43 +449,67 @@ fn fade_levels(effect: u8) -> (u8, u8) {
     }
 }
 
-enum Fades {
-    None,
-    Glide([u8; PicotronEnvelope::VALUES]),
-    Unwritable,
+fn is_fade(note: CartNote) -> bool {
+    note.volume > 0 && matches!(note.effect, FX_FADE_IN | FX_FADE_OUT)
 }
 
-fn fades(notes: &[CartNote], loop_points: Option<(u8, u8)>) -> Fades {
-    if notes
+struct Demand {
+    index: usize,
+    level: u8,
+    note: usize,
+}
+
+fn demands(notes: &[CartNote], loop_points: Option<(u8, u8)>) -> Vec<Demand> {
+    notes
         .iter()
-        .all(|note| note.volume == 0 || note.effect == 0)
+        .enumerate()
+        .filter(|(_, note)| note.volume > 0)
+        .flat_map(|(index, note)| {
+            let next = match loop_points {
+                Some((start, end)) if index + 1 == usize::from(end) => usize::from(start),
+                _ => index + 1,
+            };
+            let (start, end) = fade_levels(note.effect);
+            [(index, start), (next, end)].map(|(at, level)| Demand {
+                index: at,
+                level,
+                note: index,
+            })
+        })
+        .collect()
+}
+
+fn written_fades(
+    notes: &mut [CartNote],
+    loop_points: Option<(u8, u8)>,
+) -> Option<[u8; PicotronEnvelope::VALUES]> {
+    let asked = demands(notes, loop_points);
+    for demand in asked.iter().filter(|demand| demand.level == SILENT_LEVEL) {
+        if asked
+            .iter()
+            .any(|other| other.index == demand.index && other.level != SILENT_LEVEL)
+        {
+            notes[demand.note].effect = 0;
+        }
+    }
+    if !notes.iter().any(|&note| is_fade(note)) {
+        return None;
+    }
+    let asked = demands(notes, loop_points);
+    if asked
+        .iter()
+        .any(|demand| demand.index == PicotronEnvelope::VALUES)
     {
-        return Fades::None;
-    }
-    let mut levels: [Option<u8>; PicotronEnvelope::VALUES + 1] =
-        [None; PicotronEnvelope::VALUES + 1];
-    let mut require = |index: usize, level: u8| match levels[index] {
-        Some(set) => set == level,
-        None => {
-            levels[index] = Some(level);
-            true
+        for note in notes.iter_mut().filter(|note| is_fade(**note)) {
+            note.effect = 0;
         }
-    };
-    for (index, note) in notes.iter().enumerate().filter(|(_, note)| note.volume > 0) {
-        let next = match loop_points {
-            Some((start, end)) if index + 1 == usize::from(end) => usize::from(start),
-            _ => index + 1,
-        };
-        let (start, end) = fade_levels(note.effect);
-        if !require(index, start) || !require(next, end) {
-            return Fades::Unwritable;
-        }
+        return None;
     }
-    if levels[PicotronEnvelope::VALUES].is_some() {
-        return Fades::Unwritable;
-    }
-    Fades::Glide(std::array::from_fn(|index| {
-        levels[index].unwrap_or(SILENT_LEVEL)
+    Some(std::array::from_fn(|index| {
+        asked
+            .iter()
+            .find(|demand| demand.index == index)
+            .map_or(SILENT_LEVEL, |demand| demand.level)
     }))
 }
 
@@ -548,10 +574,18 @@ pub struct RebuiltSfxInstrument {
     pub lost: Vec<&'static str>,
 }
 
-fn lost_parts(sfx: Sfx<'_>, kept: &[CartNote], cut: bool) -> Vec<&'static str> {
-    let effects = DROPPED_EFFECTS.into_iter().filter_map(|(effect, name)| {
+fn lost_parts(
+    sfx: Sfx<'_>,
+    kept: &[CartNote],
+    carried: &[CartNote],
+    cut: bool,
+) -> Vec<&'static str> {
+    let effects = EFFECT_NAMES.into_iter().filter_map(|(effect, name)| {
         kept.iter()
-            .any(|note| note.volume > 0 && note.effect == effect)
+            .zip(carried)
+            .any(|(kept, carried)| {
+                kept.volume > 0 && kept.effect == effect && carried.effect != effect
+            })
             .then_some(name)
     });
     effects
@@ -577,24 +611,20 @@ pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<RebuiltSfxInstrument> {
     };
     let cut = played > PicotronEnvelope::VALUES;
     let kept = &notes[..played.min(PicotronEnvelope::VALUES)];
-    let lost = lost_parts(sfx, kept, cut);
-    let notes: Vec<CartNote> = kept
+    let mut notes: Vec<CartNote> = kept
         .iter()
         .map(|&note| without_dropped_effect(note))
         .collect();
     let loop_points =
         (loops && sfx.loop_start() < fits).then(|| (sfx.loop_start(), sfx.loop_end().min(fits)));
+    let fades = written_fades(&mut notes, loop_points);
+    let lost = lost_parts(sfx, kept, &notes, cut);
     let audible: Vec<CartNote> = notes
         .iter()
         .copied()
         .filter(|note| note.volume > 0)
         .collect();
     let voices = voices(&audible);
-    let fades = match fades(&notes, loop_points) {
-        Fades::Unwritable => return None,
-        Fades::None => None,
-        Fades::Glide(levels) => Some(levels),
-    };
     let levels = |level: &dyn Fn(CartNote) -> u8| {
         std::array::from_fn(|index| notes.get(index).map_or(0, |&note| level(note)))
     };

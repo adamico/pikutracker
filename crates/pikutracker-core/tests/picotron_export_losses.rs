@@ -327,14 +327,71 @@ fn an_sfx_instrument_with_fades_and_no_other_dropped_part_logs_no_loss() {
 }
 
 #[test]
-fn an_sfx_instrument_whose_fade_in_follows_an_audible_note_keeps_its_placeholder() {
+fn an_sfx_instrument_whose_fade_in_follows_an_audible_note_loses_its_fade_in() {
     let fades = [note(24, 0, 2), Step::new(24, 0, 1, 4).unwrap()];
 
     let app = exported_in_app(playing_bass(&fades, 0));
 
     assert_eq!(
         log_items(&app),
-        ["INSTRUMENT 9 BASS IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE"]
+        ["INSTRUMENT 9 BASS LOSES FADE IN ENTER GO TO NOTE"]
+    );
+}
+
+#[test]
+fn an_sfx_instrument_whose_fade_out_comes_before_an_audible_note_loses_its_fade_out() {
+    let fades = [Step::new(24, 0, 7, 5).unwrap(), note(24, 0, 2)];
+
+    let app = exported_in_app(playing_bass(&fades, 0));
+
+    assert_eq!(
+        log_items(&app),
+        ["INSTRUMENT 9 BASS LOSES FADE OUT ENTER GO TO NOTE"]
+    );
+}
+
+fn fades_then_plain(notes: usize) -> Vec<Step> {
+    let mut steps = vec![
+        Step::new(24, 0, 7, 4).unwrap(),
+        Step::new(24, 0, 7, 5).unwrap(),
+        note(24, 0, 0),
+    ];
+    steps.resize(notes, note(24, 0, 7));
+    steps
+}
+
+#[test]
+fn fades_whose_16th_note_would_glide_past_the_last_value_are_lost_in_effect_order() {
+    for (notes, expected) in [
+        (
+            16,
+            "INSTRUMENT 9 BASS LOSES FADE IN, FADE OUT ENTER GO TO NOTE",
+        ),
+        (
+            17,
+            "INSTRUMENT 9 BASS LOSES FADE IN, FADE OUT, NOTES PAST 16 ENTER GO TO NOTE",
+        ),
+    ] {
+        let app = exported_in_app(playing_bass(&fades_then_plain(notes), 0));
+
+        assert_eq!(log_items(&app), [expected]);
+    }
+}
+
+#[test]
+fn every_dropped_effect_is_named_in_effect_order() {
+    let steps: Vec<Step> = [7, 5, 1, 4, 0, 3, 6, 2]
+        .into_iter()
+        .map(|effect| Step::new(24, 0, 7, effect).unwrap())
+        .collect();
+
+    let app = exported_in_app(playing_bass(&steps, 0));
+
+    assert_eq!(
+        log_items(&app),
+        [
+            "INSTRUMENT 9 BASS LOSES SLIDE, VIBRATO, DROP, FADE IN, FADE OUT, ARP FAST, ARP SLOW ENTER GO TO NOTE"
+        ]
     );
 }
 

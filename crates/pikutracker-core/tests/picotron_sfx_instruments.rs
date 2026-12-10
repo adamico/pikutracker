@@ -621,3 +621,77 @@ fn a_loop_starting_past_16_notes_is_dropped_with_them() {
     expected.extend([(0.0, 0.0); 4]);
     assert_heard(&heard(&image, BASS, 20), &expected);
 }
+
+#[test]
+fn a_fade_in_after_an_audible_note_plays_plain_and_the_other_fades_still_ramp() {
+    let sfx = sfx_instrument(
+        &[
+            fading(24, 7, 0),
+            fading(28, 6, FADE_IN),
+            fading(31, 5, FADE_OUT),
+        ],
+        4,
+        0,
+        0,
+    );
+
+    let image = exported_image(playing_bass(sfx));
+
+    let expected = [
+        faded(0.0, 1.0, 0, 4),
+        faded(4.0, 6.0 / 7.0, 0, 4),
+        faded(7.0, 5.0 / 7.0, FADE_OUT, 4),
+        vec![(0.0, 0.0); 4],
+    ]
+    .concat();
+    assert_heard(&heard(&image, BASS, 16), &expected);
+}
+
+#[test]
+fn a_fade_out_before_an_audible_note_plays_plain_and_the_other_fades_still_ramp() {
+    let sfx = sfx_instrument(
+        &[
+            fading(24, 7, FADE_OUT),
+            fading(28, 6, 0),
+            fading(28, 0, 0),
+            fading(31, 5, FADE_IN),
+        ],
+        4,
+        0,
+        0,
+    );
+
+    let image = exported_image(playing_bass(sfx));
+
+    let expected = [
+        faded(0.0, 1.0, 0, 4),
+        faded(4.0, 6.0 / 7.0, 0, 4),
+        vec![(0.0, 0.0); 4],
+        faded(7.0, 5.0 / 7.0, FADE_IN, 4),
+        vec![(0.0, 0.0); 4],
+    ]
+    .concat();
+    assert_heard(&heard(&image, BASS, 20), &expected);
+}
+
+fn fade_in_then_plain(notes: u8) -> Vec<Step> {
+    (0..notes)
+        .map(|index| {
+            let effect = if index == 0 { FADE_IN } else { 0 };
+            fading(24 + index, 7, effect)
+        })
+        .collect()
+}
+
+#[test]
+fn fades_in_an_instrument_whose_16th_note_would_glide_past_the_last_value_play_plain() {
+    for notes in [16, 18] {
+        let steps = fade_in_then_plain(notes);
+
+        let image = exported_image(playing_bass(sfx_instrument(&steps, 1, 0, 0)));
+
+        let mut expected = plain(&steps, 0..16);
+        expected.push((0.0, 0.0));
+        assert_heard(&heard(&image, BASS, 17), &expected);
+    }
+}
