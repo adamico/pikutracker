@@ -18,15 +18,12 @@ use crate::synth::{
 
 fn every_exact_shape_instrument() -> PicotronInstrument {
     let first = FixedShape::ALL[0];
-    let mut bytes: [u8; INSTRUMENT_BYTES] = built_in_instrument(&exact("", first))
-        .bytes()
-        .try_into()
-        .expect("an instrument is INSTRUMENT_BYTES long");
+    let mut instrument = built_in_instrument(&exact("", first));
     write_exact_descriptor(
-        &mut bytes,
+        instrument.bytes_mut(),
         ExactTable::Shape(first).descriptor(FixedShape::ALL.len() as u8),
     );
-    PicotronInstrument::new(bytes)
+    instrument
 }
 
 const TUNE_ENVELOPE: u8 = 1;
@@ -90,15 +87,13 @@ fn with_oscillators(
     oscillators: &[(usize, usize, Oscillator)],
     edit: impl FnOnce(&mut [u8; INSTRUMENT_BYTES]),
 ) -> PicotronInstrument {
-    let mut bytes: [u8; INSTRUMENT_BYTES] = instrument
-        .bytes()
-        .try_into()
-        .expect("an instrument is INSTRUMENT_BYTES long");
+    let mut instrument = instrument.clone();
+    let bytes = instrument.bytes_mut();
     for (index, parent, oscillator) in oscillators {
-        write_oscillator(node(&mut bytes, *index), *parent, oscillator);
+        write_oscillator(node(bytes, *index), *parent, oscillator);
     }
-    edit(&mut bytes);
-    PicotronInstrument::new(bytes)
+    edit(bytes);
+    instrument
 }
 
 fn tune_level(note: CartNote) -> u8 {

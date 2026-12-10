@@ -290,18 +290,20 @@ fn envelope_range(index: usize) -> std::ops::Range<usize> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PicotronInstrument {
-    bytes: Vec<u8>,
+    bytes: [u8; INSTRUMENT_BYTES],
 }
 
 impl PicotronInstrument {
-    pub fn new(bytes: [u8; INSTRUMENT_BYTES]) -> Self {
-        Self {
-            bytes: bytes.to_vec(),
-        }
+    pub const fn new(bytes: [u8; INSTRUMENT_BYTES]) -> Self {
+        Self { bytes }
     }
 
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
+    }
+
+    pub const fn bytes_mut(&mut self) -> &mut [u8; INSTRUMENT_BYTES] {
+        &mut self.bytes
     }
 
     pub fn name(&self) -> String {
@@ -390,9 +392,9 @@ impl MusicImage {
     }
 
     pub fn instrument(&self, index: usize) -> PicotronInstrument {
-        PicotronInstrument {
-            bytes: self.bytes[instrument_range(index)].to_vec(),
-        }
+        let mut bytes = [0; INSTRUMENT_BYTES];
+        bytes.copy_from_slice(&self.bytes[instrument_range(index)]);
+        PicotronInstrument::new(bytes)
     }
 
     pub fn set_instrument(&mut self, index: usize, instrument: &PicotronInstrument) {
