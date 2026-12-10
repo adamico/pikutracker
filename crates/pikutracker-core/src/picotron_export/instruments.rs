@@ -9,7 +9,7 @@ use crate::picotron_cart::{
 use crate::project::MAX_VOLUME;
 use crate::synth::{
     FX_ARP_FAST, FX_ARP_SLOW, FX_DROP, FX_FADE_IN, FX_FADE_OUT, FX_SLIDE, FX_VIBRATO, FixedShape,
-    MIDDLE_KEY, noise_loudness, smoothed_noise_samples,
+    INST_NOISE, INST_PHASER, MIDDLE_KEY, noise_loudness, smoothed_noise_samples,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -323,8 +323,6 @@ const FADE_ENVELOPE: u8 = 4;
 const NOISE_TUNE_ENVELOPE: u8 = 5;
 const NOISE_VOL_ENVELOPE: u8 = 6;
 const PHASER_VOL_ENVELOPE: u8 = 7;
-const NOISE_INSTRUMENT: u8 = 6;
-const PHASER_INSTRUMENT: u8 = 7;
 const WAVE_ON_ENTRIES: [u8; 6] = [2, 45, 88, 130, 173, 216];
 const FULL_WAVE_RANGE: (u8, u8) = (0x00, 0xFF);
 const LONGEST_SPD_OF_ITS_OWN_TICKS: u8 = 16;
@@ -543,8 +541,8 @@ enum Voice {
 
 fn voice(note: CartNote) -> Voice {
     match note.instrument {
-        NOISE_INSTRUMENT => Voice::Noise,
-        PHASER_INSTRUMENT => Voice::Phaser,
+        INST_NOISE => Voice::Noise,
+        INST_PHASER => Voice::Phaser,
         instrument => Voice::Shape(FixedShape::ALL[usize::from(instrument)]),
     }
 }

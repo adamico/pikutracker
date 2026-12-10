@@ -49,8 +49,8 @@ const INST_SAW: u8 = 2;
 const INST_SQUARE: u8 = 3;
 const INST_PULSE: u8 = 4;
 const INST_ORGAN: u8 = 5;
-const INST_NOISE: u8 = 6;
-const INST_PHASER: u8 = 7;
+pub(crate) const INST_NOISE: u8 = 6;
+pub(crate) const INST_PHASER: u8 = 7;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Note {

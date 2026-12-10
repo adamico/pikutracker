@@ -8,10 +8,10 @@ use crate::picotron_cart::{
     MusicImage, PATTERN_CHANNELS, PicotronPattern, PicotronRow, PicotronTrack,
 };
 use crate::project::custom_instrument_of_slot;
+use crate::synth::{FX_DROP, INST_NOISE};
 
 const PITCH_OFFSET: u8 = 24;
 pub(super) const VOLUME_SCALE: u8 = 8;
-const NOISE: u8 = 6;
 const SILENT: CartNote = CartNote {
     pitch: 0,
     instrument: 0,
@@ -20,7 +20,6 @@ const SILENT: CartNote = CartNote {
     custom: false,
 };
 const EFFECT_LETTERS: [u8; 8] = [0, b's', b'v', b'-', b'<', b'>', b'a', b'b'];
-const DROP: u8 = 3;
 const RESTART_COPIES_AFTER: u8 = 8;
 
 pub(super) const fn restart_copy_of(instrument: u8) -> u8 {
@@ -92,9 +91,9 @@ impl Retrigger {
             return instrument;
         };
         match (note.effect, sounding.pitch == note.pitch) {
-            (DROP, true) if self.written == instrument => restart_copy_of(instrument),
-            (DROP, true) => instrument,
-            (DROP, false) => PicotronRow::EMPTY,
+            (FX_DROP, true) if self.written == instrument => restart_copy_of(instrument),
+            (FX_DROP, true) => instrument,
+            (FX_DROP, false) => PicotronRow::EMPTY,
             _ => self.written,
         }
     }
@@ -130,7 +129,7 @@ fn picotron_row(note: CartNote) -> PicotronRow {
 
 fn volume(note: CartNote) -> u8 {
     let volume = note.volume * VOLUME_SCALE;
-    if note.instrument == NOISE && !note.custom {
+    if note.instrument == INST_NOISE && !note.custom {
         noise_note_volume(volume, note.pitch)
     } else {
         volume
