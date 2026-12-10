@@ -1,7 +1,7 @@
 use super::instruments::{
-    BUILT_IN_INSTRUMENTS, built_in_instrument, noise_note_volume, rebuilt_sfx_instrument,
-    write_exact_wavetables,
+    BUILT_IN_INSTRUMENTS, built_in_instrument, noise_note_volume, write_exact_wavetables,
 };
+use super::sfx_instrument::rebuilt_sfx_instrument;
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
 use crate::export::{CompiledPattern, CompiledSong};
 use crate::picotron_cart::{

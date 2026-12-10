@@ -1,5 +1,6 @@
 mod instruments;
 mod losses;
+mod sfx_instrument;
 mod translate;
 
 pub use instruments::{

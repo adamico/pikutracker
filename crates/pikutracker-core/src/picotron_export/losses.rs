@@ -1,7 +1,5 @@
-use super::instruments::{
-    BuiltInInstrument, RebuiltSfxInstrument, TRIANGLE_INSTRUMENT, built_in_instrument,
-    rebuilt_sfx_instrument,
-};
+use super::instruments::{BuiltInInstrument, TRIANGLE_INSTRUMENT, built_in_instrument};
+use super::sfx_instrument::{RebuiltSfxInstrument, rebuilt_sfx_instrument};
 use super::translate::restart_copy_of;
 use crate::cart::Sfx;
 use crate::export::{CompiledSong, SfxOrigin};
