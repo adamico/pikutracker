@@ -17,6 +17,7 @@ const TRACK_HEADER_BYTES: usize = 8;
 pub const TRACK_ROWS: usize = 64;
 const TRACK_COLUMNS: usize = 5;
 const TRACK_BYTES: usize = TRACK_HEADER_BYTES + TRACK_ROWS * TRACK_COLUMNS;
+const TRACK_COUNT: usize = (MUSIC_IMAGE_BYTES - TRACKS_AT) / TRACK_BYTES;
 const TRACK_SPEED_BYTE: usize = 2;
 const TRACK_LOOP_START_BYTE: usize = 3;
 const TRACK_LOOP_END_BYTE: usize = 4;
@@ -157,20 +158,153 @@ impl PicotronTrack {
     }
 }
 
+pub const NODE_BYTES: usize = 0x20;
+const NODE_COUNT: usize = 8;
+const NODE_PARAMETERS_AT: usize = 4;
+const PARAMETER_BYTES: usize = 4;
+const ENVELOPE_INDEX_BITS: u8 = 0x0F;
+pub const ENVELOPES_AT: usize = 0x100;
+const ENVELOPE_BYTES: usize = 24;
+const ENVELOPE_VALUES: usize = 16;
+const ENVELOPE_VALUES_AT: usize = ENVELOPE_BYTES - ENVELOPE_VALUES;
+const ENVELOPE_HEADER_BYTES: usize = 6;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PicotronKnob {
+    Vol,
+    Pan,
+    Tune,
+    Bend,
+    Wave,
+    Phase,
+}
+
+impl PicotronKnob {
+    pub const ALL: [Self; 6] = [
+        Self::Vol,
+        Self::Pan,
+        Self::Tune,
+        Self::Bend,
+        Self::Wave,
+        Self::Phase,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PicotronParameter {
+    pub flags: u8,
+    pub value: u8,
+    pub range_start: u8,
+    pub envelope_index: u8,
+    pub scale: u8,
+}
+
+impl PicotronParameter {
+    pub const ADD: u8 = 0x01;
+    pub const MULTIPLY: u8 = 0x02;
+    pub const OBSERVES_ENVELOPE: u8 = 0x04;
+    pub const QUANTIZED: u8 = 0x20;
+
+    fn read(bytes: &[u8]) -> Self {
+        Self {
+            flags: bytes[0],
+            value: bytes[1],
+            range_start: bytes[2],
+            envelope_index: bytes[3] & ENVELOPE_INDEX_BITS,
+            scale: bytes[3] & !ENVELOPE_INDEX_BITS,
+        }
+    }
+
+    fn write(&self, bytes: &mut [u8]) {
+        bytes[0] = self.flags;
+        bytes[1] = self.value;
+        bytes[2] = self.range_start;
+        bytes[3] = self.envelope_index & ENVELOPE_INDEX_BITS | self.scale & !ENVELOPE_INDEX_BITS;
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PicotronEnvelope {
+    pub kind: u8,
+    pub flags: u8,
+    pub speed: u8,
+    pub loop_start: u8,
+    pub loop_end: u8,
+    pub start_index: u8,
+    pub values: [u8; ENVELOPE_VALUES],
+}
+
+impl PicotronEnvelope {
+    pub const COUNT: usize = 8;
+    pub const VALUES: usize = ENVELOPE_VALUES;
+    pub const DATA: u8 = 2;
+    pub const LERP: u8 = 0x01;
+
+    pub fn data(values: [u8; ENVELOPE_VALUES], speed: u8) -> Self {
+        Self {
+            kind: Self::DATA,
+            flags: 0,
+            speed,
+            loop_start: 0,
+            loop_end: 0,
+            start_index: 0,
+            values,
+        }
+    }
+
+    fn read(bytes: &[u8]) -> Self {
+        Self {
+            kind: bytes[0],
+            flags: bytes[1],
+            speed: bytes[2],
+            loop_start: bytes[3],
+            loop_end: bytes[4],
+            start_index: bytes[5],
+            values: std::array::from_fn(|index| bytes[ENVELOPE_VALUES_AT + index]),
+        }
+    }
+
+    fn write(&self, bytes: &mut [u8]) {
+        bytes[..ENVELOPE_HEADER_BYTES].copy_from_slice(&[
+            self.kind,
+            self.flags,
+            self.speed,
+            self.loop_start,
+            self.loop_end,
+            self.start_index,
+        ]);
+        bytes[ENVELOPE_VALUES_AT..].copy_from_slice(&self.values);
+    }
+}
+
+fn parameter_range(node: usize, knob: PicotronKnob) -> std::ops::Range<usize> {
+    assert!(node < NODE_COUNT);
+    let start = node * NODE_BYTES + NODE_PARAMETERS_AT + knob as usize * PARAMETER_BYTES;
+    start..start + PARAMETER_BYTES
+}
+
+fn envelope_range(index: usize) -> std::ops::Range<usize> {
+    assert!(index < PicotronEnvelope::COUNT);
+    let start = ENVELOPES_AT + index * ENVELOPE_BYTES;
+    start..start + ENVELOPE_BYTES
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PicotronInstrument {
-    bytes: Vec<u8>,
+    bytes: [u8; INSTRUMENT_BYTES],
 }
 
 impl PicotronInstrument {
-    pub fn new(bytes: [u8; INSTRUMENT_BYTES]) -> Self {
-        Self {
-            bytes: bytes.to_vec(),
-        }
+    pub const fn new(bytes: [u8; INSTRUMENT_BYTES]) -> Self {
+        Self { bytes }
     }
 
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
+    }
+
+    pub const fn bytes_mut(&mut self) -> &mut [u8; INSTRUMENT_BYTES] {
+        &mut self.bytes
     }
 
     pub fn name(&self) -> String {
@@ -187,6 +321,22 @@ impl PicotronInstrument {
         field.fill(0);
         let length = name.len().min(INSTRUMENT_NAME_BYTES);
         field[..length].copy_from_slice(&name.as_bytes()[..length]);
+    }
+
+    pub fn parameter(&self, node: usize, knob: PicotronKnob) -> PicotronParameter {
+        PicotronParameter::read(&self.bytes[parameter_range(node, knob)])
+    }
+
+    pub fn set_parameter(&mut self, node: usize, knob: PicotronKnob, parameter: PicotronParameter) {
+        parameter.write(&mut self.bytes[parameter_range(node, knob)]);
+    }
+
+    pub fn envelope(&self, index: usize) -> PicotronEnvelope {
+        PicotronEnvelope::read(&self.bytes[envelope_range(index)])
+    }
+
+    pub fn set_envelope(&mut self, index: usize, envelope: &PicotronEnvelope) {
+        envelope.write(&mut self.bytes[envelope_range(index)]);
     }
 }
 
@@ -243,9 +393,18 @@ impl MusicImage {
     }
 
     pub fn instrument(&self, index: usize) -> PicotronInstrument {
-        PicotronInstrument {
-            bytes: self.bytes[instrument_range(index)].to_vec(),
-        }
+        let mut bytes = [0; INSTRUMENT_BYTES];
+        bytes.copy_from_slice(&self.bytes[instrument_range(index)]);
+        PicotronInstrument::new(bytes)
+    }
+
+    pub fn plays_instrument(&self, instrument: u8) -> bool {
+        (0..TRACK_COUNT).any(|index| {
+            self.track(index)
+                .rows
+                .iter()
+                .any(|row| row.instrument == instrument)
+        })
     }
 
     pub fn set_instrument(&mut self, index: usize, instrument: &PicotronInstrument) {

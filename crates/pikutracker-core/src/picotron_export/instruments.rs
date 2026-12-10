@@ -1,4 +1,7 @@
-use crate::picotron_cart::{INSTRUMENT_BYTES, MusicImage, PicotronInstrument, WAVETABLES_AT};
+use crate::picotron_cart::{
+    ENVELOPES_AT, INSTRUMENT_BYTES, MusicImage, NODE_BYTES, PicotronInstrument, WAVETABLES_AT,
+};
+use crate::project::SEMITONES_PER_OCTAVE;
 use crate::synth::{FixedShape, noise_loudness, smoothed_noise_samples};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6,6 +9,7 @@ pub enum Wavetable {
     Default,
     Noise,
     Exact,
+    Phaser,
 }
 
 impl Wavetable {
@@ -14,21 +18,23 @@ impl Wavetable {
             Self::Default => 0,
             Self::Noise => 1,
             Self::Exact => 2,
+            Self::Phaser => 3,
         }
     }
 }
 
 const SAMPLE_BYTES: usize = 2;
-const ONE_ENTRY: u8 = 0;
+pub(super) const ONE_ENTRY: u8 = 0;
 const PICOTRON_MUSIC_LOAD_ADDRESS: usize = 0x30000;
 const SHAPE_SIZE_LOG2: u8 = 10;
 const SHAPE_SAMPLES: usize = 1 << SHAPE_SIZE_LOG2;
 const NOISE_SIZE_LOG2: u8 = 13;
 const NOISE_SAMPLES: usize = 1 << NOISE_SIZE_LOG2;
 const NOISE_OCTAVES_DOWN: i8 = 6;
+pub(super) const NOISE_TUNE: i8 = -NOISE_OCTAVES_DOWN * SEMITONES_PER_OCTAVE as i8;
 const NOISE_NOTE_CYCLES_PER_TABLE_SAMPLE: f32 = 1.0 / 16.0;
 const NOISE_LEVEL_KEY: i16 = 48;
-const LOUDEST_NOTE_VOLUME: f32 = 64.0;
+pub(super) const LOUDEST_VOLUME: u8 = 0x40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExactTable {
@@ -52,13 +58,13 @@ impl ExactTable {
         }
     }
 
-    const fn descriptor(self) -> [u8; 4] {
+    pub(super) const fn descriptor(self, entries: u8) -> [u8; 4] {
         let address = PICOTRON_MUSIC_LOAD_ADDRESS + self.at();
         [
             (address >> 8) as u8,
             (address >> 16) as u8,
             self.size_log2(),
-            ONE_ENTRY,
+            entries,
         ]
     }
 }
@@ -116,7 +122,9 @@ pub fn write_exact_wavetables(image: &mut MusicImage) {
 
 pub fn noise_note_volume(volume: u8, key: u8) -> u8 {
     let level = noise_loudness(i16::from(key)) / noise_loudness(NOISE_LEVEL_KEY);
-    (f32::from(volume) * level).round().min(LOUDEST_NOTE_VOLUME) as u8
+    (f32::from(volume) * level)
+        .round()
+        .min(f32::from(LOUDEST_VOLUME)) as u8
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,13 +159,13 @@ pub struct BuiltInInstrument {
     pub table: ExactTable,
 }
 
-const FULL_VOLUME: u8 = 0x30;
-const HALF_VOLUME: u8 = FULL_VOLUME / 2;
-const PHASER_DETUNE: Detune = Detune {
+pub(super) const FULL_VOLUME: u8 = 0x30;
+pub(super) const HALF_VOLUME: u8 = FULL_VOLUME / 2;
+pub(super) const PHASER_DETUNE: Detune = Detune {
     tenths_of_a_cent: -136,
 };
 
-const EXACT: Oscillator = Oscillator {
+pub(super) const EXACT: Oscillator = Oscillator {
     wavetable: Wavetable::Exact,
     wave_position: 0,
     semitones: 0,
@@ -165,7 +173,7 @@ const EXACT: Oscillator = Oscillator {
     volume: FULL_VOLUME,
 };
 
-const fn exact(name: &'static str, shape: FixedShape) -> BuiltInInstrument {
+pub(super) const fn exact(name: &'static str, shape: FixedShape) -> BuiltInInstrument {
     BuiltInInstrument {
         name,
         oscillators: &[EXACT],
@@ -185,7 +193,7 @@ pub const BUILT_IN_INSTRUMENTS: [BuiltInInstrument; 8] = [
     BuiltInInstrument {
         name: "noise",
         oscillators: &[Oscillator {
-            semitones: -12 * NOISE_OCTAVES_DOWN,
+            semitones: NOISE_TUNE,
             ..EXACT
         }],
         table: ExactTable::Noise,
@@ -204,9 +212,8 @@ pub const BUILT_IN_INSTRUMENTS: [BuiltInInstrument; 8] = [
     },
 ];
 
-const NODE_BYTES: usize = 0x20;
-const ROOT_NODE: usize = 0;
-const FIRST_OSCILLATOR_NODE: usize = 1;
+pub(super) const ROOT_NODE: usize = 0;
+pub(super) const FIRST_OSCILLATOR_NODE: usize = 1;
 const PARENT_BYTE: usize = 0x00;
 const KIND_BYTE: usize = 0x01;
 const VOLUME_BYTE: usize = 0x05;
@@ -225,7 +232,6 @@ const PICOTRON_DEFAULT_OSCILLATOR_NODE: [u8; 0x1C] = [
     0x00, 0x02, 0x00, 0x00, 0x02, 0x30, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x21, 0x00, 0x00, 0x00,
     0x01, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 ];
-const ENVELOPES_AT: usize = 0x100;
 const PICOTRON_DEFAULT_ENVELOPE: [u8; 0x0B] = [
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x28, 0xFF,
 ];
@@ -234,11 +240,11 @@ const PICOTRON_DEFAULT_WAVETABLE_DESCRIPTORS: [u8; 8] =
     [0x00, 0xF8, 0x0A, 0xFF, 0x80, 0xF7, 0x0D, 0x01];
 const DESCRIPTOR_BYTES: usize = 4;
 
-fn node(bytes: &mut [u8; INSTRUMENT_BYTES], index: usize) -> &mut [u8] {
+pub(super) fn node(bytes: &mut [u8; INSTRUMENT_BYTES], index: usize) -> &mut [u8] {
     &mut bytes[index * NODE_BYTES..(index + 1) * NODE_BYTES]
 }
 
-fn write_oscillator(node: &mut [u8], parent: usize, oscillator: &Oscillator) {
+pub(super) fn write_oscillator(node: &mut [u8], parent: usize, oscillator: &Oscillator) {
     node[..PICOTRON_DEFAULT_OSCILLATOR_NODE.len()]
         .copy_from_slice(&PICOTRON_DEFAULT_OSCILLATOR_NODE);
     node[PARENT_BYTE] = parent as u8;
@@ -269,9 +275,24 @@ pub fn built_in_instrument(instrument: &BuiltInInstrument) -> PicotronInstrument
         .copy_from_slice(&PICOTRON_DEFAULT_ENVELOPE);
     bytes[WAVETABLE_DESCRIPTORS_AT..WAVETABLE_DESCRIPTORS_AT + 8]
         .copy_from_slice(&PICOTRON_DEFAULT_WAVETABLE_DESCRIPTORS);
-    let at = WAVETABLE_DESCRIPTORS_AT + usize::from(Wavetable::Exact.index()) * DESCRIPTOR_BYTES;
-    bytes[at..at + DESCRIPTOR_BYTES].copy_from_slice(&instrument.table.descriptor());
+    write_exact_descriptor(&mut bytes, instrument.table.descriptor(ONE_ENTRY));
     let mut instrument_bytes = PicotronInstrument::new(bytes);
     instrument_bytes.set_name(instrument.name);
     instrument_bytes
+}
+
+pub(super) fn write_exact_descriptor(
+    bytes: &mut [u8; INSTRUMENT_BYTES],
+    descriptor: [u8; DESCRIPTOR_BYTES],
+) {
+    write_descriptor(bytes, Wavetable::Exact, descriptor);
+}
+
+pub(super) fn write_descriptor(
+    bytes: &mut [u8; INSTRUMENT_BYTES],
+    wavetable: Wavetable,
+    descriptor: [u8; DESCRIPTOR_BYTES],
+) {
+    let at = WAVETABLE_DESCRIPTORS_AT + usize::from(wavetable.index()) * DESCRIPTOR_BYTES;
+    bytes[at..at + DESCRIPTOR_BYTES].copy_from_slice(&descriptor);
 }

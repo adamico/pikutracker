@@ -141,6 +141,7 @@ pub struct CompiledSfx {
 pub struct CompiledPattern {
     pub sfx: [Option<usize>; TRACKS],
     pub marks: SongRowMarks,
+    pub chain_row: Option<ChainRowPlace>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -368,6 +369,7 @@ fn compile_song(
         let mut pattern = CompiledPattern {
             sfx: [None; TRACKS],
             marks: place.marks,
+            chain_row: place.chain_row,
         };
         let (Some(row), Some(chain_row)) = (row, place.chain_row) else {
             song.patterns.push(pattern);

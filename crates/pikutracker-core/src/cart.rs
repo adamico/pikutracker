@@ -130,6 +130,10 @@ impl<'a> Sfx<'a> {
         self.bytes[LOOP_END_BYTE]
     }
 
+    pub const fn is_waveform_instrument(self) -> bool {
+        self.loop_start() & WAVEFORM_INSTRUMENT_BIT != 0
+    }
+
     pub fn is_used(self) -> bool {
         self.bytes[..SFX_NOTES * 2].iter().any(|byte| *byte != 0)
     }

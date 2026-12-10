@@ -188,6 +188,21 @@ pub const NODE_BYTES: usize = 0x20;
 pub const NODES: usize = 8;
 pub const PARENT_BYTE: usize = 0x00;
 pub const KIND_BYTE: usize = 0x01;
+pub const VOLUME_BYTE: usize = 0x05;
+pub const TUNE_BYTE: usize = 0x0D;
+pub const NODE_KIND_BITS: u8 = 0x0F;
+pub const OSCILLATOR_KIND: u8 = 0x02;
+pub const WAVETABLE_SHIFT: u8 = 4;
+pub const DESCRIPTORS_AT: usize = 0x1E0;
+pub const DESCRIPTOR_BYTES: usize = 4;
+pub const DESCRIPTOR_ENTRIES_BYTE: usize = 3;
+pub const EXACT_WAVETABLE: usize = 2;
+pub const SAMPLE_BYTES: usize = 2;
+
+pub fn descriptor_at(wavetable: usize) -> std::ops::Range<usize> {
+    let at = DESCRIPTORS_AT + wavetable * DESCRIPTOR_BYTES;
+    at..at + DESCRIPTOR_BYTES
+}
 
 pub fn nodes(instrument: &PicotronInstrument) -> Vec<Vec<u8>> {
     instrument
@@ -198,3 +213,6 @@ pub fn nodes(instrument: &PicotronInstrument) -> Vec<Vec<u8>> {
         .map(<[u8]>::to_vec)
         .collect()
 }
+pub mod assumed;
+pub mod envelope_playback;
+pub mod probe_cart;

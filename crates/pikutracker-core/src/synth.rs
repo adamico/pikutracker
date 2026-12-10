@@ -15,7 +15,7 @@ const DETUNE_SECOND_VOICE: f32 = 5.0 / 12.0;
 const REVERB_1_SAMPLES: usize = 2 * SAMPLES_PER_TICK as usize;
 const REVERB_2_SAMPLES: usize = 4 * SAMPLES_PER_TICK as usize;
 const NOISE_SEED: u32 = 0x1234_5678;
-const MIDDLE_KEY: i16 = 24;
+pub(crate) const MIDDLE_KEY: i16 = 24;
 const NO_INSTRUMENT: u8 = 0xff;
 const NO_KEY: i16 = i16::MAX;
 const CROSSFADE_SAMPLES: f32 = 64.0;
@@ -35,13 +35,13 @@ const OCTAVE_PHASE_UNITS: [u32; 12] = [
     1554, 1646, 1744, 1848, 1958, 2074, 2199, 2330, 2469, 2615, 2770, 2924,
 ];
 
-const FX_SLIDE: u8 = 1;
-const FX_VIBRATO: u8 = 2;
-const FX_DROP: u8 = 3;
-const FX_FADE_IN: u8 = 4;
-const FX_FADE_OUT: u8 = 5;
-const FX_ARP_FAST: u8 = 6;
-const FX_ARP_SLOW: u8 = 7;
+pub(crate) const FX_SLIDE: u8 = 1;
+pub(crate) const FX_VIBRATO: u8 = 2;
+pub(crate) const FX_DROP: u8 = 3;
+pub(crate) const FX_FADE_IN: u8 = 4;
+pub(crate) const FX_FADE_OUT: u8 = 5;
+pub(crate) const FX_ARP_FAST: u8 = 6;
+pub(crate) const FX_ARP_SLOW: u8 = 7;
 
 const INST_TRIANGLE: u8 = 0;
 const INST_TILTED_SAW: u8 = 1;
@@ -49,8 +49,8 @@ const INST_SAW: u8 = 2;
 const INST_SQUARE: u8 = 3;
 const INST_PULSE: u8 = 4;
 const INST_ORGAN: u8 = 5;
-const INST_NOISE: u8 = 6;
-const INST_PHASER: u8 = 7;
+pub(crate) const INST_NOISE: u8 = 6;
+pub(crate) const INST_PHASER: u8 = 7;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Note {
