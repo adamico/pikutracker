@@ -32,6 +32,7 @@ const LONG_SPEEDS: [u8; 4] = [9, 16, 24, 32];
 const HEARD_IN_TIME_SPEEDS: [u8; 2] = [9, 16];
 const RATE_SPEEDS: [u8; 7] = [16, 17, 20, 24, 32, 48, 64];
 const FIRST_ROW_PROBE_ROWS: usize = 8;
+const SLOW_CLIMB: u8 = 12;
 const IN_TIME_PAIRS: [(u8, u8); 8] = [
     (18, 20),
     (20, 24),
@@ -263,15 +264,19 @@ fn ramping_across_values() -> PicotronInstrument {
 }
 
 fn running_out(semitones: &[i8]) -> PicotronInstrument {
+    running_out_at(semitones, 6)
+}
+
+fn running_out_at(semitones: &[i8], speed: u8) -> PicotronInstrument {
     with_vol(
         with_tune(
             triangle(),
             full_tune(1),
             1,
-            &once(&full_range_levels(semitones), 6),
+            &once(&full_range_levels(semitones), speed),
         ),
         2,
-        &once(&[255; 4], 6),
+        &once(&[255; 4], speed),
     )
 }
 
@@ -279,7 +284,7 @@ fn ticking_every(rows: usize, row_count: usize) -> PicotronTrack {
     let mut track = PicotronTrack::new(16);
     track.row_count = row_count as u16;
     for (index, slot) in track.rows[..row_count].iter_mut().enumerate() {
-        *slot = if index.is_multiple_of(rows) {
+        *slot = if index % rows == rows / 2 {
             row(C3, TRIANGLE)
         } else {
             PicotronRow {
@@ -301,6 +306,15 @@ fn held_for(rows: usize, instrument: u8) -> PicotronTrack {
 fn held_in_a_loop(rows: usize, instrument: u8) -> PicotronTrack {
     let mut track = held_for(rows, instrument);
     track.loop_end = rows as u8;
+    track
+}
+
+fn held_in_a_loop_ending_silent(rows: usize, instrument: u8) -> PicotronTrack {
+    let mut track = held_in_a_loop(rows, instrument);
+    track.rows[rows - 1] = PicotronRow {
+        volume: 0,
+        ..PicotronRow::BLANK
+    };
     track
 }
 
@@ -573,12 +587,12 @@ fn probe() -> ProbeCart {
             &climbing_once(track_speed),
         );
     }
-    let wrapping = cart.instrument("15a loop wrap", running_out(&MAJOR_CHORD));
+    let wrapping = cart.instrument("15a loop wrap", running_out_at(&MAJOR_CHORD, SLOW_CLIMB));
     let looped = cart.track(&held_in_a_loop(FIRST_ROW_PROBE_ROWS, wrapping));
     let clock = cart.track(&ticking_every(FIRST_ROW_PROBE_ROWS, TRACK_ROWS));
     let pattern = cart.pattern(&[looped, clock]);
     cart.entry("15a loop wrap", &[wrapping], &[looped, clock], pattern);
-    let crossing = cart.instrument("15b pattern", running_out(&MAJOR_CHORD));
+    let crossing = cart.instrument("15b pattern", running_out_at(&MAJOR_CHORD, SLOW_CLIMB));
     let first = cart.track(&held_for(FIRST_ROW_PROBE_ROWS, crossing));
     let second = cart.track(&held_for(FIRST_ROW_PROBE_ROWS, crossing));
     let clock = cart.track(&ticking_every(FIRST_ROW_PROBE_ROWS, FIRST_ROW_PROBE_ROWS));
@@ -586,6 +600,11 @@ fn probe() -> ProbeCart {
     cart.entry("15b pattern a", &[crossing], &[first, clock], pattern);
     let pattern = cart.pattern_flowing(&[second, clock], PicotronPattern::LOOP_BACK);
     cart.entry("15b pattern b", &[crossing], &[second, clock], pattern);
+    let control = cart.instrument("15c loop silent", running_out_at(&MAJOR_CHORD, SLOW_CLIMB));
+    let looped = cart.track(&held_in_a_loop_ending_silent(FIRST_ROW_PROBE_ROWS, control));
+    let clock = cart.track(&ticking_every(FIRST_ROW_PROBE_ROWS, TRACK_ROWS));
+    let pattern = cart.pattern(&[looped, clock]);
+    cart.entry("15c loop silent", &[control], &[looped, clock], pattern);
     cart
 }
 
