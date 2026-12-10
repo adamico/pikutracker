@@ -137,8 +137,12 @@ The view of the Song as it plays: each Track's Steps in time order with their tr
 _Avoid_: Pattern view
 
 **Help**:
-The view listing the keys of the focused pane, or of the open list or dialog when one is open, on the half of the screen away from it. It never takes focus, so editing and playback carry on while it is open.
+The view listing the keys of the focused pane followed by the Anywhere keys, or only the keys of the open list or dialog when one is open, on the half of the screen away from it. It never takes focus, so editing and playback carry on while it is open.
 _Avoid_: Cheat sheet, help screen
+
+**Anywhere key**:
+A key that works whatever pane has focus, unless an Overlay is open, such as Save, Export, Picotron Export, Mute or Play Song. Keys that act on the Song cursor's row from any pane, such as Tune name and the Song row marks, belong to the Song pane instead.
+_Avoid_: Global key, shortcut
 
 **Overlay**:
 A view or question that takes every key while it is open: Speed entry, a question on the status line, the MIDI Import dialog, the File list or the Instrument view. Overlays stack, newest on top, and closing one shows the one it opened over.
