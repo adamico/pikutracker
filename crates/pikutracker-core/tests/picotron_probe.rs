@@ -1,24 +1,18 @@
 mod picotron_support;
 
 use picotron_support::envelope_playback::played_ticks;
-use picotron_support::{MUSIC_FILE, exported, music_image, note, project_playing};
-use pikutracker_core::picotron_cart::{
-    INSTRUMENT_BYTES, MusicImage, PATTERN_CHANNELS, PicotronCart, PicotronEnvelope,
-    PicotronInstrument, PicotronKnob, PicotronParameter, PicotronPattern, PicotronRow,
-    PicotronTrack, Section, TRACK_ROWS,
+use picotron_support::probe_cart::{
+    OSCILLATOR, PROBE_MUSIC_FILE, ProbeCart, ROOT, built_in, full_range_levels, full_tune,
+    on_envelope, probe_instrument,
 };
-use pikutracker_core::picotron_export::{BUILT_IN_INSTRUMENTS, built_in_instrument};
-use std::path::PathBuf;
+use picotron_support::{DESCRIPTOR_ENTRIES_BYTE, EXACT_WAVETABLE, descriptor_at, music_image};
+use pikutracker_core::picotron_cart::{
+    PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronParameter, PicotronRow,
+    PicotronTrack, TRACK_ROWS,
+};
 
-const PROBE_MUSIC_FILE: &str = "sfx/0.sfx";
 const PROBE_CART_NAME: &str = "data-envelope-probe.p64";
-const MUSIC_FILE_METADATA: &str = "pod";
-const INSTRUMENT_SLOTS: usize = 64;
-const FIRST_PROBE_INSTRUMENT: u8 = 8;
-const ROOT: usize = 0;
-const OSCILLATOR: usize = 1;
 const TRIANGLE: u8 = 0;
-const EXACT_TABLE_HEIGHT_AT: usize = 0x1EB;
 const ADVANCED_OPTIONS: u8 = 0x10;
 const LOUD: u8 = 0x30;
 const C3: u8 = 36;
@@ -28,8 +22,6 @@ const D4: u8 = 50;
 const E4: u8 = 52;
 const F4: u8 = 53;
 const G4: u8 = 55;
-const FULL_TUNE_FROM: u8 = 0x80;
-const FULL_TUNE_TO: u8 = 0x7F;
 const NARROW_TUNE_FROM: i8 = -24;
 const NARROW_TUNE_TO: i8 = 24;
 const SCALE_TUNE_TO: i8 = 24;
@@ -56,68 +48,7 @@ const SHAPES: u8 = 6;
 const WAVE_ON_ENTRIES: [u8; 6] = [2, 45, 88, 130, 173, 216];
 const WAVE_BETWEEN_ENTRIES: [u8; 6] = [21, 64, 106, 149, 192, 234];
 
-struct ProbeEntry {
-    name: String,
-    instruments: Vec<u8>,
-    tracks: Vec<usize>,
-    pattern: Option<usize>,
-}
-
-struct ProbeCart {
-    image: MusicImage,
-    next_instrument: u8,
-    next_track: usize,
-    next_pattern: usize,
-    entries: Vec<ProbeEntry>,
-}
-
 impl ProbeCart {
-    fn new() -> Self {
-        let project = project_playing(&[(0, &[note(24, 0, 5)])], &[[Some(0), None, None, None]]);
-        Self {
-            image: music_image(&exported(project), MUSIC_FILE),
-            next_instrument: FIRST_PROBE_INSTRUMENT,
-            next_track: 0,
-            next_pattern: 0,
-            entries: Vec::new(),
-        }
-    }
-
-    fn instrument(&mut self, name: &str, mut instrument: PicotronInstrument) -> u8 {
-        let slot = self.next_instrument;
-        instrument.set_name(name);
-        self.image.set_instrument(usize::from(slot), &instrument);
-        self.next_instrument += 1;
-        slot
-    }
-
-    fn track(&mut self, track: &PicotronTrack) -> usize {
-        let index = self.next_track;
-        self.image.set_track(index, track);
-        self.next_track += 1;
-        index
-    }
-
-    fn pattern(&mut self, tracks: &[usize]) -> usize {
-        let index = self.next_pattern;
-        let channels: [u8; PATTERN_CHANNELS] =
-            std::array::from_fn(|channel| tracks.get(channel).map_or(0, |&track| track as u8));
-        let mask = (1u8 << tracks.len()) - 1;
-        self.image
-            .set_pattern(index, PicotronPattern::new(channels, 0, mask));
-        self.next_pattern += 1;
-        index
-    }
-
-    fn entry(&mut self, name: &str, instruments: &[u8], tracks: &[usize], pattern: Option<usize>) {
-        self.entries.push(ProbeEntry {
-            name: name.to_owned(),
-            instruments: instruments.to_vec(),
-            tracks: tracks.to_vec(),
-            pattern,
-        });
-    }
-
     fn against_reference(
         &mut self,
         name: &str,
@@ -129,7 +60,7 @@ impl ProbeCart {
         let probe = self.track(&probe(slot));
         let reference = self.track(reference);
         let pattern = self.pattern(&[probe, reference]);
-        self.entry(name, &[slot], &[probe, reference], Some(pattern));
+        self.entry(name, &[slot], &[probe, reference], pattern);
     }
 
     fn alone(
@@ -141,16 +72,7 @@ impl ProbeCart {
         let slot = self.instrument(name, instrument);
         let probe = self.track(&probe(slot));
         let pattern = self.pattern(&[probe]);
-        self.entry(name, &[slot], &[probe], Some(pattern));
-    }
-
-    fn cart(&self) -> Vec<u8> {
-        let mut cart = PicotronCart::read(&picotron_support::new_picotron_cart()).unwrap();
-        cart.set_section(Section::binary(
-            PROBE_MUSIC_FILE,
-            &self.image.to_music_file(MUSIC_FILE_METADATA),
-        ));
-        cart.write()
+        self.entry(name, &[slot], &[probe], pattern);
     }
 }
 
@@ -201,23 +123,6 @@ fn once(leading: &[u8], speed: u8) -> PicotronEnvelope {
     PicotronEnvelope::data(values(leading), speed)
 }
 
-fn on_envelope(flags: u8, range_start: u8, value: u8, envelope_index: usize) -> PicotronParameter {
-    PicotronParameter {
-        flags: flags | PicotronParameter::OBSERVES_ENVELOPE,
-        value,
-        range_start,
-        envelope_index: envelope_index as u8,
-        scale: 0,
-    }
-}
-
-fn full_range_levels(semitones: &[i8]) -> Vec<u8> {
-    semitones
-        .iter()
-        .map(|&offset| (i16::from(offset) + 128) as u8)
-        .collect()
-}
-
 fn levels_over(from: i8, to: i8, semitones: &[i8]) -> Vec<u8> {
     let span = f32::from(to) - f32::from(from);
     semitones
@@ -227,7 +132,7 @@ fn levels_over(from: i8, to: i8, semitones: &[i8]) -> Vec<u8> {
 }
 
 fn triangle() -> PicotronInstrument {
-    built_in_instrument(&BUILT_IN_INSTRUMENTS[usize::from(TRIANGLE)])
+    built_in(TRIANGLE)
 }
 
 fn with_tune(
@@ -239,15 +144,6 @@ fn with_tune(
     instrument.set_parameter(OSCILLATOR, PicotronKnob::Tune, tune);
     instrument.set_envelope(index, envelope);
     instrument
-}
-
-fn full_tune(index: usize) -> PicotronParameter {
-    on_envelope(
-        PicotronParameter::ADD | PicotronParameter::QUANTIZED,
-        FULL_TUNE_FROM,
-        FULL_TUNE_TO,
-        index,
-    )
 }
 
 fn tune_over(from: i8, to: i8, index: usize) -> PicotronParameter {
@@ -283,9 +179,9 @@ fn with_vol(
 }
 
 fn with_table_height(instrument: &PicotronInstrument, height: u8) -> PicotronInstrument {
-    let mut bytes: [u8; INSTRUMENT_BYTES] = instrument.bytes().try_into().unwrap();
-    bytes[EXACT_TABLE_HEIGHT_AT] = height;
-    PicotronInstrument::new(bytes)
+    let mut instrument = instrument.clone();
+    instrument.bytes_mut()[descriptor_at(EXACT_WAVETABLE).start + DESCRIPTOR_ENTRIES_BYTE] = height;
+    instrument
 }
 
 fn wave_through(height: u8, positions: &[u8]) -> PicotronInstrument {
@@ -550,7 +446,7 @@ fn probe() -> ProbeCart {
             &format!("s0 track spd {track_speed}"),
             &[speed_0],
             &[probe, reference],
-            Some(pattern),
+            pattern,
         );
     }
     let shapes = (0..SHAPES).collect::<Vec<_>>();
@@ -605,7 +501,7 @@ fn probe() -> ProbeCart {
     let falling = cart.instrument("9b retrig down", running_out(&[12, 7, 4, 0]));
     let track = cart.track(&retriggering(rising, falling));
     let pattern = cart.pattern(&[track]);
-    cart.entry("9 retrig", &[rising, falling], &[track], Some(pattern));
+    cart.entry("9 retrig", &[rising, falling], &[track], pattern);
     cart.alone("s1 spd 1", arpeggiating(&MAJOR_CHORD, 1, 1), |slot| {
         held(16, slot, C4)
     });
@@ -629,7 +525,7 @@ fn probe() -> ProbeCart {
         "12b drop twins",
         &[first_twin, second_twin],
         &[track],
-        Some(pattern),
+        pattern,
     );
     for speed in RATE_SPEEDS {
         cart.against_reference(
@@ -648,14 +544,6 @@ fn probe() -> ProbeCart {
         );
     }
     cart
-}
-
-fn probe_instrument(cart: &[u8], name: &str) -> PicotronInstrument {
-    let image = music_image(cart, PROBE_MUSIC_FILE);
-    (0..INSTRUMENT_SLOTS)
-        .map(|slot| image.instrument(slot))
-        .find(|instrument| instrument.name() == name)
-        .unwrap_or_else(|| panic!("no instrument named {name}"))
 }
 
 fn semitones_per_value(instrument: &PicotronInstrument, speed: usize, values: usize) -> Vec<f32> {
@@ -711,21 +599,7 @@ fn the_rate_probe_at_a_heard_speed_climbs_one_semitone_per_value() {
 
 #[test]
 fn every_probe_track_plays_a_probe_instrument_or_a_built_in_one() {
-    let probe = probe();
-    let image = music_image(&probe.cart(), PROBE_MUSIC_FILE);
-    let named = |slot: u8| !image.instrument(usize::from(slot)).name().is_empty();
-
-    for entry in &probe.entries {
-        for &track in &entry.tracks {
-            let played = image.track(track).rows[..TRACK_ROWS]
-                .iter()
-                .filter(|row| row.instrument != PicotronRow::EMPTY)
-                .map(|row| row.instrument)
-                .collect::<Vec<_>>();
-            assert!(!played.is_empty(), "{}", entry.name);
-            assert!(played.iter().all(|&slot| named(slot)), "{}", entry.name);
-        }
-    }
+    probe().assert_every_track_plays_a_named_instrument();
 }
 
 #[test]
@@ -754,16 +628,5 @@ fn every_probe_note_is_written_on_each_row_it_is_held() {
 #[test]
 #[ignore = "writes the probe Picotron Cart into PROBE_DIR"]
 fn write_the_data_envelope_probe_cart() {
-    let directory = std::env::var_os("PROBE_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../probe"));
-    std::fs::create_dir_all(&directory).unwrap();
-    let probe = probe();
-    std::fs::write(directory.join(PROBE_CART_NAME), probe.cart()).unwrap();
-    for entry in &probe.entries {
-        println!(
-            "{:<18} instruments {:?} tracks {:?} pattern {:?}",
-            entry.name, entry.instruments, entry.tracks, entry.pattern
-        );
-    }
+    probe().write_into_probe_dir(PROBE_CART_NAME);
 }

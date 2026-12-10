@@ -1,37 +1,25 @@
 mod picotron_support;
 
 use picotron_support::envelope_playback::{played_tables, played_ticks};
-use picotron_support::{MUSIC_FILE, exported, music_image, note, project_playing};
-use pikutracker_core::picotron_cart::{
-    INSTRUMENT_BYTES, MusicImage, PATTERN_CHANNELS, PicotronCart, PicotronEnvelope,
-    PicotronInstrument, PicotronKnob, PicotronParameter, PicotronPattern, PicotronRow,
-    PicotronTrack, Section, TRACK_ROWS,
+use picotron_support::probe_cart::{
+    OSCILLATOR, ProbeCart, ROOT, built_in, full_range_levels, full_tune, on_envelope,
+    probe_instrument,
 };
-use pikutracker_core::picotron_export::{BUILT_IN_INSTRUMENTS, built_in_instrument};
-use std::path::PathBuf;
+use picotron_support::{
+    DESCRIPTOR_BYTES, EXACT_WAVETABLE, KIND_BYTE, NODE_BYTES, OSCILLATOR_KIND, PARENT_BYTE,
+    TUNE_BYTE, VOLUME_BYTE, WAVETABLE_SHIFT, descriptor_at,
+};
+use pikutracker_core::picotron_cart::{
+    INSTRUMENT_BYTES, PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronParameter,
+    PicotronRow, PicotronTrack,
+};
 
-const PROBE_MUSIC_FILE: &str = "sfx/0.sfx";
 const PROBE_CART_NAME: &str = "noise-phaser-probe.p64";
-const MUSIC_FILE_METADATA: &str = "pod";
-const INSTRUMENT_SLOTS: usize = 64;
-const FIRST_PROBE_INSTRUMENT: u8 = 8;
-const ROOT: usize = 0;
-const OSCILLATOR: usize = 1;
 const SECOND: usize = 2;
 const THIRD: usize = 3;
 const TRIANGLE: u8 = 0;
 const NOISE: u8 = 6;
 const PHASER: u8 = 7;
-const NODE_BYTES: usize = 0x20;
-const PARENT_BYTE: usize = 0x00;
-const KIND_BYTE: usize = 0x01;
-const VOLUME_BYTE: usize = 0x05;
-const TUNE_BYTE: usize = 0x0D;
-const OSCILLATOR_KIND: u8 = 0x02;
-const WAVETABLE_SHIFT: u8 = 4;
-const DESCRIPTORS_AT: usize = 0x1E0;
-const DESCRIPTOR_BYTES: usize = 4;
-const EXACT_WAVETABLE: usize = 2;
 const SPEED: u8 = 16;
 const LOUD: u8 = 0x30;
 const HALF: u8 = 0x18;
@@ -41,71 +29,25 @@ const E4: u8 = 52;
 const G4: u8 = 55;
 const MAJOR_THIRD: i8 = 4;
 const FIFTH: i8 = 7;
-const FULL_TUNE_FROM: u8 = 0x80;
-const FULL_TUNE_TO: u8 = 0x7F;
 const MAJOR_CHORD: [i8; 4] = [0, 4, 7, 12];
 const ON_OFF: [u8; 2] = [255, 0];
 const OFF_ON: [u8; 2] = [0, 255];
 const LOUD_THEN_LOUDEST: [u8; 2] = [191, 255];
 
-struct ProbeEntry {
-    name: String,
-    tracks: Vec<usize>,
-    pattern: usize,
-}
-
-struct ProbeCart {
-    image: MusicImage,
-    next_instrument: u8,
-    next_track: usize,
-    next_pattern: usize,
-    entries: Vec<ProbeEntry>,
-}
-
 impl ProbeCart {
-    fn new() -> Self {
-        let project = project_playing(&[(0, &[note(24, 0, 5)])], &[[Some(0), None, None, None]]);
-        Self {
-            image: music_image(&exported(project), MUSIC_FILE),
-            next_instrument: FIRST_PROBE_INSTRUMENT,
-            next_track: 0,
-            next_pattern: 0,
-            entries: Vec::new(),
-        }
-    }
-
-    fn instrument(&mut self, name: &str, mut instrument: PicotronInstrument) -> u8 {
-        let slot = self.next_instrument;
-        instrument.set_name(name);
-        self.image.set_instrument(usize::from(slot), &instrument);
-        self.next_instrument += 1;
-        slot
-    }
-
-    fn track(&mut self, track: &PicotronTrack) -> usize {
-        let index = self.next_track;
-        self.image.set_track(index, track);
-        self.next_track += 1;
-        index
-    }
-
-    fn played(&mut self, name: &str, probe: &PicotronTrack, references: &[PicotronTrack]) {
+    fn played(
+        &mut self,
+        name: &str,
+        instruments: &[u8],
+        probe: &PicotronTrack,
+        references: &[PicotronTrack],
+    ) {
         let tracks: Vec<usize> = std::iter::once(probe)
             .chain(references)
             .map(|track| self.track(track))
             .collect();
-        let channels: [u8; PATTERN_CHANNELS] =
-            std::array::from_fn(|channel| tracks.get(channel).map_or(0, |&track| track as u8));
-        let mask = (1u8 << tracks.len()) - 1;
-        let pattern = self.next_pattern;
-        self.image
-            .set_pattern(pattern, PicotronPattern::new(channels, 0, mask));
-        self.next_pattern += 1;
-        self.entries.push(ProbeEntry {
-            name: name.to_owned(),
-            tracks,
-            pattern,
-        });
+        let pattern = self.pattern(&tracks);
+        self.entry(name, instruments, &tracks, pattern);
     }
 
     fn against(
@@ -115,16 +57,7 @@ impl ProbeCart {
         references: &[PicotronTrack],
     ) {
         let slot = self.instrument(name, instrument);
-        self.played(name, &held(slot, C4), references);
-    }
-
-    fn cart(&self) -> Vec<u8> {
-        let mut cart = PicotronCart::read(&picotron_support::new_picotron_cart()).unwrap();
-        cart.set_section(Section::binary(
-            PROBE_MUSIC_FILE,
-            &self.image.to_music_file(MUSIC_FILE_METADATA),
-        ));
-        cart.write()
+        self.played(name, &[slot], &held(slot, C4), references);
     }
 }
 
@@ -184,17 +117,13 @@ fn stepping(instrument: u8, from: u8, semitones: &[i8]) -> PicotronTrack {
     })
 }
 
-fn built_in(slot: u8) -> PicotronInstrument {
-    built_in_instrument(&BUILT_IN_INSTRUMENTS[usize::from(slot)])
-}
-
 fn edited(
     instrument: &PicotronInstrument,
     edit: impl FnOnce(&mut [u8; INSTRUMENT_BYTES]),
 ) -> PicotronInstrument {
-    let mut bytes: [u8; INSTRUMENT_BYTES] = instrument.bytes().try_into().unwrap();
-    edit(&mut bytes);
-    PicotronInstrument::new(bytes)
+    let mut instrument = instrument.clone();
+    edit(instrument.bytes_mut());
+    instrument
 }
 
 fn node_at(bytes: &mut [u8; INSTRUMENT_BYTES], node: usize) -> &mut [u8] {
@@ -205,11 +134,6 @@ fn oscillator_of(instrument: &PicotronInstrument) -> [u8; NODE_BYTES] {
     instrument.bytes()[OSCILLATOR * NODE_BYTES..(OSCILLATOR + 1) * NODE_BYTES]
         .try_into()
         .unwrap()
-}
-
-fn descriptor_at(wavetable: usize) -> std::ops::Range<usize> {
-    let at = DESCRIPTORS_AT + wavetable * DESCRIPTOR_BYTES;
-    at..at + DESCRIPTOR_BYTES
 }
 
 fn exact_descriptor_of(instrument: &PicotronInstrument) -> [u8; DESCRIPTOR_BYTES] {
@@ -285,16 +209,6 @@ fn looping(leading: &[u8]) -> PicotronEnvelope {
     }
 }
 
-fn on_envelope(flags: u8, range_start: u8, value: u8, envelope: usize) -> PicotronParameter {
-    PicotronParameter {
-        flags: flags | PicotronParameter::OBSERVES_ENVELOPE,
-        value,
-        range_start,
-        envelope_index: envelope as u8,
-        scale: 0,
-    }
-}
-
 fn tune_through(
     instrument: &PicotronInstrument,
     nodes: &[usize],
@@ -303,22 +217,9 @@ fn tune_through(
 ) -> PicotronInstrument {
     let mut instrument = instrument.clone();
     for &node in nodes {
-        instrument.set_parameter(
-            node,
-            PicotronKnob::Tune,
-            on_envelope(
-                PicotronParameter::ADD | PicotronParameter::QUANTIZED,
-                FULL_TUNE_FROM,
-                FULL_TUNE_TO,
-                envelope,
-            ),
-        );
+        instrument.set_parameter(node, PicotronKnob::Tune, full_tune(envelope));
     }
-    let levels: Vec<u8> = semitones
-        .iter()
-        .map(|&offset| (i16::from(offset) + 128) as u8)
-        .collect();
-    instrument.set_envelope(envelope, &looping(&levels));
+    instrument.set_envelope(envelope, &looping(&full_range_levels(semitones)));
     instrument
 }
 
@@ -478,6 +379,7 @@ fn louder_than_full(cart: &mut ProbeCart) {
     let loudest = cart.instrument("n5b noise osc 40", at_volume(&noise, OSCILLATOR, LOUDEST));
     cart.played(
         "n5b noise osc 40",
+        &[loudest],
         &alternating(loud(C4, NOISE), loud(C4, loudest)),
         &[reference],
     );
@@ -491,14 +393,6 @@ fn probe() -> ProbeCart {
     phaser_pairs(&mut cart);
     louder_than_full(&mut cart);
     cart
-}
-
-fn probe_instrument(cart: &[u8], name: &str) -> PicotronInstrument {
-    let image = music_image(cart, PROBE_MUSIC_FILE);
-    (0..INSTRUMENT_SLOTS)
-        .map(|slot| image.instrument(slot))
-        .find(|instrument| instrument.name() == name)
-        .unwrap_or_else(|| panic!("no instrument named {name}"))
 }
 
 fn semitones_per_value(instrument: &PicotronInstrument, node: usize) -> Vec<f32> {
@@ -553,36 +447,11 @@ fn each_second_wavetable_probe_reads_the_noise_table_as_the_built_in_noise_does(
 
 #[test]
 fn every_probe_track_plays_a_probe_instrument_or_a_built_in_one() {
-    let probe = probe();
-    let image = music_image(&probe.cart(), PROBE_MUSIC_FILE);
-    let named = |slot: u8| !image.instrument(usize::from(slot)).name().is_empty();
-
-    for entry in &probe.entries {
-        for &track in &entry.tracks {
-            let played: Vec<u8> = image.track(track).rows[..TRACK_ROWS]
-                .iter()
-                .filter(|row| row.instrument != PicotronRow::EMPTY)
-                .map(|row| row.instrument)
-                .collect();
-            assert!(!played.is_empty(), "{}", entry.name);
-            assert!(played.iter().all(|&slot| named(slot)), "{}", entry.name);
-        }
-    }
+    probe().assert_every_track_plays_a_named_instrument();
 }
 
 #[test]
 #[ignore = "writes the noise and phaser probe Picotron Cart into PROBE_DIR"]
 fn write_the_noise_and_phaser_probe_cart() {
-    let directory = std::env::var_os("PROBE_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../probe"));
-    std::fs::create_dir_all(&directory).unwrap();
-    let probe = probe();
-    std::fs::write(directory.join(PROBE_CART_NAME), probe.cart()).unwrap();
-    for entry in &probe.entries {
-        println!(
-            "{:<18} tracks {:?} pattern {}",
-            entry.name, entry.tracks, entry.pattern
-        );
-    }
+    probe().write_into_probe_dir(PROBE_CART_NAME);
 }
