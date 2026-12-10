@@ -189,6 +189,44 @@ const LOG_KEYS: &[Entry] = &[
     Entry::named(Keys::Of(&[Action::FocusPrevious])),
 ];
 
+const ANYWHERE: &str = "ANYWHERE";
+
+const ANYWHERE_KEYS: &[Entry] = &[
+    Entry::named(Keys::Of(&[Action::NewProject])),
+    Entry::named(Keys::Of(&[Action::OpenProject])),
+    Entry::named(Keys::Of(&[Action::Save])),
+    Entry::named(Keys::Of(&[Action::SaveAs])),
+    Entry::named(Keys::Of(&[Action::Import])),
+    Entry::named(Keys::Of(&[Action::Export])),
+    Entry::named(Keys::Of(&[Action::PicotronExport])),
+    Entry::named(Keys::Of(&[Action::PurgeUnused])),
+    Entry::named(Keys::Of(&[Action::Quit])),
+    Entry::named(Keys::Of(&[Action::ToggleCart])),
+    Entry::named(Keys::Of(&[Action::ToggleLog])),
+    Entry::named(Keys::Of(&[Action::ToggleHelp])),
+    Entry::group(
+        "MUTE",
+        Keys::Of(&[
+            Action::Mute { track_number: 1 },
+            Action::Mute { track_number: 2 },
+            Action::Mute { track_number: 3 },
+            Action::Mute { track_number: 4 },
+        ]),
+    ),
+    Entry::group(
+        "SOLO",
+        Keys::Of(&[
+            Action::Solo { track_number: 1 },
+            Action::Solo { track_number: 2 },
+            Action::Solo { track_number: 3 },
+            Action::Solo { track_number: 4 },
+        ]),
+    ),
+    Entry::named(Keys::Of(&[Action::ClearMutesAndSolos])),
+    Entry::named(Keys::Of(&[Action::ToggleFollow])),
+    Entry::named(Keys::Of(&[Action::PlaySongFromCursor])),
+];
+
 const CANCEL: Entry = Entry::named(Keys::Of(&midi_dialog::CANCEL));
 const BACKSPACE: Entry = Entry::named(Keys::Of(&[Action::Backspace]));
 const PICK_ENTRY: Entry = Entry::group(key_hints::PICK, Keys::Of(&key_hints::UP_DOWN));
@@ -313,28 +351,55 @@ impl Entry {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Bound {
+    In {
+        contexts: &'static [KeyContext],
+        selecting: &'static [bool],
+    },
+    Anywhere,
+}
+
 struct Lookup<'a> {
     keymap: &'a Keymap,
-    contexts: &'static [KeyContext],
-    selecting: &'static [bool],
+    bound: Bound,
 }
 
 impl Lookup<'_> {
     fn keys(&self, action: Action) -> Vec<String> {
+        let triggers = match self.bound {
+            Bound::Anywhere => self.keymap.triggers_anywhere(action),
+            Bound::In {
+                contexts,
+                selecting,
+            } => contexts
+                .iter()
+                .flat_map(|&context| {
+                    selecting.iter().flat_map(move |&selecting| {
+                        self.keymap
+                            .typed_trigger(action, context)
+                            .into_iter()
+                            .chain(self.keymap.triggers_when(action, context, selecting))
+                    })
+                })
+                .collect(),
+        };
         let mut keys: Vec<String> = Vec::new();
-        for &context in self.contexts {
-            for &selecting in self.selecting {
-                let typed = self.keymap.typed_trigger(action, context);
-                let bound = self.keymap.triggers_when(action, context, selecting);
-                for trigger in typed.into_iter().chain(bound) {
-                    let key = trigger.to_string();
-                    if !keys.contains(&key) {
-                        keys.push(key);
-                    }
-                }
+        for trigger in triggers {
+            let key = trigger.to_string();
+            if !keys.contains(&key) {
+                keys.push(key);
             }
         }
         keys
+    }
+
+    fn lines(&self, entries: &[Entry]) -> Vec<(Cow<'static, str>, Vec<String>)> {
+        entries
+            .iter()
+            .map(|entry| (entry.name(), self.entry_keys(&entry.keys)))
+            .filter(|(_, keys)| !keys.is_empty())
+            .collect()
     }
 
     fn first_key(&self, action: Action) -> Option<String> {
@@ -422,6 +487,7 @@ struct Line {
 struct Placed {
     column: usize,
     row: usize,
+    keys_column: usize,
     line: Line,
 }
 
@@ -442,44 +508,53 @@ pub fn draw(grid: &mut Grid, area: Area, keymap: &Keymap, list: HelpList) {
         if let Some(name) = &placed.line.name {
             grid.put(placed.column, placed.row, name, HEADING);
         }
-        grid.put(
-            placed.column + NAME_WIDTH,
-            placed.row,
-            &placed.line.keys,
-            VALUE,
-        );
+        grid.put(placed.keys_column, placed.row, &placed.line.keys, VALUE);
     }
 }
 
 fn entries_with_keys(keymap: &Keymap, list: HelpList) -> Vec<(Cow<'static, str>, Vec<String>)> {
-    let (entries, contexts, selecting): (&[Entry], &'static [KeyContext], &'static [bool]) =
-        match list {
-            HelpList::Phrase => (PHRASE_KEYS, PHRASE_CONTEXTS, &[false, true]),
-            HelpList::Chain => (CHAIN_KEYS, REFERENCE_CONTEXTS, &[false, true]),
-            HelpList::Song => (SONG_KEYS, REFERENCE_CONTEXTS, &[false, true]),
-            HelpList::CartView => (CART_VIEW_KEYS, CLAIM_TEXT_CONTEXTS, &[false]),
-            HelpList::Log => (LOG_KEYS, NAVIGATION_CONTEXTS, &[false]),
-            HelpList::OpenList => (OPEN_LIST_KEYS, NAVIGATION_CONTEXTS, &[false]),
-            HelpList::SaveList => (SAVE_LIST_KEYS, FILE_NAME_CONTEXTS, &[false]),
-            HelpList::SpeedEntry => (SPEED_ENTRY_KEYS, SPEED_ENTRY_CONTEXTS, &[false]),
-            HelpList::MidiVoices => (MIDI_VOICES_KEYS, MIDI_IMPORT_CONTEXTS, &[false]),
-            HelpList::MidiStepsPerBeat => {
-                (MIDI_STEPS_PER_BEAT_KEYS, MIDI_IMPORT_CONTEXTS, &[false])
-            }
-            HelpList::MidiPrograms => (MIDI_PROGRAMS_KEYS, MIDI_IMPORT_CONTEXTS, &[false]),
-            HelpList::MidiDrumKit => (MIDI_DRUM_KIT_KEYS, MIDI_IMPORT_CONTEXTS, &[false]),
-            HelpList::MidiReview => (MIDI_REVIEW_KEYS, MIDI_IMPORT_CONTEXTS, &[false]),
-        };
-    let lookup = Lookup {
-        keymap,
-        contexts,
-        selecting,
+    let (entries, contexts, selecting, is_a_pane): (
+        &[Entry],
+        &'static [KeyContext],
+        &'static [bool],
+        bool,
+    ) = match list {
+        HelpList::Phrase => (PHRASE_KEYS, PHRASE_CONTEXTS, &[false, true], true),
+        HelpList::Chain => (CHAIN_KEYS, REFERENCE_CONTEXTS, &[false, true], true),
+        HelpList::Song => (SONG_KEYS, REFERENCE_CONTEXTS, &[false, true], true),
+        HelpList::CartView => (CART_VIEW_KEYS, CLAIM_TEXT_CONTEXTS, &[false], true),
+        HelpList::Log => (LOG_KEYS, NAVIGATION_CONTEXTS, &[false], true),
+        HelpList::OpenList => (OPEN_LIST_KEYS, NAVIGATION_CONTEXTS, &[false], false),
+        HelpList::SaveList => (SAVE_LIST_KEYS, FILE_NAME_CONTEXTS, &[false], false),
+        HelpList::SpeedEntry => (SPEED_ENTRY_KEYS, SPEED_ENTRY_CONTEXTS, &[false], false),
+        HelpList::MidiVoices => (MIDI_VOICES_KEYS, MIDI_IMPORT_CONTEXTS, &[false], false),
+        HelpList::MidiStepsPerBeat => (
+            MIDI_STEPS_PER_BEAT_KEYS,
+            MIDI_IMPORT_CONTEXTS,
+            &[false],
+            false,
+        ),
+        HelpList::MidiPrograms => (MIDI_PROGRAMS_KEYS, MIDI_IMPORT_CONTEXTS, &[false], false),
+        HelpList::MidiDrumKit => (MIDI_DRUM_KIT_KEYS, MIDI_IMPORT_CONTEXTS, &[false], false),
+        HelpList::MidiReview => (MIDI_REVIEW_KEYS, MIDI_IMPORT_CONTEXTS, &[false], false),
     };
-    entries
-        .iter()
-        .map(|entry| (entry.name(), lookup.entry_keys(&entry.keys)))
-        .filter(|(_, keys)| !keys.is_empty())
-        .collect()
+    let pane = Lookup {
+        keymap,
+        bound: Bound::In {
+            contexts,
+            selecting,
+        },
+    };
+    let mut lines = pane.lines(entries);
+    if is_a_pane {
+        let anywhere = Lookup {
+            keymap,
+            bound: Bound::Anywhere,
+        };
+        lines.push((ANYWHERE.into(), Vec::new()));
+        lines.extend(anywhere.lines(ANYWHERE_KEYS));
+    }
+    lines
 }
 
 fn laid_out(entries: &[(Cow<'static, str>, Vec<String>)], area: Area) -> Vec<Placed> {
@@ -497,10 +572,14 @@ fn laid_out(entries: &[(Cow<'static, str>, Vec<String>)], area: Area) -> Vec<Pla
             return lines
                 .into_iter()
                 .enumerate()
-                .map(|(index, line)| Placed {
-                    column: area.column + index / area.rows * (width + COLUMN_GAP),
-                    row: area.row + index % area.rows,
-                    line,
+                .map(|(index, line)| {
+                    let column = area.column + index / area.rows * (width + COLUMN_GAP);
+                    Placed {
+                        column,
+                        row: area.row + index % area.rows,
+                        keys_column: column + keys_offset(&line, width),
+                        line,
+                    }
                 })
                 .collect();
         }
@@ -508,20 +587,48 @@ fn laid_out(entries: &[(Cow<'static, str>, Vec<String>)], area: Area) -> Vec<Pla
     }
 }
 
+fn keys_offset(line: &Line, width: usize) -> usize {
+    match &line.name {
+        Some(name) => name_offset(name),
+        None => NAME_WIDTH.min(width.saturating_sub(line.keys.chars().count())),
+    }
+}
+
+fn name_offset(name: &str) -> usize {
+    NAME_WIDTH.max(name.chars().count() + 1)
+}
+
 fn wrapped(name: &str, keys: &[String], width: usize) -> Vec<Line> {
     let width = width.max(1);
+    let width_beside_name = (width + NAME_WIDTH).saturating_sub(name_offset(name));
+    let line_width = |rows: &Vec<String>| {
+        if rows.is_empty() {
+            width_beside_name
+        } else {
+            width
+        }
+    };
     let mut rows: Vec<String> = Vec::new();
     let mut row = String::new();
     for key in keys {
         let mut key: Vec<char> = key.chars().collect();
-        while key.len() > width {
+        let fits_on_a_row_of_its_own = key.len() <= width + NAME_WIDTH;
+        if key.len() > line_width(&rows) && fits_on_a_row_of_its_own {
+            if !row.is_empty() || rows.is_empty() {
+                rows.push(std::mem::take(&mut row));
+            }
+            rows.push(key.into_iter().collect());
+            continue;
+        }
+        while key.len() > line_width(&rows) {
             if !row.is_empty() {
                 rows.push(std::mem::take(&mut row));
             }
-            rows.push(key.drain(..width).collect());
+            let taken = line_width(&rows);
+            rows.push(key.drain(..taken).collect());
         }
         let needed = row.chars().count() + KEY_GAP.len() + key.len();
-        if !row.is_empty() && needed > width {
+        if !row.is_empty() && needed > line_width(&rows) {
             rows.push(std::mem::take(&mut row));
         }
         if !row.is_empty() {
@@ -529,7 +636,7 @@ fn wrapped(name: &str, keys: &[String], width: usize) -> Vec<Line> {
         }
         row.extend(key);
     }
-    if !row.is_empty() {
+    if !row.is_empty() || rows.is_empty() {
         rows.push(row);
     }
     rows.into_iter()
@@ -575,6 +682,55 @@ mod tests {
                 name: Some("ACTION 59".to_owned()),
                 keys: "F59".to_owned()
             }
+        );
+    }
+
+    #[test]
+    fn a_name_longer_than_the_name_column_moves_its_first_keys_right() {
+        let keys = vec!["^SHIFT+E".to_owned(), "SHIFT+F8".to_owned()];
+
+        assert_eq!(
+            wrapped("PICOTRON EXPORT", &keys, 13),
+            [
+                Line {
+                    name: Some("PICOTRON EXPORT".to_owned()),
+                    keys: "^SHIFT+E".to_owned()
+                },
+                Line {
+                    name: None,
+                    keys: "SHIFT+F8".to_owned()
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_long_names_key_that_cannot_follow_it_starts_the_next_line() {
+        let keys = vec!["SHIFT+SPACE".to_owned()];
+
+        assert_eq!(
+            wrapped("CLEAR MUTES AND SOLOS", &keys, 13),
+            [
+                Line {
+                    name: Some("CLEAR MUTES AND SOLOS".to_owned()),
+                    keys: String::new()
+                },
+                Line {
+                    name: None,
+                    keys: "SHIFT+SPACE".to_owned()
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_heading_with_no_keys_takes_one_line() {
+        assert_eq!(
+            wrapped("ANYWHERE", &[], 41),
+            [Line {
+                name: Some("ANYWHERE".to_owned()),
+                keys: String::new()
+            }]
         );
     }
 

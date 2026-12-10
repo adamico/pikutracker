@@ -79,12 +79,9 @@ fn help_names(app: &App) -> Vec<String> {
 }
 
 fn help_names_over(app: &App, area: Area) -> Vec<String> {
-    area_lines(app, area)
+    help_entries(app, area)
         .into_iter()
-        .skip(1)
-        .map(|line| line.chars().take(NAME_COLUMNS).collect::<String>())
-        .map(|name| name.trim().to_owned())
-        .filter(|name| !name.is_empty())
+        .map(|(name, _)| name)
         .collect()
 }
 
@@ -107,13 +104,73 @@ fn help_lines(app: &App) -> Vec<String> {
 }
 
 fn help_lines_over(app: &App, area: Area) -> Vec<String> {
+    help_entries(app, area)
+        .into_iter()
+        .map(|(name, keys)| {
+            if keys.is_empty() {
+                name
+            } else {
+                format!("{name} {keys}")
+            }
+        })
+        .collect()
+}
+
+fn help_entries(app: &App, area: Area) -> Vec<(String, String)> {
     let slot = area_lines(app, area);
     assert_eq!(slot[0], "HELP", "{slot:#?}");
-    slot.into_iter()
-        .skip(1)
-        .filter(|line| !line.is_empty())
-        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
-        .collect()
+    let rows = &slot[1..];
+    let mut entries: Vec<(String, String)> = Vec::new();
+    for column in help_columns(rows, area.width) {
+        for row in column.into_iter().filter(|row| !row.is_empty()) {
+            let name_part: String = row.chars().take(NAME_COLUMNS).collect();
+            if row.starts_with(' ') {
+                let keys = row.trim();
+                if let Some((_, previous)) = entries.last_mut().filter(|_| !keys.is_empty()) {
+                    if !previous.is_empty() {
+                        previous.push('/');
+                    }
+                    previous.push_str(keys);
+                }
+                continue;
+            }
+            let chars: Vec<char> = row.chars().collect();
+            let (name, keys) = if chars.len() <= NAME_COLUMNS || chars[NAME_COLUMNS - 1] == ' ' {
+                (
+                    name_part.trim().to_owned(),
+                    row.chars().skip(NAME_COLUMNS).collect::<String>(),
+                )
+            } else {
+                let row = row.trim_end();
+                let split = row.rfind(' ').unwrap_or(row.len());
+                (row[..split].to_owned(), row[split..].to_owned())
+            };
+            entries.push((name, keys.trim().to_owned()));
+        }
+    }
+    entries
+}
+
+fn help_columns(rows: &[String], width: usize) -> Vec<Vec<String>> {
+    let column_width = width.div_ceil(2) - 1;
+    let two_columns = column_width >= NAME_COLUMNS + 8
+        && rows
+            .iter()
+            .all(|row| row.chars().nth(column_width).is_none_or(|ch| ch == ' '));
+    if !two_columns {
+        return vec![rows.to_vec()];
+    }
+    let part = |skip: usize, take: usize| -> Vec<String> {
+        rows.iter()
+            .map(|row| {
+                let part: String = row.chars().skip(skip).take(take).collect();
+                part.trim_end().to_owned()
+            })
+            .collect()
+    };
+    let left = part(0, column_width);
+    let right = part(column_width + 1, width);
+    vec![left, right]
 }
 
 fn keys_of<'a>(lines: &'a [String], name: &str) -> Option<&'a str> {
@@ -251,42 +308,219 @@ fn help_shows_a_key_rebound_in_config_ron_instead_of_the_presets_key() {
     );
 }
 
+const ANYWHERE: &str = "ANYWHERE";
+
+type InThePane = fn(&str) -> App;
+
+const PANES: [(InThePane, Area); 5] = [
+    (in_the_phrase_pane, layout::RIGHT_SLOT),
+    (in_the_chain_pane, layout::RIGHT_SLOT),
+    (in_the_song_pane, layout::RIGHT_SLOT),
+    (in_the_cart_view, layout::LEFT_AREA),
+    (in_the_log, layout::LEFT_AREA),
+];
+
+fn with_help_on_each_pane(mut check: impl FnMut(&str, Vec<(String, String)>)) {
+    for config in [PC_TRACKER, M8_STYLE] {
+        for (in_the_pane, area) in PANES {
+            let mut app = in_the_pane(config);
+            app.apply(Action::ToggleHelp);
+            check(config, help_entries(&app, area));
+        }
+    }
+}
+
+fn anywhere_section(entries: &[(String, String)]) -> &[(String, String)] {
+    let heading = entries
+        .iter()
+        .position(|(name, _)| name == ANYWHERE)
+        .unwrap_or_else(|| panic!("no {ANYWHERE} in {entries:#?}"));
+    &entries[heading + 1..]
+}
+
 #[test]
-fn help_leaves_out_the_keys_that_work_anywhere() {
-    let panes: [fn(&str) -> App; 3] = [in_the_phrase_pane, in_the_chain_pane, in_the_song_pane];
-    for (config, in_the_pane) in [PC_TRACKER, M8_STYLE]
+fn help_ends_each_pane_list_with_the_anywhere_keys_in_the_keymaps_order() {
+    let expected = anywhere_names();
+    with_help_on_each_pane(|config, entries| {
+        let section = anywhere_section(&entries);
+        let heading = entries.len() - section.len() - 1;
+        assert_eq!(entries[heading].1, "", "{entries:#?}");
+        assert_eq!(entries[heading - 1].0, "PREVIOUS PANE", "{entries:#?}");
+        let names: Vec<String> = section.iter().map(|(name, _)| name.clone()).collect();
+        assert_eq!(names, expected, "{config} {entries:#?}");
+    });
+}
+
+fn anywhere_names() -> Vec<String> {
+    anywhere_keys(["", "", ""])
         .into_iter()
-        .flat_map(|config| panes.map(|in_the_pane| (config, in_the_pane)))
-    {
-        let mut app = in_the_pane(config);
+        .map(|(name, _)| name)
+        .collect()
+}
+
+fn anywhere_keys(toggles: [&str; 3]) -> Vec<(String, String)> {
+    let [cart, log, help] = toggles;
+    [
+        ("NEW", "^N"),
+        ("OPEN", "^O"),
+        ("SAVE", "^S"),
+        ("SAVE AS", "^SHIFT+S"),
+        ("IMPORT", "^I"),
+        ("EXPORT", "^E"),
+        ("PICOTRON EXPORT", "^SHIFT+E"),
+        ("PURGE UNUSED", "^SHIFT+P"),
+        ("QUIT", "^Q"),
+        ("CART", cart),
+        ("LOG", log),
+        ("HELP", help),
+        ("MUTE", "F1/F2/F3/F4"),
+        ("SOLO", "SHIFT+F1/SHIFT+F2/SHIFT+F3/SHIFT+F4"),
+        ("CLEAR MUTES AND SOLOS", "F9"),
+        ("FOLLOW", "F10"),
+        ("PLAY SONG", "SHIFT+SPACE"),
+    ]
+    .map(|(name, keys)| (name.to_owned(), keys.to_owned()))
+    .to_vec()
+}
+
+#[test]
+fn help_names_each_anywhere_key_by_the_presets_active_key() {
+    with_help_on_each_pane(|config, entries| {
+        let expected = if config == M8_STYLE {
+            anywhere_keys(["X+T", "X+L", "X+H"])
+        } else {
+            anywhere_keys(["^T", "^L", "^H"])
+        };
+        assert_eq!(anywhere_section(&entries), expected, "{config}");
+    });
+}
+
+#[test]
+fn help_shows_a_picotron_export_key_rebound_in_config_ron() {
+    for (in_the_pane, area) in PANES {
+        let mut app = in_the_pane(r#"(version: 1, keys: {"PicotronExport": "Ctrl+Alt+P"})"#);
 
         app.apply(Action::ToggleHelp);
 
-        let lines = help_lines(&app);
-        let anywhere = [
-            "NEW",
-            "OPEN",
-            "SAVE",
-            "SAVE AS",
-            "IMPORT",
-            "EXPORT",
-            "PICOTRON EXPORT",
-            "QUIT",
-            "CART",
-            "LOG",
-            "HELP",
-            "MUTE",
-            "SOLO",
-            "FOLLOW",
-            "PLAY SONG",
-        ];
-        let names = help_names(&app);
-        for name in anywhere {
-            assert_eq!(keys_of(&lines, name), None, "{name} in {lines:#?}");
+        let entries = help_entries(&app, area);
+        let picotron_export: Vec<&String> = entries
+            .iter()
+            .filter(|(name, _)| name == "PICOTRON EXPORT")
+            .map(|(_, keys)| keys)
+            .collect();
+        assert_eq!(picotron_export, ["^ALT+P"], "{entries:#?}");
+        assert!(
+            entries.iter().all(|(_, keys)| keys != "^SHIFT+E"),
+            "{entries:#?}"
+        );
+    }
+}
+
+#[test]
+fn help_lists_an_anywhere_key_even_where_the_pane_binds_the_same_key() {
+    let mut app = in_the_cart_view(r#"(version: 1, keys: {"SuggestClaim": "Ctrl+S"})"#);
+
+    app.apply(Action::ToggleHelp);
+
+    let entries = help_entries(&app, layout::LEFT_AREA);
+    let save = anywhere_section(&entries)
+        .iter()
+        .find(|(name, _)| name == "SAVE")
+        .map(|(_, keys)| keys.as_str());
+    assert_eq!(save, Some("^S"), "{entries:#?}");
+}
+
+#[test]
+fn help_lists_mute_and_solo_once_each_with_the_keys_of_all_four_tracks() {
+    with_help_on_each_pane(|config, entries| {
+        for (group, keys) in [
+            ("MUTE", "F1/F2/F3/F4"),
+            ("SOLO", "SHIFT+F1/SHIFT+F2/SHIFT+F3/SHIFT+F4"),
+        ] {
+            let shown: Vec<&str> = entries
+                .iter()
+                .filter(|(name, _)| name == group)
+                .map(|(_, keys)| keys.as_str())
+                .collect();
+            assert_eq!(shown, [keys], "{config} {entries:#?}");
+        }
+    });
+}
+
+#[test]
+fn tune_name_and_the_song_row_marks_stay_out_of_the_anywhere_section() {
+    let song_only = ["LOOP START", "LOOP BACK", "STOP", "TUNE NAME"];
+    with_help_on_each_pane(|config, entries| {
+        let section = anywhere_section(&entries);
+        for name in song_only {
             assert!(
-                !names.iter().any(|shown| shown == name),
-                "{name} in {names:#?}"
+                section.iter().all(|(shown, _)| shown != name),
+                "{name} in {config} {section:#?}"
             );
+        }
+    });
+    let mut app = in_the_song_pane(PC_TRACKER);
+    app.apply(Action::ToggleHelp);
+    let names = help_names(&app);
+    let heading = names.iter().position(|name| name == ANYWHERE).unwrap();
+    for name in song_only {
+        assert!(
+            names[..heading].iter().any(|shown| shown == name),
+            "{name} in {names:#?}"
+        );
+    }
+}
+
+#[test]
+fn help_for_an_overlay_lists_no_anywhere_keys() {
+    let overlays: [(App, Area); 8] = [
+        (
+            with_a_list_open(PC_TRACKER, Action::OpenProject),
+            layout::LEFT_AREA,
+        ),
+        (
+            with_a_list_open(PC_TRACKER, Action::SaveAs),
+            layout::LEFT_AREA,
+        ),
+        (
+            {
+                let mut app = in_the_song_pane(PC_TRACKER);
+                apply(&mut app, &[Action::ToggleHelp, Action::ChangeSpeed]);
+                app
+            },
+            layout::RIGHT_SLOT,
+        ),
+        (
+            in_the_midi_import_dialog(PC_TRACKER, &[]),
+            layout::RIGHT_SLOT,
+        ),
+        (
+            in_the_midi_import_dialog(PC_TRACKER, &TO_STEPS_PER_BEAT),
+            layout::RIGHT_SLOT,
+        ),
+        (
+            in_the_midi_import_dialog(PC_TRACKER, &TO_PROGRAMS),
+            layout::RIGHT_SLOT,
+        ),
+        (
+            in_the_midi_import_dialog(PC_TRACKER, &TO_DRUMS),
+            layout::LEFT_AREA,
+        ),
+        (
+            in_the_midi_import_dialog(PC_TRACKER, &TO_REVIEW),
+            layout::RIGHT_SLOT,
+        ),
+    ];
+    for (mut app, area) in overlays {
+        if area_lines(&app, area)[0] != "HELP" {
+            app.apply(Action::ToggleHelp);
+        }
+        let entries = help_entries(&app, area);
+        for (name, keys) in &entries {
+            assert_ne!(name, ANYWHERE, "{entries:#?}");
+            let anywhere = anywhere_names().contains(name);
+            let midi_import = name == "IMPORT" && keys == "ENTER";
+            assert!(!anywhere || midi_import, "{name} in {entries:#?}");
         }
     }
 }
@@ -409,6 +643,7 @@ fn help_lists_the_song_panes_pc_tracker_keys() {
             ("MOVE", "ARROWS"),
             ("JUMP", "ALT+UP/ALT+DOWN"),
             ("DIGIT", "0-F"),
+            ("SELECT JUMP", "ALT+SHIFT+UP/ALT+SHIFT+DOWN"),
             ("CLONE", "^D"),
             ("DEEP CLONE", "^SHIFT+D"),
             ("NEW UNUSED", "^SHIFT+N"),
