@@ -169,9 +169,11 @@ impl std::ops::RemAssign<f64> for Phase {
     }
 }
 
+pub(crate) const PHASER_SECOND_WAVE: (u32, u32) = (127, 128);
+
 fn second_wave_ratio(instrument: u8, detune: u8) -> (u32, u32) {
     match (instrument, detune) {
-        (INST_PHASER, 0) => (127, 128),
+        (INST_PHASER, 0) => PHASER_SECOND_WAVE,
         (INST_PHASER, 1) => (125, 128),
         (INST_PHASER, _) => (254, 128),
         (INST_NOISE, _) => (0, 1),

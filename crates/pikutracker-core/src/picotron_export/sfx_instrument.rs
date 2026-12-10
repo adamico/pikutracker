@@ -1,6 +1,6 @@
 use super::instruments::{
     EXACT, ExactTable, FIRST_OSCILLATOR_NODE, FULL_VOLUME, HALF_VOLUME, LOUDEST_VOLUME, NOISE_TUNE,
-    ONE_ENTRY, Oscillator, PHASER_DETUNE, ROOT_NODE, Wavetable, built_in_instrument, exact, node,
+    ONE_ENTRY, Oscillator, PHASER_BEND, ROOT_NODE, Wavetable, built_in_instrument, exact, node,
     noise_note_volume, write_descriptor, write_exact_descriptor, write_oscillator,
 };
 use super::losses::{LostPart, filter_names};
@@ -86,7 +86,7 @@ const PHASER_OSCILLATORS: [Oscillator; 2] = [
     },
     Oscillator {
         wavetable: Wavetable::Phaser,
-        detune: PHASER_DETUNE,
+        bend: PHASER_BEND,
         volume: HALF_VOLUME,
         ..EXACT
     },

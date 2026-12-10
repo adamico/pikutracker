@@ -5,7 +5,7 @@ mod sfx_instrument;
 mod translate;
 
 pub use instruments::{
-    BUILT_IN_INSTRUMENTS, BuiltInInstrument, Detune, ExactTable, Oscillator, Wavetable,
+    BUILT_IN_INSTRUMENTS, Bend, BuiltInInstrument, ExactTable, Oscillator, Wavetable,
     built_in_instrument,
 };
 pub use losses::{InstrumentLoss, LostPart, PicotronLoss};
