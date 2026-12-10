@@ -98,7 +98,8 @@ These choices were made when SFX Instruments were to be rebuilt instead of writt
   - The SFX Instrument's filters are dropped and named as the filter loss names them, after the effects.
   - Notes past the 16th are dropped and named last, as `NOTES PAST 16`, when its loop ends past the 16th note or, without a loop, an audible note lies past it. A loop starting before the 17th note is cut to end after the 16th; one starting later is dropped with its notes, and the instrument falls silent after the 16th.
   - An SFX Instrument with no audible note is rebuilt silent and has no loss, as PICO-8 plays it silent too.
-  - An SFX Instrument with a Speed above 16 is still a placeholder, as Picotron steps it at a rate not yet measured; the owner is to measure it by ear.
+  - A Speed above 16 is carried by the step lengths heard above SPD 16 (below). The owner approved the mapping: a Speed P from 17 to 48 is written as SPD (P + 16) / 2, exact for even P, and from 48 to 176 as SPD 32 + (P − 48) / 4, exact when P is a multiple of 4. Any other P gets the SPD from 16 to 64 whose step is nearest P Ticks, the lower one on a tie, so 17 plays as SPD 16, and anything above 176 as SPD 64. SPD above 64 is unheard, so it is never written. A Speed that isn't exact is named `SPEED`, after the filters and before `NOTES PAST 16`. An exact Speed logs nothing.
+  - Only Waveform Instruments are still placeholders.
 
 The owner played a probe Picotron Cart in Picotron 0.3.0d, one pattern per check, each instrument holding one note against a written-out reference where one could be written ([#155](https://github.com/adamico/pikutracker/issues/155)). It found:
 
