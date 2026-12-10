@@ -695,3 +695,42 @@ fn fades_in_an_instrument_whose_16th_note_would_glide_past_the_last_value_play_p
         assert_heard(&heard(&image, BASS, 17), &expected);
     }
 }
+
+fn two_notes_heard_at(speed: u8, step_ticks: usize) {
+    let sfx = sfx_instrument(&[note(24, SQUARE, 7), note(31, SQUARE, 4)], speed, 0, 0);
+
+    let image = exported_image(playing_bass(sfx));
+
+    assert_heard(
+        &heard(&image, BASS, 3 * step_ticks),
+        &repeated(&[(0.0, 1.0), (7.0, 4.0 / 7.0), (0.0, 0.0)], step_ticks),
+    );
+}
+
+#[test]
+fn an_sfx_instrument_at_an_even_speed_up_to_48_steps_exactly_at_its_speed() {
+    for speed in [18, 20, 32, 48] {
+        two_notes_heard_at(speed, usize::from(speed));
+    }
+}
+
+#[test]
+fn an_sfx_instrument_at_a_multiple_of_4_up_to_176_steps_exactly_at_its_speed() {
+    for speed in [52, 112, 176] {
+        two_notes_heard_at(speed, usize::from(speed));
+    }
+}
+
+#[test]
+fn any_other_speed_steps_at_the_nearest_step_length_picotron_plays() {
+    for (speed, step_ticks) in [
+        (17, 16),
+        (19, 18),
+        (51, 52),
+        (53, 52),
+        (200, 176),
+        (255, 176),
+    ] {
+        two_notes_heard_at(speed, step_ticks);
+    }
+}

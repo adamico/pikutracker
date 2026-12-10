@@ -173,7 +173,7 @@ fn a_fully_carried_sfx_instrument_logs_nothing_and_a_partly_carried_one_names_wh
             "INSTRUMENT 8 FUZZ LOSES NOIZ ENTER GO TO NOTE",
             "INSTRUMENT A WOBBLE LOSES VIBRATO ENTER GO TO NOTE",
             "INSTRUMENT B WAVE IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
-            "INSTRUMENT C SLOW IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
+            "INSTRUMENT C SLOW LOSES SPEED ENTER GO TO NOTE",
             "INSTRUMENT D LONG LOSES NOTES PAST 16 ENTER GO TO NOTE",
         ]
     );
@@ -607,4 +607,34 @@ fn a_song_too_big_for_a_cart_is_refused_though_each_tune_fits() {
         "{shown}"
     );
     assert_eq!(log_lines(&app), expected);
+}
+
+#[test]
+fn an_exact_speed_above_16_logs_nothing() {
+    for speed in [20, 48, 112, 176] {
+        let mut project = playing_bass(&[note(24, 0, 7)], 0);
+        project.set_custom_instrument(
+            9,
+            sfx_named("BASS", &[note(24, 0, 7)], speed, Filters::default()),
+        );
+
+        let app = exported_in_app(project);
+
+        assert!(log_items(&app).is_empty(), "{speed}: {:?}", log_items(&app));
+    }
+}
+
+#[test]
+fn speed_is_named_after_the_filters_and_before_the_notes_past_16() {
+    let mut noiz = Filters::default();
+    noiz.set_noiz(true);
+    let mut project = project_playing(&[(0, &[note(24, 9, 5)])], &[[Some(0), None, None, None]]);
+    project.set_custom_instrument(9, sfx_named("BASS", &[note(24, 0, 7); 17], 201, noiz));
+
+    let app = exported_in_app(project);
+
+    assert_eq!(
+        log_items(&app),
+        ["INSTRUMENT 9 BASS LOSES NOIZ, SPEED, NOTES PAST 16 ENTER GO TO NOTE"]
+    );
 }

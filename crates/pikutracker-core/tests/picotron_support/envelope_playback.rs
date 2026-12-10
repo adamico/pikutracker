@@ -4,7 +4,7 @@ use pikutracker_core::picotron_cart::{
 
 const ASSUMED_ENVELOPE_FULL_SCALE: f32 = 255.0;
 const HEARD_FULL_TUNE_RANGE: (u8, u8) = (0x80, 0x7F);
-const HEARD_LONGEST_SPEED: u8 = 16;
+const HEARD_LONGEST_SPEED: u8 = 64;
 const NODE_BYTES: usize = 0x20;
 const KIND_BYTE: usize = 0x01;
 const WAVETABLE_SHIFT: u8 = 4;
@@ -32,6 +32,15 @@ fn assumed_entry(wave: f32, entries: u8) -> usize {
 
 fn assumed_scaled_by_its_parents_volume(volume: f32, parent_volume: f32, parent_full: f32) -> f32 {
     volume * parent_volume / parent_full
+}
+
+fn heard_step_ticks(speed: u8) -> usize {
+    let speed = usize::from(speed);
+    match speed {
+        0..=16 => speed,
+        17..=32 => 2 * speed - 16,
+        _ => 4 * speed - 80,
+    }
 }
 
 fn assumed_loops(envelope: &PicotronEnvelope) -> bool {
@@ -188,7 +197,7 @@ fn is_signed(knob: PicotronKnob, parameter: PicotronParameter) -> bool {
 fn level_at(envelope: &PicotronEnvelope, tick: usize) -> f32 {
     assert_eq!(envelope.kind, PicotronEnvelope::DATA);
     assert!((1..=HEARD_LONGEST_SPEED).contains(&envelope.speed));
-    let speed = usize::from(envelope.speed);
+    let speed = heard_step_ticks(envelope.speed);
     let index = wrapped(envelope, usize::from(envelope.start_index) + tick / speed);
     let value = value_at(envelope, index);
     if envelope.flags & PicotronEnvelope::LERP == 0 {

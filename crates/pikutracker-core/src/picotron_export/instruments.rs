@@ -327,7 +327,8 @@ const NOISE_INSTRUMENT: u8 = 6;
 const PHASER_INSTRUMENT: u8 = 7;
 const WAVE_ON_ENTRIES: [u8; 6] = [2, 45, 88, 130, 173, 216];
 const FULL_WAVE_RANGE: (u8, u8) = (0x00, 0xFF);
-const LONGEST_EXACT_SPEED: u8 = 16;
+const LONGEST_SPD_OF_ITS_OWN_TICKS: u8 = 16;
+const LONGEST_HEARD_SPD: u8 = 64;
 const FULL_TUNE_RANGE: (i8, i8) = (-128, 127);
 const ENVELOPE_LEVELS: f32 = 255.0;
 const SILENT_LEVEL: u8 = 0;
@@ -432,6 +433,26 @@ const EFFECT_NAMES: [(u8, &str); 7] = [
     (FX_ARP_SLOW, "ARP SLOW"),
 ];
 const NOTES_PAST_WHAT_FITS: &str = "NOTES PAST 16";
+const SPEED_PART: &str = "SPEED";
+
+fn step_ticks(spd: u8) -> u16 {
+    let spd = u16::from(spd);
+    match spd {
+        0..=16 => spd,
+        17..=32 => 2 * spd - 16,
+        _ => 4 * spd - 80,
+    }
+}
+
+fn envelope_speed(speed: u8) -> (u8, bool) {
+    if speed <= LONGEST_SPD_OF_ITS_OWN_TICKS {
+        return (speed.max(1), true);
+    }
+    let spd = (LONGEST_SPD_OF_ITS_OWN_TICKS..=LONGEST_HEARD_SPD)
+        .min_by_key(|&spd| step_ticks(spd).abs_diff(u16::from(speed)))
+        .unwrap_or(LONGEST_HEARD_SPD);
+    (spd, step_ticks(spd) == u16::from(speed))
+}
 
 fn without_dropped_effect(note: CartNote) -> CartNote {
     if is_carried(note.effect) {
@@ -578,6 +599,7 @@ fn lost_parts(
     sfx: Sfx<'_>,
     kept: &[CartNote],
     carried: &[CartNote],
+    exact_speed: bool,
     cut: bool,
 ) -> Vec<&'static str> {
     let effects = EFFECT_NAMES.into_iter().filter_map(|(effect, name)| {
@@ -590,14 +612,16 @@ fn lost_parts(
     });
     effects
         .chain(filter_names(filters_of(sfx)))
+        .chain((!exact_speed).then_some(SPEED_PART))
         .chain(cut.then_some(NOTES_PAST_WHAT_FITS))
         .collect()
 }
 
 pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<RebuiltSfxInstrument> {
-    if sfx.is_waveform_instrument() || sfx.speed() > LONGEST_EXACT_SPEED {
+    if sfx.is_waveform_instrument() {
         return None;
     }
+    let (spd, exact_speed) = envelope_speed(sfx.speed());
     let notes: Vec<CartNote> = (0..SFX_NOTES).map(|index| sfx.note(index)).collect();
     let fits = PicotronEnvelope::VALUES as u8;
     let loops = sfx.loop_start() < sfx.loop_end();
@@ -618,7 +642,7 @@ pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<RebuiltSfxInstrument> {
     let loop_points =
         (loops && sfx.loop_start() < fits).then(|| (sfx.loop_start(), sfx.loop_end().min(fits)));
     let fades = written_fades(&mut notes, loop_points);
-    let lost = lost_parts(sfx, kept, &notes, cut);
+    let lost = lost_parts(sfx, kept, &notes, exact_speed, cut);
     let audible: Vec<CartNote> = notes
         .iter()
         .copied()
@@ -629,7 +653,7 @@ pub fn rebuilt_sfx_instrument(sfx: Sfx<'_>) -> Option<RebuiltSfxInstrument> {
         std::array::from_fn(|index| notes.get(index).map_or(0, |&note| level(note)))
     };
     let envelope = |values| {
-        let mut envelope = PicotronEnvelope::data(values, sfx.speed().max(1));
+        let mut envelope = PicotronEnvelope::data(values, spd);
         if let Some((start, end)) = loop_points {
             envelope.loop_start = start;
             envelope.loop_end = end;
