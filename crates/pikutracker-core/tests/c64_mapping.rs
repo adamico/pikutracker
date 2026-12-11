@@ -55,30 +55,28 @@ fn the_song_is_a_gts5_file_with_one_subtune_of_3_voices_at_ntsc_twice_a_frame_on
 }
 
 #[test]
-fn every_note_plays_one_triangle_instrument_at_full_volume() {
+fn every_note_plays_a_triangle_instrument_held_at_its_sustain_level() {
     let song = exported_song(project_playing(
         &[(0, &[note(12, 3, 2), note(14, 6, 7)])],
         &[[Some(0), None, None, None]],
     ));
 
-    assert_eq!(
-        song.instruments,
-        [GoatInstrument {
-            attack_decay: 0x00,
-            sustain_release: 0xF0,
-            wave_pointer: 1,
-            pulse_pointer: 0,
-            filter_pointer: 0,
-            vibrato_parameter: 0,
-            vibrato_delay: 0,
-            gate_timer: 2,
-            first_wave: 0x09,
-            name: String::new(),
-        }]
-    );
+    let triangle = |sustain_release| GoatInstrument {
+        attack_decay: 0x00,
+        sustain_release,
+        wave_pointer: 1,
+        pulse_pointer: 0,
+        filter_pointer: 0,
+        vibrato_parameter: 0,
+        vibrato_delay: 0,
+        gate_timer: 2,
+        first_wave: 0x09,
+        name: String::new(),
+    };
+    assert_eq!(song.instruments, [triangle(0x40), triangle(0xF0)]);
     assert_eq!(song.wave_table.rows, [(0x11, 0x00), (0xFF, 0x00)]);
     let rows = &song.voice_patterns(0, 0)[0];
-    assert_eq!((rows[0].instrument, rows[1].instrument), (1, 1));
+    assert_eq!((rows[0].instrument, rows[1].instrument), (1, 2));
 }
 
 #[test]

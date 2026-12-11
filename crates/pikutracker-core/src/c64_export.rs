@@ -1,4 +1,5 @@
 mod goat_song;
+mod instruments;
 mod losses;
 mod translate;
 
