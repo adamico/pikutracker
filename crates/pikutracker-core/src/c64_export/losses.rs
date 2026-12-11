@@ -16,6 +16,12 @@ pub(super) struct LostEffect {
     pub(super) place: SongPlace,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct HeldVolume {
+    pub(super) phrase: PhraseId,
+    pub(super) place: SongPlace,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CustomInstrumentLoss {
     Placeholder,
@@ -70,6 +76,10 @@ pub enum C64Loss {
         effects: Vec<&'static str>,
         first_step: SongPlace,
     },
+    HeldVolumes {
+        phrase: PhraseId,
+        first_step: SongPlace,
+    },
     SubstitutedInstrument {
         instrument: u8,
         played_as: u8,
@@ -95,7 +105,7 @@ impl C64Loss {
             Self::UnheardTrack { first_play, .. }
             | Self::TooFast { first_play, .. }
             | Self::Filters { first_play, .. } => *first_play,
-            Self::Effects { first_step, .. } => *first_step,
+            Self::Effects { first_step, .. } | Self::HeldVolumes { first_step, .. } => *first_step,
             Self::SubstitutedInstrument { first_note, .. }
             | Self::FoldedVolume { first_note, .. }
             | Self::CustomInstrument { first_note, .. } => *first_note,
@@ -107,7 +117,8 @@ impl C64Loss {
             Self::UnheardTrack { phrase, .. }
             | Self::TooFast { phrase, .. }
             | Self::Filters { phrase, .. }
-            | Self::Effects { phrase, .. } => Some(*phrase),
+            | Self::Effects { phrase, .. }
+            | Self::HeldVolumes { phrase, .. } => Some(*phrase),
             Self::SubstitutedInstrument { .. }
             | Self::FoldedVolume { .. }
             | Self::CustomInstrument { .. } => None,
@@ -144,6 +155,11 @@ impl fmt::Display for C64Loss {
                 "PHRASE {:02X} LOSES {}",
                 phrase.number(),
                 effects.join(", ")
+            ),
+            Self::HeldVolumes { phrase, .. } => write!(
+                formatter,
+                "PHRASE {:02X} LOSES VOLUME CHANGES ON HELD NOTES",
+                phrase.number()
             ),
             Self::SubstitutedInstrument {
                 instrument,
@@ -201,6 +217,7 @@ pub(super) fn losses(
     project: &Project,
     songs: &[CompiledSong],
     lost_effects: &[LostEffect],
+    held_volumes: &[HeldVolume],
     instrument_losses: Vec<C64Loss>,
 ) -> Vec<C64Loss> {
     let phrase_losses = songs
@@ -219,6 +236,14 @@ pub(super) fn losses(
     });
     losses.extend(filter_losses(project, songs));
     losses.extend(effect_losses(lost_effects));
+    losses.extend(
+        first_in_song_order(held_volumes, |held| held.place, |held| held.phrase)
+            .into_iter()
+            .map(|held| C64Loss::HeldVolumes {
+                phrase: held.phrase,
+                first_step: held.place,
+            }),
+    );
     losses.extend(instrument_losses);
     losses
 }

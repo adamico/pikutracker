@@ -38,6 +38,7 @@ fn loss_item(loss: &C64Loss, hints: &LossHints) -> LogItem {
             .with_hint(&hints.go_to_phrase)
             .in_place(Location::Step(loss.place())),
         C64Loss::Effects { .. }
+        | C64Loss::HeldVolumes { .. }
         | C64Loss::SubstitutedInstrument { .. }
         | C64Loss::FoldedVolume { .. } => item
             .with_hint(&hints.go_to_note)

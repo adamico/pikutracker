@@ -65,6 +65,7 @@ pub fn export(project: &Project, song_name: &str) -> Result<C64Exported, C64Expo
             project,
             &songs,
             &translated.lost_effects,
+            &translated.held_volumes,
             translated.instruments.losses(),
         ),
     })

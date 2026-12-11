@@ -1,7 +1,7 @@
 use super::effects::{self, Arpeggio, Effect, EffectTables};
 use super::goat_song::{EditorInfo, GoatSong, Orderlist, PatternRow, VOICES, written_song_name};
 use super::instruments::{InstrumentTable, Voicing, VoicingUses};
-use super::losses::LostEffect;
+use super::losses::{HeldVolume, LostEffect};
 use super::sfx_instrument::{CustomSounds, custom_sounds};
 use super::timing::{FASTEST_TEMPO, TimedRow, timed_rows};
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
@@ -43,12 +43,14 @@ pub(super) struct Translated {
     pub(super) instruments: InstrumentTable,
     pub(super) played_by: Vec<Option<SfxOrigin>>,
     pub(super) lost_effects: Vec<LostEffect>,
+    pub(super) held_volumes: Vec<HeldVolume>,
 }
 
 #[derive(Default)]
 struct Uses {
     voicings: VoicingUses,
     lost: Vec<LostEffect>,
+    held_volumes: Vec<HeldVolume>,
     customs: CustomSounds,
 }
 
@@ -59,6 +61,16 @@ impl Uses {
             effect: played.note.effect,
             place: played.place,
         });
+    }
+
+    fn keep_volume(&mut self, played: Played, sounding: Sounding) -> u8 {
+        if sounding.volume != played.note.volume {
+            self.held_volumes.push(HeldVolume {
+                phrase: played.phrase,
+                place: played.place,
+            });
+        }
+        sounding.volume
     }
 }
 
@@ -116,6 +128,7 @@ pub(super) fn goat_song(project: &Project, songs: &[CompiledSong], name: &str) -
         instruments,
         played_by: patterns.played_by,
         lost_effects: patterns.uses.lost,
+        held_volumes: patterns.uses.held_volumes,
     }
 }
 
@@ -264,6 +277,7 @@ impl Arpeggiating {
 #[derive(Clone, Copy)]
 struct Sounding {
     pitch: u8,
+    volume: u8,
     moved: bool,
     faded_out: bool,
     arpeggio: Option<Arpeggiating>,
@@ -352,9 +366,10 @@ fn played_row(
     let held = sounding.filter(|sounding| sounding.arpeggio.is_none() && !sounding.faded_out);
     let holds = held.is_some_and(|held| held.pitch == note.pitch);
     let moved = held.is_some_and(|held| held.moved);
-    let after = |moved| {
+    let after = |moved, volume| {
         Some(Sounding {
             pitch: note.pitch,
+            volume,
             moved,
             faded_out: false,
             arpeggio: None,
@@ -365,12 +380,18 @@ fn played_row(
         ..quiet_row(REST)
     };
     match note.effect {
-        FX_VIBRATO if holds => (rest(Some(Effect::Vibrato)), after(true)),
+        FX_VIBRATO if let Some(held) = held.filter(|_| holds) => {
+            let volume = uses.keep_volume(played, held);
+            (rest(Some(Effect::Vibrato)), after(true, volume))
+        }
         FX_VIBRATO => (
             new_note(played, step, Some(Effect::Vibrato), uses),
-            after(true),
+            after(true, note.volume),
         ),
-        FX_SLIDE if holds => (rest(moved.then_some(Effect::Tie)), after(false)),
+        FX_SLIDE if let Some(held) = held.filter(|_| holds) => {
+            let volume = uses.keep_volume(played, held);
+            (rest(moved.then_some(Effect::Tie)), after(false, volume))
+        }
         FX_SLIDE => {
             if let Some(held) = held {
                 let slide = effects::slide(held.pitch, note.pitch, step.ticks - step.rows);
@@ -378,20 +399,31 @@ fn played_row(
                     note: note_byte(note.pitch),
                     ..rest(Some(slide))
                 };
-                (row, after(false))
+                let volume = uses.keep_volume(played, held);
+                (row, after(false, volume))
             } else {
                 uses.lose(played);
-                (new_note(played, step, None, uses), after(false))
+                (
+                    new_note(played, step, None, uses),
+                    after(false, note.volume),
+                )
             }
         }
         FX_DROP if !note.custom => {
             let drop = effects::drop(note.pitch, step.ticks, step.ticks - step.rows - 1);
-            (new_note(played, step, Some(drop), uses), after(true))
+            (
+                new_note(played, step, Some(drop), uses),
+                after(true, note.volume),
+            )
         }
-        FX_FADE_IN => (new_note(played, step, None, uses), after(false)),
+        FX_FADE_IN => (
+            new_note(played, step, None, uses),
+            after(false, note.volume),
+        ),
         FX_FADE_OUT => {
             let faded_out = Sounding {
                 pitch: note.pitch,
+                volume: note.volume,
                 moved: false,
                 faded_out: true,
                 arpeggio: None,
@@ -399,22 +431,27 @@ fn played_row(
             (new_note(played, step, None, uses), Some(faded_out))
         }
         FX_ARP_FAST | FX_ARP_SLOW => {
-            let continues = sounding
-                .and_then(|sounding| sounding.arpeggio)
-                .is_some_and(|before| before.goes_on_into(played));
-            let row = if continues && sounding.is_some_and(|sounding| sounding.pitch == note.pitch)
-            {
-                quiet_row(REST)
-            } else if continues {
-                VoiceRow {
-                    note: note_byte(note.pitch),
-                    ..rest(Some(Effect::Legato))
+            let continued = sounding.filter(|sounding| {
+                sounding
+                    .arpeggio
+                    .is_some_and(|before| before.goes_on_into(played))
+            });
+            let (row, volume) = match continued {
+                Some(before) if before.pitch == note.pitch => {
+                    (quiet_row(REST), uses.keep_volume(played, before))
                 }
-            } else {
-                arpeggio_row(played, step, uses)
+                Some(before) => (
+                    VoiceRow {
+                        note: note_byte(note.pitch),
+                        ..rest(Some(Effect::Legato))
+                    },
+                    uses.keep_volume(played, before),
+                ),
+                None => (arpeggio_row(played, step, uses), note.volume),
             };
             let next = Sounding {
                 pitch: note.pitch,
+                volume,
                 moved: true,
                 faded_out: false,
                 arpeggio: Some(Arpeggiating {
@@ -425,8 +462,14 @@ fn played_row(
             };
             (row, Some(next))
         }
-        _ if holds => (rest(moved.then_some(Effect::Tie)), after(false)),
-        _ => (new_note(played, step, None, uses), after(false)),
+        _ if let Some(held) = held.filter(|_| holds) => {
+            let volume = uses.keep_volume(played, held);
+            (rest(moved.then_some(Effect::Tie)), after(false, volume))
+        }
+        _ => (
+            new_note(played, step, None, uses),
+            after(false, note.volume),
+        ),
     }
 }
 

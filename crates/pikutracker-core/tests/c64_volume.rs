@@ -83,6 +83,35 @@ fn a_held_note_keeps_the_volume_it_started_at() {
 }
 
 #[test]
+fn each_phrase_holding_a_note_at_another_volume_is_one_loss_that_jumps_to_its_first_such_step() {
+    let held_quieter = [note(12, 0, 7), note(12, 0, 5), note(12, 0, 3)];
+    let mut project = project_playing(
+        &[(0, &held_quieter), (1, &[note(14, 0, 4), note(14, 0, 4)])],
+        &[[Some(0), Some(1), None, None], [Some(0), None, None, None]],
+    );
+    project.phrase_mut(PhraseId::new(0)).set_length(3);
+    project.phrase_mut(PhraseId::new(1)).set_length(2);
+    let mut app = exported_in_app(project);
+
+    assert!(
+        status_line(&app).starts_with("! EXPORTED TO MUSIC.SNG: 1 LOSS."),
+        "{}",
+        status_line(&app)
+    );
+    assert_eq!(
+        log_items(&app),
+        ["PHRASE 00 LOSES VOLUME CHANGES ON HELD NOTES ENTER GO TO NOTE"]
+    );
+    app.apply(Action::FocusNext);
+    app.apply(Action::Move(Direction::Down));
+
+    app.apply(Action::Confirm);
+
+    assert_eq!(app.key_context(), KeyContext::PhrasePitch);
+    assert!(pane_text(&app, layout::PHRASE, 0).starts_with("PHRASE 00"));
+}
+
+#[test]
 fn a_song_without_a_note_still_has_instrument_1_for_its_voices_to_start_on() {
     let song = exported_song(one_phrase(&[note(12, 0, 0), note(14, 0, 0)]));
 
