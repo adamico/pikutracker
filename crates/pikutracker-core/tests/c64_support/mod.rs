@@ -11,6 +11,7 @@ pub const REST: u8 = 0xBD;
 pub const KEYOFF: u8 = 0xBE;
 pub const TEMPO: u8 = 0xF;
 pub const THIS_VOICE_ONLY: u8 = 0x80;
+pub const UNTOUCHED_SONG: &[u8] = b"GTS5";
 
 const IDENT: &[u8; 4] = b"GTS5";
 const NAME_BYTES: usize = 32;
@@ -252,23 +253,40 @@ pub fn row(note: u8, instrument: u8, command: u8, data: u8) -> PatternRow {
 pub fn with_c64_target(mut project: Project, path: &str) -> App {
     project.set_c64_target(Some(C64Target {
         path: path.to_owned(),
+        hash: None,
     }));
     App::with_project(project)
 }
 
-pub fn c64_export_requests(app: &mut App) -> Vec<FileRequest> {
+pub fn c64_export_over(app: &mut App, current: &[u8]) -> Vec<FileRequest> {
     app.apply(Action::C64Export);
+    let requests = app.take_file_requests();
+    let [FileRequest::ReadBytes { path }] = &requests[..] else {
+        panic!("expected one read, got {requests:?}");
+    };
+    app.receive_file(FileResponse::BytesRead {
+        path: path.clone(),
+        contents: current.to_vec(),
+    });
     app.take_file_requests()
 }
 
-pub fn c64_export(app: &mut App) -> Vec<u8> {
-    let requests = c64_export_requests(app);
+pub fn c64_export_requests(app: &mut App) -> Vec<FileRequest> {
+    c64_export_over(app, UNTOUCHED_SONG)
+}
+
+pub fn c64_export_into(app: &mut App, current: &[u8]) -> Vec<u8> {
+    let requests = c64_export_over(app, current);
     let [FileRequest::WriteBytes { path, contents }] = &requests[..] else {
         panic!("expected one write, got {requests:?}");
     };
     assert_eq!(*path, in_folder(SONG_NAME));
     app.receive_file(FileResponse::Written { path: path.clone() });
     contents.clone()
+}
+
+pub fn c64_export(app: &mut App) -> Vec<u8> {
+    c64_export_into(app, UNTOUCHED_SONG)
 }
 
 pub fn exported_song(project: Project) -> GoatSong {
