@@ -502,6 +502,7 @@ pub struct PicotronTarget {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct C64Target {
     pub path: String,
+    pub hash: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

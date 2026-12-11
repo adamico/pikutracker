@@ -8,6 +8,7 @@ pub use losses::C64Loss;
 use crate::export::{self, ExportFailure};
 use crate::project::Project;
 use goat_song::SONG_HEADER;
+use sha1::{Digest, Sha1};
 
 pub const C64_SONG_EXTENSION: &str = ".sng";
 
@@ -24,6 +25,13 @@ pub enum C64ExportError {
 
 pub fn is_goattracker_song(bytes: &[u8]) -> bool {
     bytes.starts_with(SONG_HEADER)
+}
+
+pub fn song_hash(bytes: &[u8]) -> String {
+    Sha1::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 pub fn export(project: &Project, song_name: &str) -> Result<C64Exported, C64ExportError> {

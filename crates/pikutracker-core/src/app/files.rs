@@ -1,3 +1,4 @@
+use super::c64_exporting::PendingC64Export;
 use super::file_conversations::Asked;
 use super::messages::Report;
 use super::overlays::Overlay;
@@ -6,7 +7,7 @@ use super::paths::{relative_path, resolved};
 use super::picotron_exporting::PendingPicotronExport;
 use super::{Action, App, Focus};
 use crate::export::Exported;
-use crate::project::{PicotronTarget, Project, TargetCart};
+use crate::project::{C64Target, PicotronTarget, Project, TargetCart};
 use crate::project_file;
 use std::path::{Path, PathBuf};
 
@@ -78,6 +79,7 @@ pub(super) enum Accepted {
     DeletePicotronLeftovers(Box<PendingPicotronExport>),
     OverwritePicotronFiles(Box<PendingPicotronExport>),
     LocatePicotronCart,
+    OverwriteC64Song(Box<PendingC64Export>),
 }
 
 #[derive(Debug)]
@@ -121,6 +123,12 @@ impl LinkedFile for TargetCart {
 }
 
 impl LinkedFile for PicotronTarget {
+    fn path_mut(&mut self) -> &mut String {
+        &mut self.path
+    }
+}
+
+impl LinkedFile for C64Target {
     fn path_mut(&mut self) -> &mut String {
         &mut self.path
     }
@@ -176,6 +184,7 @@ impl App {
                 Asked::PicotronReading => self.finish_reading_picotron_target(path, &contents),
                 Asked::PickingPicotronCart => self.finish_picking_picotron_cart(path, &contents),
                 Asked::PickingC64Song => self.finish_picking_c64_song(path, &contents),
+                Asked::C64Reading => self.finish_reading_c64_target(path, &contents),
                 _ => {}
             },
             (FileResponse::Written { path }, asked) => match asked {
@@ -247,6 +256,7 @@ impl App {
             | Asked::ExportWriting(_)
             | Asked::PicotronReading
             | Asked::PicotronWriting(_)
+            | Asked::C64Reading
             | Asked::C64Writing(_) => {
                 format!("CANNOT EXPORT TO {name}: {reason}")
             }
@@ -417,6 +427,9 @@ impl App {
         if let Some(target) = moved(self.project.picotron_target(), rebased) {
             project.set_picotron_target(Some(target));
         }
+        if let Some(target) = moved(self.project.c64_target(), rebased) {
+            project.set_c64_target(Some(target));
+        }
         project
     }
 
@@ -428,6 +441,10 @@ impl App {
         let saved_picotron = saved.picotron_target().map(|target| target.path.clone());
         if let Some(target) = moved(self.project.picotron_target(), |_| saved_picotron) {
             self.project.set_picotron_target(Some(target));
+        }
+        let saved_c64 = saved.c64_target().map(|target| target.path.clone());
+        if let Some(target) = moved(self.project.c64_target(), |_| saved_c64) {
+            self.project.set_c64_target(Some(target));
         }
     }
 
@@ -476,6 +493,7 @@ impl App {
                             self.write_picotron_target(*pending);
                         }
                         Accepted::LocatePicotronCart => self.browse(Purpose::LocatePicotronCart),
+                        Accepted::OverwriteC64Song(pending) => self.write_c64_target(*pending),
                     }
                 }
             }
