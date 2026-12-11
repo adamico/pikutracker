@@ -43,12 +43,12 @@ pub(crate) const FX_FADE_OUT: u8 = 5;
 pub(crate) const FX_ARP_FAST: u8 = 6;
 pub(crate) const FX_ARP_SLOW: u8 = 7;
 
-const INST_TRIANGLE: u8 = 0;
-const INST_TILTED_SAW: u8 = 1;
-const INST_SAW: u8 = 2;
-const INST_SQUARE: u8 = 3;
-const INST_PULSE: u8 = 4;
-const INST_ORGAN: u8 = 5;
+pub(crate) const INST_TRIANGLE: u8 = 0;
+pub(crate) const INST_TILTED_SAW: u8 = 1;
+pub(crate) const INST_SAW: u8 = 2;
+pub(crate) const INST_SQUARE: u8 = 3;
+pub(crate) const INST_PULSE: u8 = 4;
+pub(crate) const INST_ORGAN: u8 = 5;
 pub(crate) const INST_NOISE: u8 = 6;
 pub(crate) const INST_PHASER: u8 = 7;
 

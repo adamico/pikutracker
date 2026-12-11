@@ -27,6 +27,7 @@ pub(super) struct GoatInstrument {
     pub(super) attack_decay: u8,
     pub(super) sustain_release: u8,
     pub(super) wave_pointer: u8,
+    pub(super) pulse_pointer: u8,
     pub(super) gate_timer: u8,
     pub(super) first_wave: u8,
 }
@@ -78,7 +79,7 @@ impl GoatSong {
                 instrument.attack_decay,
                 instrument.sustain_release,
                 instrument.wave_pointer,
-                0,
+                instrument.pulse_pointer,
                 0,
                 0,
                 0,

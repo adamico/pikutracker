@@ -55,9 +55,9 @@ fn the_song_is_a_gts5_file_with_one_subtune_of_3_voices_at_ntsc_twice_a_frame_on
 }
 
 #[test]
-fn every_note_plays_a_triangle_instrument_held_at_its_sustain_level() {
+fn a_triangle_note_plays_an_instrument_held_at_its_sustain_level() {
     let song = exported_song(project_playing(
-        &[(0, &[note(12, 3, 2), note(14, 6, 7)])],
+        &[(0, &[note(12, 0, 2), note(14, 0, 7)])],
         &[[Some(0), None, None, None]],
     ));
 

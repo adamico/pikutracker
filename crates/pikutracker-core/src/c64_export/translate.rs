@@ -60,8 +60,8 @@ pub(super) fn goat_song(
             restart: 0,
         })],
         instruments: instruments.instruments(),
-        wave_table: InstrumentTable::wave_table(),
-        pulse_table: Vec::new(),
+        wave_table: instruments.wave_table(),
+        pulse_table: instruments.pulse_table(),
         speed_table: Vec::new(),
         patterns: patterns
             .iter()

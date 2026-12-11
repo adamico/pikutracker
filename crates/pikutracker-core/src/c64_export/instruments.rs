@@ -2,6 +2,10 @@ use super::goat_song::GoatInstrument;
 use super::losses::C64Loss;
 use crate::cart::CartNote;
 use crate::project::{MAX_VOLUME, SongPlace, custom_instrument_of_slot};
+use crate::synth::{
+    INST_NOISE, INST_ORGAN, INST_PHASER, INST_PULSE, INST_SAW, INST_SQUARE, INST_TILTED_SAW,
+    INST_TRIANGLE,
+};
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
@@ -9,11 +13,22 @@ const MAX_INSTRUMENTS: usize = 63;
 
 const TRIANGLE_INSTRUMENT: u8 = 0;
 const LOUDEST_SUSTAIN: u32 = 0xF;
-const TRIANGLE_WAVE: [(u8, u8); 2] = [(0x11, 0x00), (0xFF, 0x00)];
+type Row = (u8, u8);
+
+const TABLE_JUMP: u8 = 0xFF;
+const STOP: (u8, u8) = (TABLE_JUMP, 0x00);
+const TRIANGLE_WAVE: [(u8, u8); 2] = [(0x11, 0x00), STOP];
+const SAW_WAVE: [(u8, u8); 2] = [(0x21, 0x00), STOP];
+const PULSE_WAVE: [(u8, u8); 2] = [(0x41, 0x00), STOP];
+const NOISE_WAVE: [(u8, u8); 2] = [(0x81, 0x00), STOP];
+const HALF_WIDTH: [(u8, u8); 2] = [(0x88, 0x00), STOP];
+const PICO_8_PULSE_WIDTH: [(u8, u8); 2] = [(0x85, 0x00), STOP];
+const PHASER_SWEEP: [(u8, u8); 4] = [(0x88, 0x00), (0x20, 0xD0), (0x20, 0x30), (TABLE_JUMP, 0x02)];
 const TRIANGLE: GoatInstrument = GoatInstrument {
     attack_decay: 0x00,
     sustain_release: 0xF0,
     wave_pointer: 1,
+    pulse_pointer: 0,
     gate_timer: 2,
     first_wave: 0x09,
 };
@@ -21,6 +36,88 @@ const TRIANGLE: GoatInstrument = GoatInstrument {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Sound {
     instrument: u8,
+}
+
+impl Sound {
+    fn timbre(self) -> Timbre {
+        let (wave, pulse): (&[Row], &[Row]) = match self.instrument {
+            INST_TILTED_SAW | INST_SAW => (&SAW_WAVE, &[]),
+            INST_SQUARE => (&PULSE_WAVE, &HALF_WIDTH),
+            INST_PULSE => (&PULSE_WAVE, &PICO_8_PULSE_WIDTH),
+            INST_NOISE => (&NOISE_WAVE, &[]),
+            INST_PHASER => (&PULSE_WAVE, &PHASER_SWEEP),
+            INST_TRIANGLE | INST_ORGAN => (&TRIANGLE_WAVE, &[]),
+            _ => (&TRIANGLE_WAVE, &[]),
+        };
+        Timbre {
+            wave: wave.to_vec(),
+            pulse: pulse.to_vec(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Timbre {
+    wave: Vec<(u8, u8)>,
+    pulse: Vec<(u8, u8)>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Table {
+    rows: Vec<(u8, u8)>,
+    placed: Vec<(Vec<(u8, u8)>, u8)>,
+}
+
+impl Table {
+    fn place(&mut self, rows: &[(u8, u8)]) -> u8 {
+        if rows.is_empty() {
+            return 0;
+        }
+        if let Some((_, pointer)) = self.placed.iter().find(|(known, _)| known == rows) {
+            return *pointer;
+        }
+        let offset = u8::try_from(self.rows.len()).expect("table rows fit a byte");
+        self.rows
+            .extend(rows.iter().map(|&(left, right)| match (left, right) {
+                (TABLE_JUMP, 0) => (left, right),
+                (TABLE_JUMP, target) => (left, target + offset),
+                row => row,
+            }));
+        let pointer = offset + 1;
+        self.placed.push((rows.to_vec(), pointer));
+        pointer
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Pointers {
+    wave: u8,
+    pulse: u8,
+}
+
+#[derive(Clone, Debug, Default)]
+struct SoundTables {
+    wave: Table,
+    pulse: Table,
+    pointers: BTreeMap<Sound, Pointers>,
+}
+
+impl SoundTables {
+    fn new(voicings: &[Voicing]) -> Self {
+        let mut tables = Self::default();
+        for voicing in voicings {
+            if tables.pointers.contains_key(&voicing.sound) {
+                continue;
+            }
+            let timbre = voicing.sound.timbre();
+            let pointers = Pointers {
+                wave: tables.wave.place(&timbre.wave),
+                pulse: tables.pulse.place(&timbre.pulse),
+            };
+            tables.pointers.insert(voicing.sound, pointers);
+        }
+        tables
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -49,9 +146,12 @@ impl Voicing {
         }
     }
 
-    fn instrument(self) -> GoatInstrument {
+    fn instrument(self, tables: &SoundTables) -> GoatInstrument {
+        let pointers = tables.pointers[&self.sound];
         GoatInstrument {
             sustain_release: sustain_level(self.volume) << 4,
+            wave_pointer: pointers.wave,
+            pulse_pointer: pointers.pulse,
             ..TRIANGLE
         }
     }
@@ -97,6 +197,7 @@ struct Fold {
 pub(super) struct InstrumentTable {
     voicings: Vec<Voicing>,
     folds: BTreeMap<Voicing, Fold>,
+    tables: SoundTables,
 }
 
 impl InstrumentTable {
@@ -130,7 +231,12 @@ impl InstrumentTable {
                 instrument: TRIANGLE_INSTRUMENT,
             }));
         }
-        Self { voicings, folds }
+        let tables = SoundTables::new(&voicings);
+        Self {
+            voicings,
+            folds,
+            tables,
+        }
     }
 
     pub(super) fn number(&self, voicing: Voicing) -> u8 {
@@ -146,12 +252,16 @@ impl InstrumentTable {
     pub(super) fn instruments(&self) -> Vec<GoatInstrument> {
         self.voicings
             .iter()
-            .map(|voicing| voicing.instrument())
+            .map(|voicing| voicing.instrument(&self.tables))
             .collect()
     }
 
-    pub(super) fn wave_table() -> Vec<(u8, u8)> {
-        TRIANGLE_WAVE.to_vec()
+    pub(super) fn wave_table(&self) -> Vec<(u8, u8)> {
+        self.tables.wave.rows.clone()
+    }
+
+    pub(super) fn pulse_table(&self) -> Vec<(u8, u8)> {
+        self.tables.pulse.rows.clone()
     }
 
     pub(super) fn losses(&self) -> Vec<C64Loss> {
