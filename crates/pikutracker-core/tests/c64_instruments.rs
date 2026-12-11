@@ -2,9 +2,11 @@ mod c64_support;
 mod picotron_support;
 mod support;
 
-use c64_support::{GoatInstrument, GoatSong, exported_song};
+use c64_support::{GoatInstrument, GoatSong, exported_in_app, exported_song, log_items};
 use picotron_support::{note, project_playing};
+use pikutracker_core::app::{Action, Direction, KeyContext, layout};
 use pikutracker_core::project::{PhraseId, Project, Step};
+use support::{pane_text, status_line};
 
 const TABLE_JUMP: u8 = 0xFF;
 const STOP: [(u8, u8); 1] = [(TABLE_JUMP, 0x00)];
@@ -131,4 +133,76 @@ fn every_built_in_instrument_in_one_song_keeps_its_own_tables() {
         .collect();
     let expected: Vec<WaveAndPulse> = (0..8).map(wave_and_pulse).collect();
     assert_eq!(tables, expected);
+}
+
+fn substituting_in_two_phrases() -> Project {
+    let first: [Step; 4] = [
+        note(24, 2, 7),
+        note(26, 7, 5),
+        note(28, 1, 7),
+        note(30, 3, 7),
+    ];
+    let second: [Step; 4] = [
+        note(24, 1, 3),
+        note(26, 5, 7),
+        note(28, 7, 7),
+        note(30, 5, 2),
+    ];
+    let mut project = project_playing(
+        &[(0, &first), (1, &second)],
+        &[
+            [Some(0), None, None, None],
+            [Some(1), None, None, None],
+            [Some(0), None, None, None],
+        ],
+    );
+    for id in [0, 1] {
+        project.phrase_mut(PhraseId::new(id)).set_length(4);
+    }
+    project
+}
+
+#[test]
+fn tilted_saw_organ_and_phaser_are_one_loss_each_in_the_order_first_heard() {
+    let app = exported_in_app(substituting_in_two_phrases());
+
+    assert!(
+        status_line(&app).starts_with("! EXPORTED TO MUSIC.SNG: 3 LOSSES."),
+        "{}",
+        status_line(&app)
+    );
+    assert_eq!(
+        log_items(&app),
+        [
+            "INSTRUMENT 7 PHASER PLAYS AS PULSE ENTER GO TO NOTE",
+            "INSTRUMENT 1 TILTED SAW PLAYS AS SAW ENTER GO TO NOTE",
+            "INSTRUMENT 5 ORGAN PLAYS AS TRIANGLE ENTER GO TO NOTE",
+        ]
+    );
+}
+
+#[test]
+fn enter_on_a_substituted_instrument_opens_its_first_note() {
+    let mut app = exported_in_app(substituting_in_two_phrases());
+    app.apply(Action::FocusNext);
+    for _ in 0..3 {
+        app.apply(Action::Move(Direction::Down));
+    }
+
+    app.apply(Action::Confirm);
+
+    assert_eq!(app.key_context(), KeyContext::PhrasePitch);
+    assert!(pane_text(&app, layout::PHRASE, 0).starts_with("PHRASE 01"));
+}
+
+#[test]
+fn triangle_saw_square_pulse_and_noise_are_no_loss() {
+    let steps: Vec<Step> = [0, 2, 3, 4, 6]
+        .into_iter()
+        .map(|instrument| note(24 + instrument, instrument, 7))
+        .collect();
+
+    let app = exported_in_app(one_phrase(&steps));
+
+    assert!(status_line(&app).starts_with("EXPORTED TO MUSIC.SNG."));
 }

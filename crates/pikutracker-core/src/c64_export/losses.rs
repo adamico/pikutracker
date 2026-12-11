@@ -1,5 +1,6 @@
 use crate::cart::Sfx;
 use crate::export::{CompiledSong, SfxOrigin};
+use crate::picotron_export::BUILT_IN_INSTRUMENTS;
 use crate::project::{PhraseId, SongPlace, Track};
 use std::fmt;
 
@@ -10,6 +11,11 @@ pub enum C64Loss {
     UnheardTrack {
         phrase: PhraseId,
         first_play: SongPlace,
+    },
+    SubstitutedInstrument {
+        instrument: u8,
+        played_as: u8,
+        first_note: SongPlace,
     },
     FoldedVolume {
         instrument: u8,
@@ -23,7 +29,8 @@ impl C64Loss {
     pub const fn place(&self) -> SongPlace {
         match self {
             Self::UnheardTrack { first_play, .. } => *first_play,
-            Self::FoldedVolume { first_note, .. } => *first_note,
+            Self::SubstitutedInstrument { first_note, .. }
+            | Self::FoldedVolume { first_note, .. } => *first_note,
         }
     }
 }
@@ -36,6 +43,16 @@ impl fmt::Display for C64Loss {
                 "PHRASE {:02X} ON T{} IS NOT HEARD",
                 phrase.number(),
                 UNHEARD_TRACK.number()
+            ),
+            Self::SubstitutedInstrument {
+                instrument,
+                played_as,
+                ..
+            } => write!(
+                formatter,
+                "INSTRUMENT {instrument:X} {} PLAYS AS {}",
+                built_in_name(*instrument),
+                built_in_name(*played_as)
             ),
             Self::FoldedVolume {
                 instrument,
@@ -50,7 +67,13 @@ impl fmt::Display for C64Loss {
     }
 }
 
-pub(super) fn losses(song: &CompiledSong, folds: Vec<C64Loss>) -> Vec<C64Loss> {
+fn built_in_name(instrument: u8) -> String {
+    BUILT_IN_INSTRUMENTS[usize::from(instrument)]
+        .name
+        .to_uppercase()
+}
+
+pub(super) fn losses(song: &CompiledSong, instrument_losses: Vec<C64Loss>) -> Vec<C64Loss> {
     let mut origins: Vec<&SfxOrigin> = song
         .sfx
         .iter()
@@ -63,7 +86,7 @@ pub(super) fn losses(song: &CompiledSong, folds: Vec<C64Loss>) -> Vec<C64Loss> {
     for origin in origins {
         let listed = losses.iter().any(|loss| match loss {
             C64Loss::UnheardTrack { phrase, .. } => *phrase == origin.phrase,
-            C64Loss::FoldedVolume { .. } => false,
+            C64Loss::SubstitutedInstrument { .. } | C64Loss::FoldedVolume { .. } => false,
         });
         if !listed {
             losses.push(C64Loss::UnheardTrack {
@@ -72,7 +95,7 @@ pub(super) fn losses(song: &CompiledSong, folds: Vec<C64Loss>) -> Vec<C64Loss> {
             });
         }
     }
-    losses.extend(folds);
+    losses.extend(instrument_losses);
     losses
 }
 

@@ -39,6 +39,15 @@ pub(super) struct Sound {
 }
 
 impl Sound {
+    const fn played_as(self) -> Option<u8> {
+        match self.instrument {
+            INST_TILTED_SAW => Some(INST_SAW),
+            INST_ORGAN => Some(INST_TRIANGLE),
+            INST_PHASER => Some(INST_PULSE),
+            _ => None,
+        }
+    }
+
     fn timbre(self) -> Timbre {
         let (wave, pulse): (&[Row], &[Row]) = match self.instrument {
             INST_TILTED_SAW | INST_SAW => (&SAW_WAVE, &[]),
@@ -198,6 +207,7 @@ pub(super) struct InstrumentTable {
     voicings: Vec<Voicing>,
     folds: BTreeMap<Voicing, Fold>,
     tables: SoundTables,
+    substitutions: Vec<C64Loss>,
 }
 
 impl InstrumentTable {
@@ -236,6 +246,7 @@ impl InstrumentTable {
             voicings,
             folds,
             tables,
+            substitutions: substitutions(uses),
         }
     }
 
@@ -276,8 +287,34 @@ impl InstrumentTable {
             })
             .collect();
         losses.sort_by_key(|loss| loss.place().song_order());
-        losses
+        let mut all = self.substitutions.clone();
+        all.extend(losses);
+        all
     }
+}
+
+fn substitutions(uses: &VoicingUses) -> Vec<C64Loss> {
+    let mut first_notes: BTreeMap<Sound, SongPlace> = BTreeMap::new();
+    for (voicing, used) in &uses.uses {
+        let first = first_notes.entry(voicing.sound).or_insert(used.first_note);
+        if used.first_note.song_order() < first.song_order() {
+            *first = used.first_note;
+        }
+    }
+    let mut losses: Vec<C64Loss> = first_notes
+        .into_iter()
+        .filter_map(|(sound, first_note)| {
+            sound
+                .played_as()
+                .map(|played_as| C64Loss::SubstitutedInstrument {
+                    instrument: sound.instrument,
+                    played_as,
+                    first_note,
+                })
+        })
+        .collect();
+    losses.sort_by_key(|loss| loss.place().song_order());
+    losses
 }
 
 fn least_used_fold(kept: &BTreeMap<Voicing, usize>) -> Option<(Voicing, Voicing)> {
