@@ -1,7 +1,7 @@
 use super::assumed;
 use super::{
     DESCRIPTOR_BYTES, KIND_BYTE, NODE_BYTES, NODE_KIND_BITS, NODES, OSCILLATOR_KIND, PARENT_BYTE,
-    SAMPLE_BYTES, WAVETABLE_SHIFT, descriptor_at,
+    PARENT_VOLUME_FULL_SCALE, SAMPLE_BYTES, WAVETABLE_SHIFT, descriptor_at,
 };
 use pikutracker_core::picotron_cart::{
     PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronParameter, PicotronRow,
@@ -99,11 +99,7 @@ pub fn heard_oscillators(
                     while parent != ROOT {
                         let above = playing[parent].0[tick];
                         heard.semitones += above.semitones;
-                        heard.volume = assumed::scaled_by_its_parents_volume(
-                            heard.volume,
-                            above.volume,
-                            f32::from(instrument.parameter(parent, PicotronKnob::Vol).value),
-                        );
+                        heard.volume *= above.volume / f32::from(PARENT_VOLUME_FULL_SCALE);
                         parent = usize::from(bytes[parent * NODE_BYTES + PARENT_BYTE]);
                     }
                     heard
