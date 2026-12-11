@@ -10,7 +10,7 @@ use crate::project::{PicotronTarget, Project, TargetCart};
 use crate::project_file;
 use std::path::{Path, PathBuf};
 
-const UNTITLED: &str = "Untitled";
+pub(super) const UNTITLED: &str = "Untitled";
 const ONLY_P8_NEW_CARTS: &str = "A NEW CART MUST BE A .P8 FILE, NOT .P8.PNG";
 const NOT_FOUND: &str = "not found";
 pub(super) const OVERWRITE: &str = "OVERWRITE";
@@ -175,6 +175,7 @@ impl App {
                 Asked::PickingCart => self.finish_picking_cart(&path, &contents),
                 Asked::PicotronReading => self.finish_reading_picotron_target(path, &contents),
                 Asked::PickingPicotronCart => self.finish_picking_picotron_cart(path, &contents),
+                Asked::PickingC64Song => self.finish_picking_c64_song(path, &contents),
                 _ => {}
             },
             (FileResponse::Written { path }, asked) => match asked {
@@ -183,6 +184,8 @@ impl App {
                 Asked::MakingCart => self.finish_making_cart(&path),
                 Asked::PicotronWriting(finished) => self.finish_writing_picotron_target(finished),
                 Asked::MakingPicotronCart => self.finish_making_picotron_cart(path),
+                Asked::C64Writing(finished) => self.finish_writing_c64_song(finished),
+                Asked::MakingC64Song(finished) => self.finish_making_c64_song(&path, finished),
                 _ => {}
             },
             (FileResponse::Renamed { .. }, Asked::SettingAsideState { state_file }) => {
@@ -243,15 +246,18 @@ impl App {
             Asked::ExportReading
             | Asked::ExportWriting(_)
             | Asked::PicotronReading
-            | Asked::PicotronWriting(_) => {
+            | Asked::PicotronWriting(_)
+            | Asked::C64Writing(_) => {
                 format!("CANNOT EXPORT TO {name}: {reason}")
             }
             Asked::CartViewReading => {
                 self.show_unreadable_cart_in_view(reason);
                 return;
             }
-            Asked::PickingCart | Asked::PickingPicotronCart => cannot_use(path, &reason),
-            Asked::MakingCart | Asked::MakingPicotronCart => {
+            Asked::PickingCart | Asked::PickingPicotronCart | Asked::PickingC64Song => {
+                cannot_use(path, &reason)
+            }
+            Asked::MakingCart | Asked::MakingPicotronCart | Asked::MakingC64Song(_) => {
                 format!("CANNOT CREATE {name}: {reason}")
             }
             Asked::SettingAsideState { .. } => format!(
@@ -355,6 +361,7 @@ impl App {
         let name = match purpose {
             Purpose::TargetCart => self.new_cart_name(),
             Purpose::PicotronTarget => self.new_picotron_cart_name(),
+            Purpose::C64Target => self.new_c64_song_name(),
             _ => self
                 .project_path
                 .as_deref()
@@ -365,7 +372,8 @@ impl App {
             Purpose::TargetCart
             | Purpose::LocateCart
             | Purpose::PicotronTarget
-            | Purpose::LocatePicotronCart => self.target_cart_folder().to_path_buf(),
+            | Purpose::LocatePicotronCart
+            | Purpose::C64Target => self.target_cart_folder().to_path_buf(),
             Purpose::Open | Purpose::SaveAs | Purpose::Import => self.directory.clone(),
         };
         let recent = match purpose {
@@ -381,7 +389,8 @@ impl App {
             | Purpose::TargetCart
             | Purpose::LocateCart
             | Purpose::PicotronTarget
-            | Purpose::LocatePicotronCart => Vec::new(),
+            | Purpose::LocatePicotronCart
+            | Purpose::C64Target => Vec::new(),
         };
         let list = FileList::new(purpose, directory.clone(), name).with_recent(recent);
         self.overlays.open(Overlay::FileList(list));
@@ -511,6 +520,8 @@ impl App {
             Choice::NewPicotronCart(path) => self.make_new_picotron_cart(path),
             Choice::LocatedPicotronCart(path) => self.locate_picotron_cart(&path),
             Choice::RefusedPicotronCart => self.remark = Some(ONLY_TEXT_PICOTRON_CARTS.into()),
+            Choice::C64Target(path) => self.pick_c64_song(path),
+            Choice::NewC64Song(path) => self.make_new_c64_song(path),
             Choice::Save { path, exists: true } => {
                 let text = format!("{} EXISTS", shown_name(&path));
                 self.ask(text, OVERWRITE, Accepted::SaveOver(path));

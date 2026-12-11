@@ -4,7 +4,7 @@ use crate::cart::{
 };
 use crate::project::{
     ChainEntry, ChainRowPlace, Claim, CustomInstrument, Filters, InstrumentSound, MAX_LOOP_START,
-    MAX_PITCH, MAX_STEPS, Phrase, PhraseId, Project, SongRowMarks, TRACKS,
+    MAX_PITCH, MAX_STEPS, Phrase, PhraseId, Project, SongPlace, SongRowMarks, TRACKS,
     custom_instrument_of_slot, slot_of_custom_instrument,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -129,6 +129,16 @@ pub struct SfxOrigin {
     pub steps: Range<usize>,
     pub chain_row: ChainRowPlace,
     pub track: usize,
+}
+
+impl SfxOrigin {
+    pub const fn place(&self, step_index: usize) -> SongPlace {
+        SongPlace {
+            chain_row: self.chain_row,
+            track: self.track,
+            step_index,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

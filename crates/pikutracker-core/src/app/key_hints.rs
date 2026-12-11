@@ -106,19 +106,19 @@ pub(super) fn export_failure_hints(keymap: &Keymap) -> ExportFailureHints {
     }
 }
 
-pub(super) struct PicotronLossHints {
+pub(super) struct LossHints {
     pub go_to_note: String,
     pub go_to_phrase: String,
 }
 
-pub(super) fn picotron_loss_hints(keymap: &Keymap) -> PicotronLossHints {
+pub(super) fn loss_hints(keymap: &Keymap) -> LossHints {
     let confirm = |label| {
         keymap.hint_line(
             KeyContext::Navigation,
             &[KeyHint::labelled(&CONFIRM, label)],
         )
     };
-    PicotronLossHints {
+    LossHints {
         go_to_note: confirm(GO_TO_NOTE),
         go_to_phrase: confirm(GO_TO_PHRASE),
     }
