@@ -27,7 +27,11 @@ const NTSC_TWICE_A_FRAME: EditorInfo = EditorInfo {
 };
 const SID_6581: u8 = 0;
 
-pub(super) fn goat_song(project: &Project, song: &CompiledSong, name: &str) -> GoatSong {
+pub(super) fn goat_song(
+    project: &Project,
+    song: &CompiledSong,
+    name: &str,
+) -> (GoatSong, InstrumentTable) {
     let mut patterns: Vec<Vec<VoiceRow>> = Vec::new();
     let mut uses = VoicingUses::default();
     let mut orderlists: [Vec<u8>; VOICES] = Default::default();
@@ -49,7 +53,7 @@ pub(super) fn goat_song(project: &Project, song: &CompiledSong, name: &str) -> G
         }
     }
     let instruments = InstrumentTable::new(&uses);
-    GoatSong {
+    let goat_song = GoatSong {
         name: song_name(name),
         subtunes: vec![orderlists.map(|entries| Orderlist {
             entries,
@@ -64,7 +68,8 @@ pub(super) fn goat_song(project: &Project, song: &CompiledSong, name: &str) -> G
             .map(|rows| rows.iter().map(|row| row.written(&instruments)).collect())
             .collect(),
         editor_info: NTSC_TWICE_A_FRAME,
-    }
+    };
+    (goat_song, instruments)
 }
 
 fn song_name(name: &str) -> String {

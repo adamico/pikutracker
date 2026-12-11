@@ -11,12 +11,19 @@ pub enum C64Loss {
         phrase: PhraseId,
         first_play: SongPlace,
     },
+    FoldedVolume {
+        instrument: u8,
+        volume: u8,
+        played_at: u8,
+        first_note: SongPlace,
+    },
 }
 
 impl C64Loss {
     pub const fn place(&self) -> SongPlace {
         match self {
             Self::UnheardTrack { first_play, .. } => *first_play,
+            Self::FoldedVolume { first_note, .. } => *first_note,
         }
     }
 }
@@ -30,11 +37,20 @@ impl fmt::Display for C64Loss {
                 phrase.number(),
                 UNHEARD_TRACK.number()
             ),
+            Self::FoldedVolume {
+                instrument,
+                volume,
+                played_at,
+                ..
+            } => write!(
+                formatter,
+                "INSTRUMENT {instrument:X} AT VOLUME {volume} PLAYS AT VOLUME {played_at}"
+            ),
         }
     }
 }
 
-pub(super) fn losses(song: &CompiledSong) -> Vec<C64Loss> {
+pub(super) fn losses(song: &CompiledSong, folds: Vec<C64Loss>) -> Vec<C64Loss> {
     let mut origins: Vec<&SfxOrigin> = song
         .sfx
         .iter()
@@ -47,6 +63,7 @@ pub(super) fn losses(song: &CompiledSong) -> Vec<C64Loss> {
     for origin in origins {
         let listed = losses.iter().any(|loss| match loss {
             C64Loss::UnheardTrack { phrase, .. } => *phrase == origin.phrase,
+            C64Loss::FoldedVolume { .. } => false,
         });
         if !listed {
             losses.push(C64Loss::UnheardTrack {
@@ -55,6 +72,7 @@ pub(super) fn losses(song: &CompiledSong) -> Vec<C64Loss> {
             });
         }
     }
+    losses.extend(folds);
     losses
 }
 

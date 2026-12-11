@@ -22,6 +22,7 @@ pub(super) struct FinishedC64Export {
 fn loss_item(loss: &C64Loss, hints: &LossHints) -> LogItem {
     let hint = match loss {
         C64Loss::UnheardTrack { .. } => &hints.go_to_phrase,
+        C64Loss::FoldedVolume { .. } => &hints.go_to_note,
     };
     LogItem::new(Severity::Warning, loss.to_string())
         .with_hint(hint)

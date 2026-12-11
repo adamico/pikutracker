@@ -32,8 +32,9 @@ pub fn export(project: &Project, song_name: &str) -> Result<C64Exported, C64Expo
         .last_played_song_row()
         .ok_or_else(|| C64ExportError::Refused(vec![ExportFailure::EmptySong]))?;
     let song = export::compile(project, 0..=last_row).map_err(C64ExportError::Refused)?;
+    let (goat_song, instruments) = translate::goat_song(project, &song, song_name);
     Ok(C64Exported {
-        song_bytes: translate::goat_song(project, &song, song_name).to_bytes(),
-        losses: losses::losses(&song),
+        song_bytes: goat_song.to_bytes(),
+        losses: losses::losses(&song, instruments.losses()),
     })
 }

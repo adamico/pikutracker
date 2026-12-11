@@ -1,7 +1,11 @@
 use super::goat_song::GoatInstrument;
+use super::losses::C64Loss;
 use crate::cart::CartNote;
 use crate::project::{MAX_VOLUME, SongPlace, custom_instrument_of_slot};
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
+
+const MAX_INSTRUMENTS: usize = 63;
 
 const TRIANGLE_INSTRUMENT: u8 = 0;
 const LOUDEST_SUSTAIN: u32 = 0xF;
@@ -83,27 +87,58 @@ impl VoicingUses {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Fold {
+    into: Voicing,
+    first_note: SongPlace,
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct InstrumentTable {
     voicings: Vec<Voicing>,
+    folds: BTreeMap<Voicing, Fold>,
 }
 
 impl InstrumentTable {
     pub(super) fn new(uses: &VoicingUses) -> Self {
-        let mut voicings: Vec<Voicing> = uses.uses.keys().copied().collect();
+        let mut kept: BTreeMap<Voicing, usize> = uses
+            .uses
+            .iter()
+            .map(|(voicing, used)| (*voicing, used.count))
+            .collect();
+        let mut folds: BTreeMap<Voicing, Fold> = BTreeMap::new();
+        while kept.len() > MAX_INSTRUMENTS {
+            let Some((from, into)) = least_used_fold(&kept) else {
+                break;
+            };
+            let count = kept.remove(&from).unwrap_or_default();
+            *kept.entry(into).or_default() += count;
+            for fold in folds.values_mut().filter(|fold| fold.into == from) {
+                fold.into = into;
+            }
+            folds.insert(
+                from,
+                Fold {
+                    into,
+                    first_note: uses.uses[&from].first_note,
+                },
+            );
+        }
+        let mut voicings: Vec<Voicing> = kept.into_keys().collect();
         if voicings.is_empty() {
             voicings.push(Voicing::loudest(Sound {
                 instrument: TRIANGLE_INSTRUMENT,
             }));
         }
-        Self { voicings }
+        Self { voicings, folds }
     }
 
     pub(super) fn number(&self, voicing: Voicing) -> u8 {
+        let played = self.folds.get(&voicing).map_or(voicing, |fold| fold.into);
         let index = self
             .voicings
             .iter()
-            .position(|known| *known == voicing)
+            .position(|known| *known == played)
             .expect("every played voicing has an instrument");
         u8::try_from(index + 1).expect("instrument numbers fit a byte")
     }
@@ -118,4 +153,35 @@ impl InstrumentTable {
     pub(super) fn wave_table() -> Vec<(u8, u8)> {
         TRIANGLE_WAVE.to_vec()
     }
+
+    pub(super) fn losses(&self) -> Vec<C64Loss> {
+        let mut losses: Vec<C64Loss> = self
+            .folds
+            .iter()
+            .map(|(from, fold)| C64Loss::FoldedVolume {
+                instrument: from.sound.instrument,
+                volume: from.volume,
+                played_at: fold.into.volume,
+                first_note: fold.first_note,
+            })
+            .collect();
+        losses.sort_by_key(|loss| loss.place().song_order());
+        losses
+    }
+}
+
+fn least_used_fold(kept: &BTreeMap<Voicing, usize>) -> Option<(Voicing, Voicing)> {
+    kept.iter()
+        .filter_map(|(voicing, count)| {
+            nearest_volume(kept, *voicing).map(|into| ((*count, *voicing), into))
+        })
+        .min_by_key(|(order, _)| *order)
+        .map(|((_, from), into)| (from, into))
+}
+
+fn nearest_volume(kept: &BTreeMap<Voicing, usize>, voicing: Voicing) -> Option<Voicing> {
+    kept.keys()
+        .filter(|other| other.sound == voicing.sound && other.volume != voicing.volume)
+        .min_by_key(|other| (other.volume.abs_diff(voicing.volume), Reverse(other.volume)))
+        .copied()
 }
