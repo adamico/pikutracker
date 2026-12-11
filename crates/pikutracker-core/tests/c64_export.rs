@@ -3,8 +3,8 @@ mod picotron_support;
 mod support;
 
 use c64_support::{
-    SONG_NAME, c64_export, c64_export_requests, exported_song, log_items, read_song,
-    with_c64_target,
+    SONG_NAME, c64_export, c64_export_over, c64_export_requests, exported_song, log_items,
+    read_song, with_c64_target,
 };
 use picotron_support::{answer_listing, in_folder, note, one_write, project_playing, type_name};
 use pikutracker_core::app::{
@@ -244,11 +244,11 @@ fn a_song_made_in_a_folder_is_linked_relative_to_the_project_file_and_exported_i
     app.apply(Action::Confirm);
     listed(&mut app, in_folder("songs"), &[]);
     app.apply(Action::Confirm);
-    let (path, _) = one_write(&mut app);
+    let (path, made) = one_write(&mut app);
     app.receive_file(FileResponse::Written { path });
     assert_eq!(app.project().c64_target().unwrap().path, "songs/song.sng");
 
-    let requests = c64_export_requests(&mut app);
+    let requests = c64_export_over(&mut app, &made);
 
     let [FileRequest::WriteBytes { path, .. }] = &requests[..] else {
         panic!("expected one write, got {requests:?}");

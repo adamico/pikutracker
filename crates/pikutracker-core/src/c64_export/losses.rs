@@ -18,18 +18,26 @@ pub enum C64Loss {
         speed: u8,
         first_play: SongPlace,
     },
+    FoldedVolume {
+        instrument: u8,
+        volume: u8,
+        played_at: u8,
+        first_note: SongPlace,
+    },
 }
 
 impl C64Loss {
     pub const fn place(&self) -> SongPlace {
         match self {
             Self::UnheardTrack { first_play, .. } | Self::TooFast { first_play, .. } => *first_play,
+            Self::FoldedVolume { first_note, .. } => *first_note,
         }
     }
 
-    const fn phrase(&self) -> PhraseId {
+    const fn phrase(&self) -> Option<PhraseId> {
         match self {
-            Self::UnheardTrack { phrase, .. } | Self::TooFast { phrase, .. } => *phrase,
+            Self::UnheardTrack { phrase, .. } | Self::TooFast { phrase, .. } => Some(*phrase),
+            Self::FoldedVolume { .. } => None,
         }
     }
 }
@@ -48,11 +56,20 @@ impl fmt::Display for C64Loss {
                 "PHRASE {:02X} AT SPEED {speed} PLAYS AT SPEED {FASTEST_TEMPO}",
                 phrase.number()
             ),
+            Self::FoldedVolume {
+                instrument,
+                volume,
+                played_at,
+                ..
+            } => write!(
+                formatter,
+                "INSTRUMENT {instrument:X} AT VOLUME {volume} PLAYS AT VOLUME {played_at}"
+            ),
         }
     }
 }
 
-pub(super) fn losses(songs: &[CompiledSong]) -> Vec<C64Loss> {
+pub(super) fn losses(songs: &[CompiledSong], folds: Vec<C64Loss>) -> Vec<C64Loss> {
     let mut played: Vec<(Sfx, &SfxOrigin)> = songs
         .iter()
         .flat_map(|song| &song.sfx)
@@ -63,7 +80,7 @@ pub(super) fn losses(songs: &[CompiledSong]) -> Vec<C64Loss> {
     played.sort_by_key(|(_, origin)| origin.place(0).song_order());
     let mut losses: Vec<C64Loss> = Vec::new();
     for (sfx, origin) in played {
-        let Some(loss) = loss(sfx, origin) else {
+        let Some(loss) = phrase_loss(sfx, origin) else {
             continue;
         };
         let listed = losses.iter().any(|known| {
@@ -73,10 +90,11 @@ pub(super) fn losses(songs: &[CompiledSong]) -> Vec<C64Loss> {
             losses.push(loss);
         }
     }
+    losses.extend(folds);
     losses
 }
 
-fn loss(sfx: Sfx, origin: &SfxOrigin) -> Option<C64Loss> {
+fn phrase_loss(sfx: Sfx, origin: &SfxOrigin) -> Option<C64Loss> {
     let (phrase, first_play) = (origin.phrase, origin.place(0));
     if origin.track == UNHEARD_TRACK.index() {
         Some(C64Loss::UnheardTrack { phrase, first_play })

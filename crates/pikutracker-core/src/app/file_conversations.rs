@@ -20,6 +20,7 @@ pub(super) enum Asked {
     PicotronWriting(FinishedPicotronExport),
     PickingPicotronCart,
     MakingPicotronCart,
+    C64Reading,
     C64Writing(FinishedC64Export),
     PickingC64Song,
     MakingC64Song(FinishedC64Export),
