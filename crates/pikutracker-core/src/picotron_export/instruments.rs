@@ -167,7 +167,7 @@ pub struct BuiltInInstrument {
 }
 
 pub(super) const FULL_VOLUME: u8 = 0x30;
-pub(super) const HALF_OF_ITS_PARENT: u8 = LOUDEST_VOLUME / 2;
+pub(super) const HALF_OF_PARENT_VOLUME: u8 = LOUDEST_VOLUME / 2;
 pub(super) const PHASER_BEND: Bend = Bend::of(PHASER_SECOND_WAVE);
 
 pub(super) const EXACT: Oscillator = Oscillator {
@@ -209,7 +209,7 @@ pub const BUILT_IN_INSTRUMENTS: [BuiltInInstrument; 8] = [
             EXACT,
             Oscillator {
                 bend: PHASER_BEND,
-                volume: HALF_OF_ITS_PARENT,
+                volume: HALF_OF_PARENT_VOLUME,
                 ..EXACT
             },
         ],

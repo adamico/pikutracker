@@ -1,5 +1,5 @@
 use super::instruments::{
-    EXACT, ExactTable, FIRST_OSCILLATOR_NODE, FULL_VOLUME, HALF_OF_ITS_PARENT, LOUDEST_VOLUME,
+    EXACT, ExactTable, FIRST_OSCILLATOR_NODE, FULL_VOLUME, HALF_OF_PARENT_VOLUME, LOUDEST_VOLUME,
     NOISE_TUNE, ONE_ENTRY, Oscillator, PHASER_BEND, ROOT_NODE, Wavetable, built_in_instrument,
     exact, node, noise_note_volume, write_descriptor, write_exact_descriptor, write_oscillator,
 };
@@ -87,7 +87,7 @@ const PHASER_OSCILLATORS: [Oscillator; 2] = [
     Oscillator {
         wavetable: Wavetable::Phaser,
         bend: PHASER_BEND,
-        volume: HALF_OF_ITS_PARENT,
+        volume: HALF_OF_PARENT_VOLUME,
         ..EXACT
     },
 ];

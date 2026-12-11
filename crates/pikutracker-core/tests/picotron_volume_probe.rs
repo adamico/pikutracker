@@ -1,7 +1,7 @@
 mod picotron_support;
 
-use picotron_support::NODE_BYTES;
 use picotron_support::probe_cart::{OSCILLATOR, ProbeCart, ROOT, built_in, probe_instrument};
+use picotron_support::{NODE_BYTES, PARENT_BYTE, VOLUME_BYTE};
 use pikutracker_core::picotron_cart::{
     PicotronInstrument, PicotronPattern, PicotronRow, PicotronTrack, TRACK_ROWS,
 };
@@ -10,21 +10,19 @@ const PROBE_CART_NAME: &str = "volume-probe.p64";
 const TRIANGLE: u8 = 0;
 const PHASER: u8 = 7;
 const SECOND: usize = 2;
-const PARENT_BYTE: usize = 0x00;
-const VOLUME_BYTE: usize = 0x05;
 const SPEED: u8 = 16;
 const LOUD: u8 = 0x30;
-const C3: u8 = 60;
+const PICO8_C3: u8 = 60;
 const SILENT_ROWS: usize = 8;
 const OSCILLATOR_VOLUMES: [u8; 10] = [0x30, 0x08, 0x10, 0x18, 0x20, 0x24, 0x28, 0x2C, 0x38, 0x40];
 const ROW_VOLUMES: [u8; 8] = [0x30, 0x08, 0x10, 0x18, 0x20, 0x28, 0x38, 0x40];
 const SECOND_VOLUMES: [u8; 6] = [0x18, 0x1C, 0x20, 0x24, 0x28, 0x30];
 
-fn held(instrument: u8, pitch: u8, volume: u8) -> PicotronTrack {
+fn held(instrument: u8, volume: u8) -> PicotronTrack {
     let mut track = PicotronTrack::new(SPEED);
     let (sounding, silent) = track.rows[..TRACK_ROWS].split_at_mut(TRACK_ROWS - SILENT_ROWS);
     sounding.fill(PicotronRow {
-        pitch,
+        pitch: PICO8_C3,
         instrument,
         volume,
         effect: 0,
@@ -60,7 +58,6 @@ fn under_root(instrument: &PicotronInstrument, node: usize) -> PicotronInstrumen
 struct Take {
     name: String,
     instrument: PicotronInstrument,
-    pitch: u8,
     row_volume: u8,
 }
 
@@ -72,7 +69,6 @@ fn takes() -> Vec<Take> {
         takes.push(Take {
             name: format!("osc {volume:#04x}"),
             instrument: with_volume(&triangle, OSCILLATOR, volume),
-            pitch: C3,
             row_volume: LOUD,
         });
     }
@@ -80,7 +76,6 @@ fn takes() -> Vec<Take> {
         takes.push(Take {
             name: format!("row {volume:#04x}"),
             instrument: triangle.clone(),
-            pitch: C3,
             row_volume: volume,
         });
     }
@@ -88,14 +83,12 @@ fn takes() -> Vec<Take> {
         takes.push(Take {
             name: format!("pair {volume:#04x}"),
             instrument: with_volume(&phaser, SECOND, volume),
-            pitch: C3,
             row_volume: LOUD,
         });
     }
     takes.push(Take {
         name: "pair root 0x18".to_owned(),
         instrument: under_root(&with_volume(&phaser, SECOND, 0x18), SECOND),
-        pitch: C3,
         row_volume: LOUD,
     });
     takes
@@ -106,7 +99,7 @@ fn probe() -> ProbeCart {
     let takes = takes();
     for (index, take) in takes.iter().enumerate() {
         let slot = cart.instrument(&take.name, take.instrument.clone());
-        let track = cart.track(&held(slot, take.pitch, take.row_volume));
+        let track = cart.track(&held(slot, take.row_volume));
         let last = index + 1 == takes.len();
         let flow = if last { PicotronPattern::STOP } else { 0 };
         let pattern = cart.pattern_flowing(&[track], flow);

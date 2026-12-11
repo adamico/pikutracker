@@ -1,5 +1,6 @@
 mod picotron_support;
 
+use picotron_support::probe_cart::OSCILLATOR;
 use picotron_support::{
     KIND_BYTE, MUSIC_FILE, PARENT_BYTE, PARENT_VOLUME_FULL_SCALE, exported, music_image, nodes,
     note, picotrons_blank_music_image, project_playing,
@@ -25,7 +26,6 @@ const FULL_SCALE: i16 = i16::MAX;
 const ONE_ENTRY: u8 = 0;
 const OSCILLATOR_KIND: u8 = 0x02;
 const FILTER_KIND: u8 = 0x08;
-const FIRST_OSCILLATOR: usize = 1;
 
 fn exported_image() -> MusicImage {
     let project = project_playing(&[(0, &[note(12, 2, 5)])], &[[Some(0), None, None, None]]);
@@ -101,7 +101,7 @@ fn phaser_is_two_exact_triangles_the_second_under_the_first_heard_at_half_and_be
     }
     assert_eq!(exact_table(7), exact_table(0));
     assert_eq!(oscillators[0][VOLUME_BYTE], 0x30);
-    assert_eq!(usize::from(oscillators[1][PARENT_BYTE]), FIRST_OSCILLATOR);
+    assert_eq!(usize::from(oscillators[1][PARENT_BYTE]), OSCILLATOR);
     let heard_against_its_parent =
         f64::from(oscillators[1][VOLUME_BYTE]) / f64::from(PARENT_VOLUME_FULL_SCALE);
     assert_eq!(heard_against_its_parent, 0.5);
