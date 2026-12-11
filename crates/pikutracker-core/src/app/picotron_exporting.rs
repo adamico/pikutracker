@@ -9,8 +9,7 @@ use crate::cart::SLOTS;
 use crate::export::ExportFailure;
 use crate::picotron_cart::PicotronCart;
 use crate::picotron_export::{
-    self, NotOwnedFile, PICOTRON_CART_EXTENSION, PicotronExportError, PicotronExported,
-    PicotronLoss,
+    self, NotOwnedFile, PicotronExportError, PicotronExported, PicotronLoss,
 };
 use crate::project::{OwnedFile, PicotronTarget};
 use crate::wording::{counted, counted_irregular};
@@ -195,15 +194,6 @@ impl App {
             self.project.set_picotron_target(Some(target));
         }
         self.report(finished.report);
-    }
-
-    pub(super) fn new_picotron_cart_name(&self) -> String {
-        self.project_path
-            .as_deref()
-            .and_then(Path::file_stem)
-            .map_or_else(String::new, |stem| {
-                format!("{}{PICOTRON_CART_EXTENSION}", stem.to_string_lossy())
-            })
     }
 
     pub(super) fn make_new_picotron_cart(&mut self, path: PathBuf) {

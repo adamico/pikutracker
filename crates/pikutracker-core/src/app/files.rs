@@ -1,12 +1,15 @@
 use super::c64_exporting::PendingC64Export;
 use super::file_conversations::Asked;
+use super::importing::TEXT_CART_EXTENSION;
 use super::messages::Report;
 use super::overlays::Overlay;
 use super::panes::file_list::{Choice, FileList, Purpose};
 use super::paths::{relative_path, resolved};
 use super::picotron_exporting::PendingPicotronExport;
 use super::{Action, App, Focus};
+use crate::c64_export::C64_SONG_EXTENSION;
 use crate::export::Exported;
+use crate::picotron_export::PICOTRON_CART_EXTENSION;
 use crate::project::{C64Target, PicotronTarget, Project, TargetCart};
 use crate::project_file;
 use std::path::{Path, PathBuf};
@@ -369,9 +372,9 @@ impl App {
 
     pub(super) fn browse(&mut self, purpose: Purpose) {
         let name = match purpose {
-            Purpose::TargetCart => self.new_cart_name(),
-            Purpose::PicotronTarget => self.new_picotron_cart_name(),
-            Purpose::C64Target => self.new_c64_song_name(),
+            Purpose::TargetCart => self.new_file_name(TEXT_CART_EXTENSION),
+            Purpose::PicotronTarget => self.new_file_name(PICOTRON_CART_EXTENSION),
+            Purpose::C64Target => self.new_file_name(C64_SONG_EXTENSION),
             _ => self
                 .project_path
                 .as_deref()
@@ -549,6 +552,18 @@ impl App {
                 exists: false,
             } => self.write_project(path),
         }
+    }
+
+    pub(super) fn project_stem(&self) -> Option<String> {
+        self.project_path
+            .as_deref()
+            .and_then(Path::file_stem)
+            .map(|stem| stem.to_string_lossy().into_owned())
+    }
+
+    fn new_file_name(&self, extension: &str) -> String {
+        self.project_stem()
+            .map_or_else(String::new, |stem| format!("{stem}{extension}"))
     }
 
     pub(super) fn project_name(&self) -> String {

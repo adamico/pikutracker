@@ -7,8 +7,7 @@ use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
 use super::picotron_exporting::refusal_report;
 use crate::c64_export::{
-    self, C64_SONG_EXTENSION, C64ExportError, C64Exported, C64Loss, C64Overflow,
-    is_goattracker_song, song_hash,
+    self, C64ExportError, C64Exported, C64Loss, C64Overflow, is_goattracker_song, song_hash,
 };
 use crate::project::C64Target;
 use crate::wording::counted_irregular;
@@ -161,13 +160,7 @@ impl App {
     }
 
     fn c64_song_name(&self) -> String {
-        self.project_path
-            .as_deref()
-            .and_then(Path::file_stem)
-            .map_or_else(
-                || UNTITLED.to_owned(),
-                |stem| stem.to_string_lossy().into_owned(),
-            )
+        self.project_stem().unwrap_or_else(|| UNTITLED.to_owned())
     }
 
     pub(super) fn finish_writing_c64_song(&mut self, finished: FinishedC64Export) {
@@ -177,15 +170,6 @@ impl App {
             self.project.set_c64_target(Some(target));
         }
         self.report(finished.report);
-    }
-
-    pub(super) fn new_c64_song_name(&self) -> String {
-        self.project_path
-            .as_deref()
-            .and_then(Path::file_stem)
-            .map_or_else(String::new, |stem| {
-                format!("{}{C64_SONG_EXTENSION}", stem.to_string_lossy())
-            })
     }
 
     pub(super) fn make_new_c64_song(&mut self, path: PathBuf) {
