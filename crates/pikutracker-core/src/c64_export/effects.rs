@@ -1,4 +1,6 @@
+use super::instruments::TABLE_JUMP;
 use super::translate::PITCH_OFFSET;
+use crate::project::{ARPEGGIO_GROUP, SEMITONES_PER_OCTAVE};
 
 const TONE_PORTAMENTO: u8 = 3;
 const PORTAMENTO_DOWN: u8 = 2;
@@ -8,15 +10,12 @@ const TIE: u8 = 0;
 const FIXED_VIBRATO: (u8, u8) = (0x86, 0x04);
 const STANDING_STILL: (u8, u8) = (0x00, 0x00);
 const ABSOLUTE_NOTE: u8 = 0x80;
-const WAVE_JUMP: u8 = 0xFF;
-const PITCHES_PER_ARPEGGIO: usize = 4;
 
 const PAL_CLOCK: f64 = 985_248.0;
 const FREQUENCY_UNITS: f64 = 16_777_216.0;
 const A4_NOTE: f64 = 57.0;
 const DEFAULT_A4: f64 = 440.0;
 const PACKED_A4: f64 = 423.9;
-const SEMITONES: f64 = 12.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Effect {
@@ -32,19 +31,18 @@ pub(super) enum Effect {
 pub(super) struct Arpeggio {
     first: (u8, u8),
     switch: (u8, u8),
-    cycle: [(u8, u8); PITCHES_PER_ARPEGGIO],
+    cycle: [(u8, u8); ARPEGGIO_GROUP],
 }
 
 impl Arpeggio {
     pub(super) fn new(
         wave: u8,
-        pitches: [u8; PITCHES_PER_ARPEGGIO],
+        pitches: [u8; ARPEGGIO_GROUP],
         start_tick: u32,
         ticks_per_pitch: u32,
     ) -> Self {
         let at = |tick: u32| {
-            let pitch =
-                pitches[((start_tick + tick) / ticks_per_pitch) as usize % PITCHES_PER_ARPEGGIO];
+            let pitch = pitches[((start_tick + tick) / ticks_per_pitch) as usize % ARPEGGIO_GROUP];
             ABSOLUTE_NOTE + PITCH_OFFSET + pitch
         };
         let delay = |ticks: u32| u8::try_from(ticks).expect("a wavetable delay fits a byte");
@@ -66,7 +64,7 @@ impl Arpeggio {
         [self.first, self.switch]
             .into_iter()
             .chain(self.cycle)
-            .chain([(WAVE_JUMP, cycle_row)])
+            .chain([(TABLE_JUMP, cycle_row)])
             .collect()
     }
 }
@@ -86,7 +84,8 @@ pub(super) fn drop(pitch: u8, step_ticks: u32, active_ticks: u32) -> Effect {
 
 fn frequency(pitch: u8, a4: f64) -> f64 {
     let note = f64::from(pitch + PITCH_OFFSET);
-    (a4 * FREQUENCY_UNITS / PAL_CLOCK * ((note - A4_NOTE) / SEMITONES).exp2()).round()
+    (a4 * FREQUENCY_UNITS / PAL_CLOCK * ((note - A4_NOTE) / f64::from(SEMITONES_PER_OCTAVE)).exp2())
+        .round()
 }
 
 fn speed(per_tick: f64, rounded: fn(f64) -> f64) -> u16 {
