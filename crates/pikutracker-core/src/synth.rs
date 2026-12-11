@@ -866,7 +866,7 @@ fn is_abrupt_change(last: &SynthParam, new: &SynthParam) -> bool {
         || new.instrument != last.instrument
 }
 
-fn arpeggio_ticks_per_pitch(effect: u8, speed: i32) -> usize {
+pub(crate) fn arpeggio_ticks_per_pitch(effect: u8, speed: i32) -> usize {
     let fast_ticks_per_pitch = if speed <= 8 { 2 } else { 4 };
     if effect == FX_ARP_FAST {
         fast_ticks_per_pitch
