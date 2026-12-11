@@ -2,9 +2,9 @@ mod c64_support;
 mod picotron_support;
 mod support;
 
-use c64_support::{KEYOFF, REST, exported_song};
+use c64_support::{KEYOFF, REST, TEMPO, THIS_VOICE_ONLY, VOICES, exported_song, row};
 use picotron_support::{mark, note, project_playing};
-use pikutracker_core::project::{Project, SongRowMarks};
+use pikutracker_core::project::{PhraseId, Project, SongRowMarks};
 
 fn three_rows_of_one_note() -> Project {
     project_playing(
@@ -121,4 +121,87 @@ fn a_tune_ending_at_the_end_of_the_song_ends_in_silence_too() {
     let song = exported_song(three_rows_of_one_note());
 
     ends_in_a_silence_that_holds(&song, 0, 4);
+}
+
+fn step_ticks(song: &c64_support::GoatSong, subtune: usize, voice: usize) -> Vec<u32> {
+    let mut tempo = 0;
+    song.voice_patterns(subtune, voice)
+        .iter()
+        .map(|rows| {
+            rows.iter()
+                .map(|row| {
+                    if row.command == TEMPO {
+                        assert!(row.data & THIS_VOICE_ONLY != 0, "a tempo for every voice");
+                        tempo = u32::from(row.data & !THIS_VOICE_ONLY);
+                    }
+                    tempo
+                })
+                .sum()
+        })
+        .collect()
+}
+
+fn set_phrase(project: &mut Project, id: u8, speed: i32, length: i32) {
+    let phrase = project.phrase_mut(PhraseId::new(id));
+    phrase.set_speed(speed);
+    phrase.set_length(length);
+}
+
+#[test]
+fn phrases_at_different_speeds_keep_their_own_tempo_and_their_chain_row_in_lockstep() {
+    let mut project = project_playing(
+        &[
+            (0, &[note(12, 0, 5), note(14, 0, 5), note(16, 0, 5)]),
+            (1, &[note(24, 0, 5), note(26, 0, 5)]),
+        ],
+        &[[Some(0), Some(1), None, None]],
+    );
+    set_phrase(&mut project, 0, 4, 3);
+    set_phrase(&mut project, 1, 5, 2);
+    mark(&mut project, 0, LOOP_BACK);
+
+    let song = exported_song(project);
+
+    let ticks: Vec<Vec<u32>> = (0..VOICES)
+        .map(|voice| step_ticks(&song, 0, voice))
+        .collect();
+    assert_eq!(ticks, [[12], [12], [12]]);
+    assert_eq!(
+        song.voice_patterns(0, 0)[0],
+        [
+            row(0x84, 1, TEMPO, THIS_VOICE_ONLY | 4),
+            row(0x86, 1, 0, 0),
+            row(0x88, 1, 0, 0),
+        ]
+    );
+    assert_eq!(
+        song.voice_patterns(0, 1)[0],
+        [
+            row(0x90, 1, TEMPO, THIS_VOICE_ONLY | 5),
+            row(0x92, 1, TEMPO, THIS_VOICE_ONLY | 7),
+        ]
+    );
+}
+
+#[test]
+fn a_speed_above_127_holds_each_step_over_rows_of_at_most_127_ticks() {
+    let mut project = project_playing(
+        &[(0, &[note(12, 0, 5), note(14, 0, 5)])],
+        &[[Some(0), None, None, None]],
+    );
+    set_phrase(&mut project, 0, 200, 2);
+    mark(&mut project, 0, LOOP_BACK);
+
+    let song = exported_song(project);
+
+    assert_eq!(
+        song.voice_patterns(0, 0)[0],
+        [
+            row(0x84, 1, TEMPO, THIS_VOICE_ONLY | 127),
+            row(REST, 0, TEMPO, THIS_VOICE_ONLY | 73),
+            row(0x86, 1, TEMPO, THIS_VOICE_ONLY | 127),
+            row(REST, 0, TEMPO, THIS_VOICE_ONLY | 73),
+        ]
+    );
+    assert_eq!(step_ticks(&song, 0, 1), [400]);
 }

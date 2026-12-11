@@ -1,4 +1,5 @@
 use super::goat_song::{EditorInfo, GoatInstrument, GoatSong, Orderlist, PatternRow, VOICES};
+use super::timing::{FASTEST_TEMPO, TimedRow, timed_rows};
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
 use crate::export::{CompiledPattern, CompiledSong};
 use crate::project::Project;
@@ -10,8 +11,6 @@ const KEYOFF: u8 = 0xBE;
 const NO_COMMAND: u8 = 0;
 const TEMPO_COMMAND: u8 = 0xF;
 const THIS_VOICE_ONLY: u8 = 0x80;
-const FASTEST_TEMPO: u8 = 3;
-const SLOWEST_TEMPO: u8 = 127;
 const NO_INSTRUMENT_CHANGE: u8 = 0;
 const TRIANGLE_INSTRUMENT: u8 = 1;
 const SONG_NAME_CHARACTERS: usize = 31;
@@ -132,27 +131,22 @@ fn voice_rows(
     match pattern.sfx[voice] {
         Some(index) => {
             let sfx = Sfx::new(&song.sfx[index].bytes);
-            let speed = u32::from(sfx.speed()).max(1);
-            let rows = ticks.div_ceil(speed) as usize;
-            let notes = (0..rows).map(|row| played_note(sfx, row));
-            pattern_rows(notes, sfx.speed())
+            pattern_rows(&timed_rows(sfx.speed(), ticks), |step| {
+                played_note(sfx, step)
+            })
         }
-        None => {
-            let speed = silent_speed(song, pattern, ticks);
-            let rows = (ticks / u32::from(speed)) as usize;
-            pattern_rows((0..rows).map(|_| None), speed)
-        }
+        None => pattern_rows(&timed_rows(grid_speed(song, pattern), ticks), |_| None),
     }
 }
 
-fn silent_speed(song: &CompiledSong, pattern: &CompiledPattern, ticks: u32) -> u8 {
+fn grid_speed(song: &CompiledSong, pattern: &CompiledPattern) -> u8 {
     pattern
         .sfx
         .iter()
         .flatten()
-        .map(|index| Sfx::new(&song.sfx[*index].bytes).speed().max(1))
-        .find(|speed| ticks.is_multiple_of(u32::from(*speed)))
-        .unwrap_or(1)
+        .map(|index| Sfx::new(&song.sfx[*index].bytes).speed())
+        .next()
+        .unwrap_or(FASTEST_TEMPO)
 }
 
 fn played_note(sfx: Sfx, row: usize) -> Option<CartNote> {
@@ -168,31 +162,42 @@ fn played_note(sfx: Sfx, row: usize) -> Option<CartNote> {
     Some(sfx.note(index)).filter(|note| note.volume > 0)
 }
 
-fn pattern_rows(notes: impl Iterator<Item = Option<CartNote>>, speed: u8) -> Vec<PatternRow> {
+fn pattern_rows(
+    timed: &[TimedRow],
+    note_at: impl Fn(usize) -> Option<CartNote>,
+) -> Vec<PatternRow> {
     let mut sounding: Option<u8> = None;
-    let mut rows: Vec<PatternRow> = notes
+    let mut tempo = None;
+    timed
+        .iter()
         .enumerate()
-        .map(|(index, note)| {
-            let row = match note {
-                Some(note) if sounding == Some(note.pitch) => quiet_row(REST),
-                Some(note) => PatternRow {
-                    note: FIRST_NOTE + PITCH_OFFSET + note.pitch,
-                    instrument: TRIANGLE_INSTRUMENT,
-                    command: NO_COMMAND,
-                    data: 0,
-                },
-                None if index == 0 || sounding.is_some() => quiet_row(KEYOFF),
+        .map(|(index, timed)| {
+            let mut row = match timed.step.map(&note_at) {
                 None => quiet_row(REST),
+                Some(note) => {
+                    let row = match note {
+                        Some(note) if sounding == Some(note.pitch) => quiet_row(REST),
+                        Some(note) => PatternRow {
+                            note: FIRST_NOTE + PITCH_OFFSET + note.pitch,
+                            instrument: TRIANGLE_INSTRUMENT,
+                            command: NO_COMMAND,
+                            data: 0,
+                        },
+                        None if index == 0 || sounding.is_some() => quiet_row(KEYOFF),
+                        None => quiet_row(REST),
+                    };
+                    sounding = note.map(|note| note.pitch);
+                    row
+                }
             };
-            sounding = note.map(|note| note.pitch);
+            if tempo != Some(timed.tempo) {
+                tempo = Some(timed.tempo);
+                row.command = TEMPO_COMMAND;
+                row.data = THIS_VOICE_ONLY | timed.tempo;
+            }
             row
         })
-        .collect();
-    if let Some(first) = rows.first_mut() {
-        first.command = TEMPO_COMMAND;
-        first.data = THIS_VOICE_ONLY | speed.clamp(FASTEST_TEMPO, SLOWEST_TEMPO);
-    }
-    rows
+        .collect()
 }
 
 const fn quiet_row(note: u8) -> PatternRow {

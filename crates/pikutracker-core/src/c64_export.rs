@@ -1,5 +1,6 @@
 mod goat_song;
 mod losses;
+mod timing;
 mod translate;
 
 pub use losses::C64Loss;
