@@ -17,6 +17,13 @@ const TRIANGLE_INSTRUMENT: u8 = 1;
 const SONG_NAME_CHARACTERS: usize = 31;
 const UNWRITABLE_CHARACTER: char = '?';
 
+const SILENCE: PatternRow = PatternRow {
+    note: KEYOFF,
+    instrument: NO_INSTRUMENT_CHANGE,
+    command: TEMPO_COMMAND,
+    data: THIS_VOICE_ONLY | FASTEST_TEMPO,
+};
+
 const TRIANGLE: GoatInstrument = GoatInstrument {
     attack_decay: 0x00,
     sustain_release: 0xF0,
@@ -60,7 +67,11 @@ fn subtune(
     patterns: &mut Vec<Vec<PatternRow>>,
 ) -> [Orderlist; VOICES] {
     let mut orderlists: [Vec<u8>; VOICES] = Default::default();
+    let mut restart = 0;
     for pattern in &song.patterns {
+        if pattern.marks.loop_start {
+            restart = orderlists[0].len();
+        }
         let Some(chain_row) = pattern.chain_row else {
             continue;
         };
@@ -70,10 +81,22 @@ fn subtune(
             orderlist.push(pattern_number(patterns, rows));
         }
     }
-    orderlists.map(|entries| Orderlist {
-        entries,
-        restart: 0,
-    })
+    let loops_back = song
+        .patterns
+        .last()
+        .is_some_and(|pattern| pattern.marks.loop_back && !pattern.marks.stop);
+    if !loops_back {
+        restart = orderlists[0].len();
+        let silence = pattern_number(patterns, vec![SILENCE]);
+        for orderlist in &mut orderlists {
+            orderlist.push(silence);
+        }
+    }
+    let restart = u8::try_from(restart)
+        .ok()
+        .filter(|step| usize::from(*step) < orderlists[0].len())
+        .unwrap_or(0);
+    orderlists.map(|entries| Orderlist { entries, restart })
 }
 
 fn pattern_number(patterns: &mut Vec<Vec<PatternRow>>, rows: Vec<PatternRow>) -> u8 {
