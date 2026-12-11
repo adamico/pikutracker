@@ -22,8 +22,8 @@ pub(super) enum Asked {
     MakingPicotronCart,
     C64Reading,
     C64Writing(FinishedC64Export),
-    PickingC64Song,
-    MakingC64Song(FinishedC64Export),
+    PickingC64Target,
+    MakingC64Target(FinishedC64Export),
     SettingAsideState { state_file: PathBuf },
     SettingAsideConfig,
 }

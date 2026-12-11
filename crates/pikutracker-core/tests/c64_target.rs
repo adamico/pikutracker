@@ -60,7 +60,7 @@ fn reading(app: &mut App, action: Action) -> Vec<FileRequest> {
 }
 
 #[test]
-fn after_c64_export_the_c64_target_holds_a_hash_of_the_written_song() {
+fn after_c64_export_the_c64_target_holds_a_hash_of_the_written_goattracker_song() {
     let (app, _) = exported_once();
 
     let target = app.project().c64_target().unwrap();
@@ -85,7 +85,7 @@ fn project_files_written_before_c64_export_open_with_no_c64_target() {
 }
 
 #[test]
-fn saving_into_another_folder_keeps_the_c64_target_pointing_at_the_same_song() {
+fn saving_into_another_folder_keeps_the_c64_target_pointing_at_the_same_goattracker_song() {
     let (mut app, _) = exported_once();
     let hash = app.project().c64_target().unwrap().hash.clone();
 
@@ -136,7 +136,7 @@ fn picking_a_c64_target_marks_the_project_changed_and_undo_leaves_it() {
 }
 
 #[test]
-fn exporting_again_into_the_song_it_wrote_asks_nothing() {
+fn exporting_again_into_the_goattracker_song_it_wrote_asks_nothing() {
     let (mut app, song) = exported_once();
 
     let again = c64_export_into(&mut app, &song);
@@ -145,7 +145,7 @@ fn exporting_again_into_the_song_it_wrote_asks_nothing() {
 }
 
 #[test]
-fn a_song_changed_outside_the_tracker_asks_before_it_is_overwritten() {
+fn a_c64_target_changed_outside_the_tracker_asks_before_it_is_overwritten() {
     let (mut app, song) = exported_once();
 
     let requests = c64_export_over(&mut app, &edited(&song));
@@ -158,7 +158,7 @@ fn a_song_changed_outside_the_tracker_asks_before_it_is_overwritten() {
 }
 
 #[test]
-fn enter_overwrites_the_changed_song_and_takes_its_new_hash() {
+fn enter_overwrites_the_changed_c64_target_and_takes_its_new_hash() {
     let (mut app, song) = exported_once();
     let hash = app.project().c64_target().unwrap().hash.clone();
     c64_export_over(&mut app, &edited(&song));
@@ -174,7 +174,7 @@ fn enter_overwrites_the_changed_song_and_takes_its_new_hash() {
 }
 
 #[test]
-fn esc_leaves_the_changed_song_and_the_c64_target_alone() {
+fn esc_leaves_the_changed_goattracker_song_and_the_c64_target_alone() {
     let (mut app, song) = exported_once();
     let target = app.project().c64_target().cloned();
     c64_export_over(&mut app, &edited(&song));
@@ -186,7 +186,7 @@ fn esc_leaves_the_changed_song_and_the_c64_target_alone() {
 }
 
 #[test]
-fn a_failed_write_keeps_the_hash_of_the_song_written_before() {
+fn a_failed_write_keeps_the_hash_of_the_goattracker_song_written_before() {
     let (app, song) = exported_once();
     let target = app.project().c64_target().cloned();
     let mut changed = project_playing(&[(0, &[note(13, 2, 5)])], &[[Some(0), None, None, None]]);

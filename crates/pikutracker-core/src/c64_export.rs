@@ -15,11 +15,11 @@ use crate::project::Project;
 use goat_song::SONG_HEADER;
 use sha1::{Digest, Sha1};
 
-pub const C64_SONG_EXTENSION: &str = ".sng";
+pub const GOATTRACKER_SONG_EXTENSION: &str = ".sng";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct C64Exported {
-    pub song_bytes: Vec<u8>,
+    pub goat_song_bytes: Vec<u8>,
     pub losses: Vec<C64Loss>,
 }
 
@@ -33,7 +33,7 @@ pub fn is_goattracker_song(bytes: &[u8]) -> bool {
     bytes.starts_with(SONG_HEADER)
 }
 
-pub fn song_hash(bytes: &[u8]) -> String {
+pub fn c64_target_hash(bytes: &[u8]) -> String {
     Sha1::digest(bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -60,7 +60,7 @@ pub fn export(project: &Project, song_name: &str) -> Result<C64Exported, C64Expo
         return Err(C64ExportError::TooBig(overflows));
     }
     Ok(C64Exported {
-        song_bytes: translated.song.to_bytes(),
+        goat_song_bytes: translated.song.to_bytes(),
         losses: losses::losses(
             project,
             &songs,

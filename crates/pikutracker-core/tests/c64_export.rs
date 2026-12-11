@@ -60,7 +60,7 @@ fn without_a_target() -> App {
     App::with_project(one_note_project())
 }
 
-fn new_c64_song_write(app: &mut App, name: &str) -> (PathBuf, Vec<u8>) {
+fn new_goattracker_song_write(app: &mut App, name: &str) -> (PathBuf, Vec<u8>) {
     app.apply(Action::C64Export);
     answer_listing(app, &[]);
     type_name(app, name);
@@ -68,7 +68,7 @@ fn new_c64_song_write(app: &mut App, name: &str) -> (PathBuf, Vec<u8>) {
     one_write(app)
 }
 
-fn pick_the_listed_song(app: &mut App, contents: &[u8]) {
+fn pick_the_listed_goattracker_song(app: &mut App, contents: &[u8]) {
     app.apply(Action::C64Export);
     answer_listing(app, &[SONG_NAME]);
     app.apply(Action::Move(Direction::Down));
@@ -142,10 +142,10 @@ fn without_a_c64_target_c64_export_lists_the_goattracker_songs() {
 }
 
 #[test]
-fn a_typed_name_writes_a_new_song_before_it_becomes_the_c64_target() {
+fn a_typed_name_writes_a_new_goattracker_song_before_it_becomes_the_c64_target() {
     let mut app = without_a_target();
 
-    let (path, contents) = new_c64_song_write(&mut app, "tune");
+    let (path, contents) = new_goattracker_song_write(&mut app, "tune");
 
     assert_eq!(path, in_folder("tune.sng"));
     assert_eq!(read_song(&contents).subtunes.len(), 1);
@@ -159,9 +159,9 @@ fn a_typed_name_writes_a_new_song_before_it_becomes_the_c64_target() {
 }
 
 #[test]
-fn a_failed_new_song_leaves_no_c64_target() {
+fn a_failed_new_goattracker_song_leaves_no_c64_target() {
     let mut app = without_a_target();
-    let (path, _) = new_c64_song_write(&mut app, "tune");
+    let (path, _) = new_goattracker_song_write(&mut app, "tune");
 
     app.receive_file(FileResponse::Failed {
         path,
@@ -174,10 +174,10 @@ fn a_failed_new_song_leaves_no_c64_target() {
 }
 
 #[test]
-fn an_existing_song_picked_in_the_list_becomes_the_c64_target_and_is_exported_into() {
+fn an_existing_goattracker_song_picked_in_the_list_becomes_the_c64_target_and_is_exported_into() {
     let mut app = without_a_target();
 
-    pick_the_listed_song(&mut app, b"GTS5");
+    pick_the_listed_goattracker_song(&mut app, b"GTS5");
 
     assert_eq!(app.project().c64_target().unwrap().path, SONG_NAME);
     let (path, contents) = one_write(&mut app);
@@ -186,7 +186,7 @@ fn an_existing_song_picked_in_the_list_becomes_the_c64_target_and_is_exported_in
 }
 
 #[test]
-fn the_name_of_an_existing_song_picks_it_without_writing() {
+fn the_name_of_an_existing_goattracker_song_picks_it_without_writing() {
     let mut app = without_a_target();
     app.apply(Action::C64Export);
     answer_listing(&mut app, &[SONG_NAME]);
@@ -206,7 +206,7 @@ fn the_name_of_an_existing_song_picks_it_without_writing() {
 fn a_picked_file_that_is_not_a_goattracker_song_is_refused() {
     let mut app = without_a_target();
 
-    pick_the_listed_song(&mut app, b"pico-8 cartridge\n");
+    pick_the_listed_goattracker_song(&mut app, b"pico-8 cartridge\n");
 
     assert_eq!(app.project().c64_target(), None);
     assert!(app.take_file_requests().is_empty());
@@ -214,7 +214,7 @@ fn a_picked_file_that_is_not_a_goattracker_song_is_refused() {
 }
 
 #[test]
-fn a_new_song_is_named_after_the_project_and_linked_beside_it() {
+fn a_new_goattracker_song_is_named_after_the_project_and_linked_beside_it() {
     let mut app = opened(&one_note_project());
     app.apply(Action::C64Export);
     answer_listing(&mut app, &[]);
@@ -230,12 +230,13 @@ fn a_new_song_is_named_after_the_project_and_linked_beside_it() {
 }
 
 #[test]
-fn a_project_never_saved_writes_untitled_as_the_song_name() {
+fn a_project_never_saved_writes_untitled_as_the_goattracker_song_name() {
     assert_eq!(exported_song(one_note_project()).name, "Untitled");
 }
 
 #[test]
-fn a_song_made_in_a_folder_is_linked_relative_to_the_project_file_and_exported_into_again() {
+fn a_goattracker_song_made_in_a_folder_is_linked_relative_to_the_project_file_and_exported_into_again()
+ {
     let mut app = opened(&one_note_project());
     app.apply(Action::C64Export);
     listed(&mut app, PathBuf::from("."), &[("songs", true)]);
@@ -298,7 +299,7 @@ fn a_refused_c64_export_writes_nothing_and_lists_cart_exports_failures() {
 }
 
 #[test]
-fn a_song_with_too_many_patterns_for_a_cart_is_refused_with_picotron_exports_wording() {
+fn too_many_patterns_for_a_cart_are_refused_with_picotron_exports_wording() {
     let steps: Vec<[Step; 1]> = (0..65).map(|id| [note(id % 60, 0, 5)]).collect();
     let phrases: Vec<(u8, &[Step])> = (0..65)
         .map(|id| (id, &steps[usize::from(id)][..]))
@@ -316,7 +317,7 @@ fn a_song_with_too_many_patterns_for_a_cart_is_refused_with_picotron_exports_wor
 }
 
 #[test]
-fn a_typed_name_that_cart_export_refuses_writes_no_new_song() {
+fn a_typed_name_that_cart_export_refuses_writes_no_new_goattracker_song() {
     let mut app = App::with_project(Project::new());
     app.apply(Action::C64Export);
     answer_listing(&mut app, &[]);

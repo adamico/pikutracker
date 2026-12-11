@@ -27,7 +27,8 @@ fn sized(mut project: Project, ids: &[u8], length: i32) -> Project {
 }
 
 #[test]
-fn the_song_is_a_gts5_file_with_one_subtune_of_3_voices_at_ntsc_twice_a_frame_on_a_6581() {
+fn the_goattracker_song_is_a_gts5_file_with_one_subtune_of_3_voices_at_ntsc_twice_a_frame_on_a_6581()
+ {
     let song = exported_song(project_playing(
         &[(0, &[note(12, 0, 5)])],
         &[[Some(0), None, None, None]],

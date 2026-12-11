@@ -34,7 +34,7 @@ fn more_than_32_tunes_are_refused_and_nothing_is_written() {
 
     assert_eq!(
         log_items(&app),
-        ["THE SONG HAS 33 TUNES, A GOATTRACKER SONG HOLDS 32 ENTER GO TO SONG"]
+        ["THE SONG HAS 33 TUNES, GOATTRACKER HOLDS 32 SUBTUNES ENTER GO TO SONG"]
     );
 }
 

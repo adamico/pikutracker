@@ -7,7 +7,7 @@ use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
 use super::picotron_exporting::refusal_report;
 use crate::c64_export::{
-    self, C64ExportError, C64Exported, C64Loss, C64Overflow, is_goattracker_song, song_hash,
+    self, C64ExportError, C64Exported, C64Loss, C64Overflow, c64_target_hash, is_goattracker_song,
 };
 use crate::project::C64Target;
 use crate::wording::counted_irregular;
@@ -58,8 +58,8 @@ impl App {
             .project
             .c64_target()
             .and_then(|target| target.hash.as_deref())
-            .is_some_and(|hash| hash != song_hash(current));
-        let Some(exported) = self.exported_c64_song() else {
+            .is_some_and(|hash| hash != c64_target_hash(current));
+        let Some(exported) = self.exported_goat_song() else {
             return;
         };
         let pending = PendingC64Export { path, exported };
@@ -68,15 +68,15 @@ impl App {
             self.ask(
                 text,
                 OVERWRITE,
-                Accepted::OverwriteC64Song(Box::new(pending)),
+                Accepted::OverwriteC64Target(Box::new(pending)),
             );
         } else {
             self.write_c64_target(pending);
         }
     }
 
-    fn exported_c64_song(&mut self) -> Option<C64Exported> {
-        match c64_export::export(&self.project, &self.c64_song_name()) {
+    fn exported_goat_song(&mut self) -> Option<C64Exported> {
+        match c64_export::export(&self.project, &self.goat_song_name()) {
             Ok(exported) => Some(exported),
             Err(C64ExportError::Refused(failures)) => {
                 self.overlays.close_file_list();
@@ -123,19 +123,19 @@ impl App {
     }
 
     pub(super) fn write_c64_target(&mut self, pending: PendingC64Export) {
-        self.write_c64_song(pending, Asked::C64Writing);
+        self.write_c64_file(pending, Asked::C64Writing);
     }
 
-    fn write_c64_song(&mut self, pending: PendingC64Export, asked: fn(FinishedC64Export) -> Asked) {
+    fn write_c64_file(&mut self, pending: PendingC64Export, asked: fn(FinishedC64Export) -> Asked) {
         let PendingC64Export { path, exported } = pending;
         let finished = FinishedC64Export {
-            hash: song_hash(&exported.song_bytes),
+            hash: c64_target_hash(&exported.goat_song_bytes),
             report: self.c64_export_report(&path, &exported),
         };
         self.files.ask(
             FileRequest::WriteBytes {
                 path,
-                contents: exported.song_bytes,
+                contents: exported.goat_song_bytes,
             },
             asked(finished),
         );
@@ -159,11 +159,11 @@ impl App {
         .with_items(items)
     }
 
-    fn c64_song_name(&self) -> String {
+    fn goat_song_name(&self) -> String {
         self.project_stem().unwrap_or_else(|| UNTITLED.to_owned())
     }
 
-    pub(super) fn finish_writing_c64_song(&mut self, finished: FinishedC64Export) {
+    pub(super) fn finish_writing_c64_target(&mut self, finished: FinishedC64Export) {
         if let Some(target) = self.project.c64_target() {
             let mut target = target.clone();
             target.hash = Some(finished.hash);
@@ -172,23 +172,23 @@ impl App {
         self.report(finished.report);
     }
 
-    pub(super) fn make_new_c64_song(&mut self, path: PathBuf) {
-        if let Some(exported) = self.exported_c64_song() {
-            self.write_c64_song(PendingC64Export { path, exported }, Asked::MakingC64Song);
+    pub(super) fn make_new_c64_target(&mut self, path: PathBuf) {
+        if let Some(exported) = self.exported_goat_song() {
+            self.write_c64_file(PendingC64Export { path, exported }, Asked::MakingC64Target);
         }
     }
 
-    pub(super) fn finish_making_c64_song(&mut self, path: &Path, finished: FinishedC64Export) {
+    pub(super) fn finish_making_c64_target(&mut self, path: &Path, finished: FinishedC64Export) {
         self.adopt_c64_target(path);
-        self.finish_writing_c64_song(finished);
+        self.finish_writing_c64_target(finished);
     }
 
-    pub(super) fn pick_c64_song(&mut self, path: PathBuf) {
+    pub(super) fn pick_c64_target(&mut self, path: PathBuf) {
         self.files
-            .ask(FileRequest::ReadBytes { path }, Asked::PickingC64Song);
+            .ask(FileRequest::ReadBytes { path }, Asked::PickingC64Target);
     }
 
-    pub(super) fn finish_picking_c64_song(&mut self, path: PathBuf, contents: &[u8]) {
+    pub(super) fn finish_picking_c64_target(&mut self, path: PathBuf, contents: &[u8]) {
         if !is_goattracker_song(contents) {
             self.overlays.close_file_list();
             self.report(Report::failure(cannot_use(&path, NOT_A_GOATTRACKER_SONG)));

@@ -46,7 +46,7 @@ impl fmt::Display for C64Overflow {
         match self {
             Self::Tunes { tunes, .. } => write!(
                 formatter,
-                "THE SONG HAS {tunes} TUNES, A GOATTRACKER SONG HOLDS {MAX_SUBTUNES}"
+                "THE SONG HAS {tunes} TUNES, GOATTRACKER HOLDS {MAX_SUBTUNES} SUBTUNES"
             ),
             Self::PatternRows {
                 phrase,
@@ -70,7 +70,7 @@ impl fmt::Display for C64Overflow {
             ),
             Self::Patterns { patterns } => write!(
                 formatter,
-                "THE SONG NEEDS {patterns} GOATTRACKER PATTERNS, A SONG HOLDS {MAX_PATTERNS}"
+                "THE SONG NEEDS {patterns} GOATTRACKER PATTERNS, GOATTRACKER HOLDS {MAX_PATTERNS}"
             ),
             Self::OrderlistSteps { tune, steps, .. } => write!(
                 formatter,
