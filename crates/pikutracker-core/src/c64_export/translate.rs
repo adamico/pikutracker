@@ -36,8 +36,29 @@ const NTSC_TWICE_A_FRAME: EditorInfo = EditorInfo {
 };
 const SID_6581: u8 = 0;
 
-pub(super) fn goat_song(project: &Project, song: &CompiledSong, name: &str) -> GoatSong {
+pub(super) fn goat_song(project: &Project, songs: &[CompiledSong], name: &str) -> GoatSong {
     let mut patterns: Vec<Vec<PatternRow>> = Vec::new();
+    let subtunes = songs
+        .iter()
+        .map(|song| subtune(project, song, &mut patterns))
+        .collect();
+    GoatSong {
+        name: song_name(name),
+        subtunes,
+        instruments: vec![TRIANGLE],
+        wave_table: TRIANGLE_WAVE.to_vec(),
+        pulse_table: Vec::new(),
+        speed_table: Vec::new(),
+        patterns,
+        editor_info: NTSC_TWICE_A_FRAME,
+    }
+}
+
+fn subtune(
+    project: &Project,
+    song: &CompiledSong,
+    patterns: &mut Vec<Vec<PatternRow>>,
+) -> [Orderlist; VOICES] {
     let mut orderlists: [Vec<u8>; VOICES] = Default::default();
     for pattern in &song.patterns {
         let Some(chain_row) = pattern.chain_row else {
@@ -46,29 +67,24 @@ pub(super) fn goat_song(project: &Project, song: &CompiledSong, name: &str) -> G
         let ticks = project.chain_row_ticks(chain_row.song_row, chain_row.entry);
         for (voice, orderlist) in orderlists.iter_mut().enumerate() {
             let rows = voice_rows(song, pattern, voice, ticks);
-            let index = patterns
-                .iter()
-                .position(|known| *known == rows)
-                .unwrap_or_else(|| {
-                    patterns.push(rows);
-                    patterns.len() - 1
-                });
-            orderlist.push(u8::try_from(index).expect("pattern numbers fit a byte"));
+            orderlist.push(pattern_number(patterns, rows));
         }
     }
-    GoatSong {
-        name: song_name(name),
-        subtunes: vec![orderlists.map(|entries| Orderlist {
-            entries,
-            restart: 0,
-        })],
-        instruments: vec![TRIANGLE],
-        wave_table: TRIANGLE_WAVE.to_vec(),
-        pulse_table: Vec::new(),
-        speed_table: Vec::new(),
-        patterns,
-        editor_info: NTSC_TWICE_A_FRAME,
-    }
+    orderlists.map(|entries| Orderlist {
+        entries,
+        restart: 0,
+    })
+}
+
+fn pattern_number(patterns: &mut Vec<Vec<PatternRow>>, rows: Vec<PatternRow>) -> u8 {
+    let index = patterns
+        .iter()
+        .position(|known| *known == rows)
+        .unwrap_or_else(|| {
+            patterns.push(rows);
+            patterns.len() - 1
+        });
+    u8::try_from(index).expect("pattern numbers fit a byte")
 }
 
 fn song_name(name: &str) -> String {

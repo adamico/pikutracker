@@ -34,10 +34,10 @@ impl fmt::Display for C64Loss {
     }
 }
 
-pub(super) fn losses(song: &CompiledSong) -> Vec<C64Loss> {
-    let mut origins: Vec<&SfxOrigin> = song
-        .sfx
+pub(super) fn losses(songs: &[CompiledSong]) -> Vec<C64Loss> {
+    let mut origins: Vec<&SfxOrigin> = songs
         .iter()
+        .flat_map(|song| &song.sfx)
         .filter(|sfx| holds_notes(Sfx::new(&sfx.bytes)))
         .flat_map(|sfx| &sfx.origins)
         .filter(|origin| origin.track == UNHEARD_TRACK.index())

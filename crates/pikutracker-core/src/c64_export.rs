@@ -27,12 +27,17 @@ pub fn is_goattracker_song(bytes: &[u8]) -> bool {
 
 pub fn export(project: &Project, song_name: &str) -> Result<C64Exported, C64ExportError> {
     export::fits_a_new_cart(project).map_err(C64ExportError::Refused)?;
-    let last_row = project
-        .last_played_song_row()
-        .ok_or_else(|| C64ExportError::Refused(vec![ExportFailure::EmptySong]))?;
-    let song = export::compile(project, 0..=last_row).map_err(C64ExportError::Refused)?;
+    let tunes = project.tunes();
+    if tunes.is_empty() {
+        return Err(C64ExportError::Refused(vec![ExportFailure::EmptySong]));
+    }
+    let songs = tunes
+        .iter()
+        .map(|tune| export::compile(project, tune.rows()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(C64ExportError::Refused)?;
     Ok(C64Exported {
-        song_bytes: translate::goat_song(project, &song, song_name).to_bytes(),
-        losses: losses::losses(&song),
+        song_bytes: translate::goat_song(project, &songs, song_name).to_bytes(),
+        losses: losses::losses(&songs),
     })
 }
