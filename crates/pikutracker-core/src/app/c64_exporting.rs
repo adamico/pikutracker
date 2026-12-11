@@ -33,7 +33,8 @@ fn loss_item(loss: &C64Loss, hints: &LossHints) -> LogItem {
         C64Loss::UnheardTrack { .. } | C64Loss::TooFast { .. } | C64Loss::Filters { .. } => {
             &hints.go_to_phrase
         }
-        C64Loss::SubstitutedInstrument { .. }
+        C64Loss::Effects { .. }
+        | C64Loss::SubstitutedInstrument { .. }
         | C64Loss::FoldedVolume { .. }
         | C64Loss::CustomInstrument { .. } => &hints.go_to_note,
     };

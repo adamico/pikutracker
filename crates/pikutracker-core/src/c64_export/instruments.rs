@@ -4,8 +4,8 @@ use super::sfx_instrument::{CustomSounds, full_step_volume};
 use crate::cart::CartNote;
 use crate::project::{MAX_VOLUME, SongPlace, custom_instrument_of_slot};
 use crate::synth::{
-    INST_NOISE, INST_ORGAN, INST_PHASER, INST_PULSE, INST_SAW, INST_SQUARE, INST_TILTED_SAW,
-    INST_TRIANGLE,
+    FX_FADE_IN, FX_FADE_OUT, INST_NOISE, INST_ORGAN, INST_PHASER, INST_PULSE, INST_SAW,
+    INST_SQUARE, INST_TILTED_SAW, INST_TRIANGLE,
 };
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -25,6 +25,18 @@ const NOISE_WAVE: u8 = 0x81;
 const HALF_WIDTH: [Row; 2] = [(0x88, 0x00), STOP];
 const PICO_8_PULSE_WIDTH: [Row; 2] = [(0x85, 0x00), STOP];
 const PHASER_SWEEP: [Row; 4] = [(0x88, 0x00), (0x20, 0xD0), (0x20, 0x30), (TABLE_JUMP, 0x02)];
+const GATE: u8 = 0x01;
+const KEEP_FREQUENCY: u8 = 0x80;
+const WAVEFORMS: std::ops::Range<u8> = 0x10..0xE0;
+const PLAYER_CALLS_PER_SECOND: f64 = 1_022_727.0 / 8547.0;
+const ATTACK_MILLISECONDS: [f64; 16] = [
+    2.0, 8.0, 16.0, 24.0, 38.0, 56.0, 68.0, 80.0, 100.0, 250.0, 500.0, 800.0, 1000.0, 3000.0,
+    5000.0, 8000.0,
+];
+const RELEASE_MILLISECONDS: [f64; 16] = [
+    6.0, 24.0, 48.0, 72.0, 114.0, 168.0, 204.0, 240.0, 300.0, 750.0, 1500.0, 2400.0, 3000.0,
+    9000.0, 15000.0, 24000.0,
+];
 const TRIANGLE: GoatInstrument = GoatInstrument {
     attack_decay: 0x00,
     sustain_release: 0xF0,
@@ -65,6 +77,26 @@ pub(super) const fn pulse_rows(instrument: u8) -> &'static [Row] {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Sound {
     instrument: u8,
+    fade: Fade,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Fade {
+    Held,
+    In { attack: u8 },
+    Out { release: u8 },
+}
+
+fn nearest_nibble(milliseconds: &[f64; 16], step_ticks: u32) -> u8 {
+    let step = f64::from(step_ticks) * 1000.0 / PLAYER_CALLS_PER_SECOND;
+    let nearest = (0..milliseconds.len())
+        .min_by(|left, right| {
+            (milliseconds[*left] - step)
+                .abs()
+                .total_cmp(&(milliseconds[*right] - step).abs())
+        })
+        .unwrap_or_default();
+    u8::try_from(nearest).expect("an envelope nibble fits a byte")
 }
 
 impl Sound {
@@ -72,9 +104,20 @@ impl Sound {
         self.instrument >= custom_instrument_of_slot(0)
     }
 
+    pub(super) fn wave(self, customs: &CustomSounds) -> u8 {
+        self.timbre(customs).wave[0].0
+    }
+
+    const fn held(self) -> Self {
+        Self {
+            instrument: self.instrument,
+            fade: Fade::Held,
+        }
+    }
+
     fn timbre(self, customs: &CustomSounds) -> Timbre {
         let custom = customs.get(&self.instrument).filter(|_| self.is_custom());
-        match custom {
+        let timbre = match custom {
             Some(custom) => custom.rebuilt.as_ref().map_or_else(
                 || Timbre::built_in(TRIANGLE_INSTRUMENT, custom.written_name()),
                 |rebuilt| Timbre {
@@ -86,6 +129,10 @@ impl Sound {
             ),
             None if self.is_custom() => Timbre::built_in(TRIANGLE_INSTRUMENT, String::new()),
             None => Timbre::built_in(self.instrument, String::new()),
+        };
+        match self.fade {
+            Fade::Out { .. } => timbre.gated_off_after_its_first_row(),
+            Fade::Held | Fade::In { .. } => timbre,
         }
     }
 }
@@ -106,6 +153,19 @@ impl Timbre {
             loudest: full_step_volume(),
             name,
         }
+    }
+
+    fn gated_off_after_its_first_row(mut self) -> Self {
+        let is_waveform = |row: &Row| WAVEFORMS.contains(&row.0);
+        if self.wave[1..].iter().any(is_waveform) {
+            for row in self.wave[1..].iter_mut().filter(|row| is_waveform(row)) {
+                row.0 &= !GATE;
+            }
+        } else {
+            let first = self.wave[0];
+            self.wave.insert(1, (first.0 & !GATE, KEEP_FREQUENCY));
+        }
+        self
     }
 }
 
@@ -182,16 +242,29 @@ pub(super) struct Voicing {
 }
 
 impl Voicing {
-    pub(super) const fn of(note: CartNote) -> Self {
+    pub(super) fn of(note: CartNote, step_ticks: u32) -> Self {
         let instrument = if note.custom {
             custom_instrument_of_slot(note.instrument)
         } else {
             note.instrument
         };
+        let fade = match note.effect {
+            FX_FADE_IN => Fade::In {
+                attack: nearest_nibble(&ATTACK_MILLISECONDS, step_ticks),
+            },
+            FX_FADE_OUT => Fade::Out {
+                release: nearest_nibble(&RELEASE_MILLISECONDS, step_ticks),
+            },
+            _ => Fade::Held,
+        };
         Self {
-            sound: Sound { instrument },
+            sound: Sound { instrument, fade },
             volume: note.volume,
         }
+    }
+
+    pub(super) const fn sound(self) -> Sound {
+        self.sound
     }
 
     fn loudest(sound: Sound) -> Self {
@@ -203,8 +276,15 @@ impl Voicing {
 
     fn instrument(self, tables: &SoundTables) -> GoatInstrument {
         let placed = &tables.placed[&self.sound];
+        let sustain = sustain_level(self.volume, placed.loudest) << 4;
+        let (attack_decay, sustain_release) = match self.sound.fade {
+            Fade::Held => (TRIANGLE.attack_decay, sustain),
+            Fade::In { attack } => (attack << 4, sustain),
+            Fade::Out { release } => (TRIANGLE.attack_decay, sustain | release),
+        };
         GoatInstrument {
-            sustain_release: sustain_level(self.volume, placed.loudest) << 4,
+            attack_decay,
+            sustain_release,
             wave_pointer: placed.wave,
             pulse_pointer: placed.pulse,
             name: placed.name.clone(),
@@ -288,6 +368,7 @@ impl InstrumentTable {
         if voicings.is_empty() {
             voicings.push(Voicing::loudest(Sound {
                 instrument: TRIANGLE_INSTRUMENT,
+                fade: Fade::Held,
             }));
         }
         let tables = SoundTables::new(&voicings, customs);
@@ -347,7 +428,9 @@ impl InstrumentTable {
 fn first_notes(uses: &VoicingUses) -> BTreeMap<Sound, SongPlace> {
     let mut first_notes: BTreeMap<Sound, SongPlace> = BTreeMap::new();
     for (voicing, used) in &uses.uses {
-        let first = first_notes.entry(voicing.sound).or_insert(used.first_note);
+        let first = first_notes
+            .entry(voicing.sound.held())
+            .or_insert(used.first_note);
         if used.first_note.song_order() < first.song_order() {
             *first = used.first_note;
         }

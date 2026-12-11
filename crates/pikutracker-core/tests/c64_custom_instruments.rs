@@ -472,3 +472,22 @@ fn an_sfx_instrument_past_255_wavetable_rows_is_refused_and_nothing_is_written()
         ["THE SONG NEEDS 546 WAVETABLE ROWS, GOATTRACKER HOLDS 255"]
     );
 }
+
+#[test]
+fn a_fade_out_on_an_sfx_instrument_note_gates_off_after_its_first_row_while_its_steps_go_on() {
+    let song = exported_song(playing(
+        &[Step::new(30, BASS, 7, 5).unwrap()],
+        BASS,
+        InstrumentSound::Sfx(sfx_instrument(&[note(24, 2, 7), note(28, 0, 7)], 3, 0, 0)),
+    ));
+
+    let played = played_ticks(&song, &first_instrument(&song), 30, 7);
+
+    let expected = first_frame_then(
+        &song,
+        30,
+        &[held(SAW, 30, 2), held(GATE_OFF_TRIANGLE, 34, 4)],
+    );
+    assert_eq!(played, expected);
+    assert_eq!(first_instrument(&song).sustain_release & 0x0F, 4);
+}

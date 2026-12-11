@@ -41,6 +41,9 @@ pub const SEMITONES_PER_OCTAVE: i32 = 12;
 const EFFECT_ARPEGGIO_FAST: u8 = 6;
 const EFFECT_ARPEGGIO_SLOW: u8 = 7;
 pub const ARPEGGIO_GROUP: usize = 4;
+pub const EFFECT_NAMES: [&str; 8] = [
+    "NONE", "SLIDE", "VIBRATO", "DROP", "FADE IN", "FADE OUT", "ARP FAST", "ARP SLOW",
+];
 
 pub const fn arpeggio_group_start(index: usize) -> usize {
     index - index % ARPEGGIO_GROUP
