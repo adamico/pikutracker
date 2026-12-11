@@ -1,4 +1,5 @@
 use super::App;
+use super::exporting::failure_summary;
 use super::file_conversations::Asked;
 use super::files::{FileRequest, UNTITLED, cannot_use, shown_name};
 use super::key_hints::{LossHints, export_failure_hints, loss_hints};
@@ -6,7 +7,8 @@ use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
 use super::picotron_exporting::refusal_report;
 use crate::c64_export::{
-    self, C64_SONG_EXTENSION, C64ExportError, C64Exported, C64Loss, is_goattracker_song,
+    self, C64_SONG_EXTENSION, C64ExportError, C64Exported, C64Loss, C64Overflow,
+    is_goattracker_song,
 };
 use crate::project::C64Target;
 use crate::wording::counted_irregular;
@@ -55,7 +57,41 @@ impl App {
                 let hints = export_failure_hints(self.keyboard.keymap());
                 self.report(refusal_report(&failures, &hints));
             }
+            Err(C64ExportError::TooBig(overflows)) => {
+                self.overlays.close_file_list();
+                let report = self.too_big_report(&overflows);
+                self.report(report);
+            }
         }
+    }
+
+    fn too_big_report(&self, overflows: &[C64Overflow]) -> Report {
+        let keymap = self.keyboard.keymap();
+        let (song_hints, phrase_hints) = (export_failure_hints(keymap), loss_hints(keymap));
+        let items = overflows
+            .iter()
+            .map(|overflow| {
+                let item = LogItem::new(Severity::Failure, overflow.to_string());
+                match *overflow {
+                    C64Overflow::Tunes {
+                        first_row_left_out: song_row,
+                        ..
+                    }
+                    | C64Overflow::OrderlistSteps {
+                        first_row: song_row,
+                        ..
+                    } => item
+                        .with_hint(&song_hints.go_to_song)
+                        .in_place(Location::SongCell { song_row, track: 0 }),
+                    C64Overflow::PatternRows { place, .. }
+                    | C64Overflow::PackedBytes { place, .. } => item
+                        .with_hint(&phrase_hints.go_to_phrase)
+                        .in_place(Location::Step(place)),
+                    C64Overflow::Patterns { .. } | C64Overflow::TableRows { .. } => item,
+                }
+            })
+            .collect();
+        Report::failure(failure_summary(overflows.len())).with_items(items)
     }
 
     fn c64_export_report(&self, path: &Path, exported: &C64Exported) -> Report {

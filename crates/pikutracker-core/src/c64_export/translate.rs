@@ -1,12 +1,12 @@
 use super::goat_song::{EditorInfo, GoatInstrument, GoatSong, Orderlist, PatternRow, VOICES};
 use super::timing::{FASTEST_TEMPO, TimedRow, timed_rows};
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
-use crate::export::{CompiledPattern, CompiledSong};
+use crate::export::{CompiledPattern, CompiledSong, SfxOrigin};
 use crate::project::Project;
 
 const FIRST_NOTE: u8 = 0x60;
 const PITCH_OFFSET: u8 = 24;
-const REST: u8 = 0xBD;
+pub(super) const REST: u8 = 0xBD;
 const KEYOFF: u8 = 0xBE;
 const NO_COMMAND: u8 = 0;
 const TEMPO_COMMAND: u8 = 0xF;
@@ -42,29 +42,54 @@ const NTSC_TWICE_A_FRAME: EditorInfo = EditorInfo {
 };
 const SID_6581: u8 = 0;
 
-pub(super) fn goat_song(project: &Project, songs: &[CompiledSong], name: &str) -> GoatSong {
-    let mut patterns: Vec<Vec<PatternRow>> = Vec::new();
+pub(super) struct Translated {
+    pub(super) song: GoatSong,
+    pub(super) played_by: Vec<Option<SfxOrigin>>,
+}
+
+#[derive(Default)]
+struct Patterns {
+    rows: Vec<Vec<PatternRow>>,
+    played_by: Vec<Option<SfxOrigin>>,
+}
+
+impl Patterns {
+    fn number(&mut self, rows: Vec<PatternRow>, played_by: Option<&SfxOrigin>) -> u8 {
+        let index = self
+            .rows
+            .iter()
+            .position(|known| *known == rows)
+            .unwrap_or_else(|| {
+                self.rows.push(rows);
+                self.played_by.push(played_by.cloned());
+                self.rows.len() - 1
+            });
+        u8::try_from(index).unwrap_or(u8::MAX)
+    }
+}
+
+pub(super) fn goat_song(project: &Project, songs: &[CompiledSong], name: &str) -> Translated {
+    let mut patterns = Patterns::default();
     let subtunes = songs
         .iter()
         .map(|song| subtune(project, song, &mut patterns))
         .collect();
-    GoatSong {
-        name: song_name(name),
-        subtunes,
-        instruments: vec![TRIANGLE],
-        wave_table: TRIANGLE_WAVE.to_vec(),
-        pulse_table: Vec::new(),
-        speed_table: Vec::new(),
-        patterns,
-        editor_info: NTSC_TWICE_A_FRAME,
+    Translated {
+        song: GoatSong {
+            name: song_name(name),
+            subtunes,
+            instruments: vec![TRIANGLE],
+            wave_table: TRIANGLE_WAVE.to_vec(),
+            pulse_table: Vec::new(),
+            speed_table: Vec::new(),
+            patterns: patterns.rows,
+            editor_info: NTSC_TWICE_A_FRAME,
+        },
+        played_by: patterns.played_by,
     }
 }
 
-fn subtune(
-    project: &Project,
-    song: &CompiledSong,
-    patterns: &mut Vec<Vec<PatternRow>>,
-) -> [Orderlist; VOICES] {
+fn subtune(project: &Project, song: &CompiledSong, patterns: &mut Patterns) -> [Orderlist; VOICES] {
     let mut orderlists: [Vec<u8>; VOICES] = Default::default();
     let mut restart = 0;
     for pattern in &song.patterns {
@@ -77,7 +102,13 @@ fn subtune(
         let ticks = project.chain_row_ticks(chain_row.song_row, chain_row.entry);
         for (voice, orderlist) in orderlists.iter_mut().enumerate() {
             let rows = voice_rows(song, pattern, voice, ticks);
-            orderlist.push(pattern_number(patterns, rows));
+            let played_by = pattern.sfx[voice].and_then(|index| {
+                song.sfx[index]
+                    .origins
+                    .iter()
+                    .find(|origin| origin.chain_row == chain_row && origin.track == voice)
+            });
+            orderlist.push(patterns.number(rows, played_by));
         }
     }
     let loops_back = song
@@ -86,7 +117,7 @@ fn subtune(
         .is_some_and(|pattern| pattern.marks.loop_back && !pattern.marks.stop);
     if !loops_back {
         restart = orderlists[0].len();
-        let silence = pattern_number(patterns, vec![SILENCE]);
+        let silence = patterns.number(vec![SILENCE], None);
         for orderlist in &mut orderlists {
             orderlist.push(silence);
         }
@@ -96,17 +127,6 @@ fn subtune(
         .filter(|step| usize::from(*step) < orderlists[0].len())
         .unwrap_or(0);
     orderlists.map(|entries| Orderlist { entries, restart })
-}
-
-fn pattern_number(patterns: &mut Vec<Vec<PatternRow>>, rows: Vec<PatternRow>) -> u8 {
-    let index = patterns
-        .iter()
-        .position(|known| *known == rows)
-        .unwrap_or_else(|| {
-            patterns.push(rows);
-            patterns.len() - 1
-        });
-    u8::try_from(index).expect("pattern numbers fit a byte")
 }
 
 fn song_name(name: &str) -> String {

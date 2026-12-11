@@ -3,11 +3,60 @@ mod picotron_support;
 mod support;
 
 use c64_support::{
-    KEYOFF, REST, TEMPO, THIS_VOICE_ONLY, VOICES, exported_in_app, exported_song, log_items, row,
+    KEYOFF, REST, SONG_NAME, TEMPO, THIS_VOICE_ONLY, VOICES, c64_export_requests, exported_in_app,
+    exported_song, log_items, row, with_c64_target,
 };
 use picotron_support::{mark, note, project_playing};
+use pikutracker_core::app::App;
 use pikutracker_core::project::{PhraseId, Project, SongRowMarks};
 use support::status_line;
+
+fn refused(project: Project) -> App {
+    let mut app = with_c64_target(project, SONG_NAME);
+    assert_eq!(c64_export_requests(&mut app), []);
+    assert!(
+        status_line(&app).contains("EXPORT FAILED: 1 PROBLEM"),
+        "{}",
+        status_line(&app)
+    );
+    app
+}
+
+#[test]
+fn more_than_32_tunes_are_refused_and_nothing_is_written() {
+    let rows: Vec<[Option<u8>; 4]> = (0..33).map(|_| [Some(0), None, None, None]).collect();
+    let mut project = project_playing(&[(0, &[note(12, 0, 5)])], &rows);
+    for row in 0..33 {
+        mark(&mut project, row, STOP);
+    }
+
+    let app = refused(project);
+
+    assert_eq!(
+        log_items(&app),
+        ["THE SONG HAS 33 TUNES, A GOATTRACKER SONG HOLDS 32 ENTER GO TO SONG"]
+    );
+}
+
+#[test]
+fn a_chain_row_needing_more_than_128_rows_on_a_voice_is_refused() {
+    let mut project = project_playing(
+        &[
+            (0, &[note(12, 0, 5)]),
+            (1, &[note(24, 0, 5), note(26, 0, 5)]),
+        ],
+        &[[Some(0), Some(1), None, None]],
+    );
+    set_phrase(&mut project, 0, 3, 32);
+    set_phrase(&mut project, 1, 255, 2);
+
+    let app = refused(project);
+
+    assert_eq!(
+        log_items(&app),
+        ["PHRASE 00 ON T1 NEEDS 170 ROWS, A GOATTRACKER PATTERN HOLDS 128 ENTER GO TO PHRASE"]
+    );
+}
 
 fn at_speeds_1_and_2() -> Project {
     let mut project = project_playing(
