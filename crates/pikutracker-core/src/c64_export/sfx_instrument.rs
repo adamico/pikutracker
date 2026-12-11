@@ -1,3 +1,4 @@
+use super::goat_song::written_instrument_name;
 use super::instruments::{GATE, KEEP_FREQUENCY, Row, TABLE_JUMP, played_as, pulse_rows, waveform};
 use super::losses::InstrumentPart;
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
@@ -13,8 +14,6 @@ use std::collections::BTreeMap;
 
 const LONGEST_DELAY_TICKS: u32 = 16;
 const NEGATIVE_NOTE: i16 = 0x80;
-const NAME_CHARACTERS: usize = 15;
-const UNWRITABLE_CHARACTER: char = '?';
 
 const EFFECT_PARTS: [(u8, LostPart); 7] = [
     (FX_SLIDE, LostPart::Slide),
@@ -42,19 +41,7 @@ pub(super) struct CustomSound {
 
 impl CustomSound {
     pub(super) fn written_name(&self) -> String {
-        self.name
-            .as_deref()
-            .unwrap_or_default()
-            .chars()
-            .map(|ch| {
-                if ch.is_ascii_graphic() || ch == ' ' {
-                    ch
-                } else {
-                    UNWRITABLE_CHARACTER
-                }
-            })
-            .take(NAME_CHARACTERS)
-            .collect()
+        written_instrument_name(self.name.as_deref().unwrap_or_default())
     }
 }
 

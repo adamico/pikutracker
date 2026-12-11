@@ -13,6 +13,7 @@ const PATTERN_END: PatternRow = PatternRow {
 const UNUSED_FILTER_TABLE: &[(u8, u8)] = &[];
 const EDITOR_INFO: u8 = 0x1F;
 const REST_IS_KEYOFF: u8 = 0x9B;
+const UNWRITABLE_CHARACTER: char = '?';
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct PatternRow {
@@ -121,6 +122,27 @@ impl EditorInfo {
         bytes.extend((VOICES as u32).to_le_bytes());
         bytes.push(0);
     }
+}
+
+pub(super) fn written_song_name(name: &str) -> String {
+    written_text(name, NAME_BYTES)
+}
+
+pub(super) fn written_instrument_name(name: &str) -> String {
+    written_text(name, INSTRUMENT_NAME_BYTES)
+}
+
+fn written_text(text: &str, field: usize) -> String {
+    text.chars()
+        .map(|ch| {
+            if ch.is_ascii_graphic() || ch == ' ' {
+                ch
+            } else {
+                UNWRITABLE_CHARACTER
+            }
+        })
+        .take(field - 1)
+        .collect()
 }
 
 fn count_byte(count: usize) -> u8 {

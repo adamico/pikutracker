@@ -1,5 +1,5 @@
 use super::effects::{self, Arpeggio, Effect, EffectTables};
-use super::goat_song::{EditorInfo, GoatSong, Orderlist, PatternRow, VOICES};
+use super::goat_song::{EditorInfo, GoatSong, Orderlist, PatternRow, VOICES, written_song_name};
 use super::instruments::{InstrumentTable, Voicing, VoicingUses};
 use super::losses::LostEffect;
 use super::sfx_instrument::{CustomSounds, custom_sounds};
@@ -20,8 +20,6 @@ const NO_COMMAND: u8 = 0;
 const TEMPO_COMMAND: u8 = 0xF;
 const THIS_VOICE_ONLY: u8 = 0x80;
 const NO_INSTRUMENT_CHANGE: u8 = 0;
-const SONG_NAME_CHARACTERS: usize = 31;
-const UNWRITABLE_CHARACTER: char = '?';
 
 const SILENCE: VoiceRow = VoiceRow {
     note: KEYOFF,
@@ -106,7 +104,7 @@ pub(super) fn goat_song(project: &Project, songs: &[CompiledSong], name: &str) -
         .collect();
     Translated {
         song: GoatSong {
-            name: song_name(name),
+            name: written_song_name(name),
             subtunes,
             instruments: instruments.instruments(),
             wave_table: tables.wave,
@@ -174,19 +172,6 @@ fn subtune(project: &Project, song: &CompiledSong, patterns: &mut Patterns) -> [
         .filter(|step| usize::from(*step) < orderlists[0].len())
         .unwrap_or(0);
     orderlists.map(|entries| Orderlist { entries, restart })
-}
-
-fn song_name(name: &str) -> String {
-    name.chars()
-        .map(|ch| {
-            if ch.is_ascii_graphic() || ch == ' ' {
-                ch
-            } else {
-                UNWRITABLE_CHARACTER
-            }
-        })
-        .take(SONG_NAME_CHARACTERS)
-        .collect()
 }
 
 fn voice_rows(
