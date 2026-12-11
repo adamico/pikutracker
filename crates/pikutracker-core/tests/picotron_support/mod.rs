@@ -189,6 +189,7 @@ pub const NODES: usize = 8;
 pub const PARENT_BYTE: usize = 0x00;
 pub const KIND_BYTE: usize = 0x01;
 pub const VOLUME_BYTE: usize = 0x05;
+pub const PARENT_VOLUME_FULL_SCALE: u8 = 0x40;
 pub const TUNE_BYTE: usize = 0x0D;
 pub const NODE_KIND_BITS: u8 = 0x0F;
 pub const OSCILLATOR_KIND: u8 = 0x02;

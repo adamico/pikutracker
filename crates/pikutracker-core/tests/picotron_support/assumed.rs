@@ -15,10 +15,6 @@ pub fn entry(wave: f32, entries: u8) -> usize {
     (wave * f32::from(entries) / WAVE_POSITIONS).floor() as usize
 }
 
-pub fn scaled_by_its_parents_volume(volume: f32, parent_volume: f32, parent_full: f32) -> f32 {
-    volume * parent_volume / parent_full
-}
-
 pub fn loops(envelope: &PicotronEnvelope) -> bool {
     envelope.loop_start < envelope.loop_end
 }
