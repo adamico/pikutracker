@@ -3,7 +3,8 @@ mod picotron_support;
 mod support;
 
 use c64_support::{
-    SONG_NAME, c64_export, c64_export_requests, exported_song, read_song, with_c64_target,
+    SONG_NAME, c64_export, c64_export_requests, exported_song, log_items, read_song,
+    with_c64_target,
 };
 use picotron_support::{answer_listing, in_folder, note, one_write, project_playing, type_name};
 use pikutracker_core::app::{
@@ -49,14 +50,6 @@ fn the_c64_export_hint_names_the_key_rebound_in_config_ron() {
 
 fn right_slot(app: &App, line: usize) -> String {
     pane_text(app, layout::RIGHT_SLOT, line)
-}
-
-fn log_text(app: &App) -> String {
-    (1..layout::RIGHT_SLOT.rows)
-        .map(|row| right_slot(app, row).trim().to_owned())
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 fn one_note_project() -> Project {
@@ -298,10 +291,9 @@ fn a_refused_c64_export_writes_nothing_and_lists_cart_exports_failures() {
     assert!(requests.is_empty());
     assert!(status_line(&app).contains("EXPORT FAILED: 1 PROBLEM"));
     assert_eq!(right_slot(&app, 0), "LOG");
-    assert!(
-        log_text(&app).starts_with("ERR PHRASE 00 STEP 00 ON T1 IS OUTSIDE C-0 TO D#5"),
-        "{}",
-        log_text(&app)
+    assert_eq!(
+        log_items(&app),
+        ["PHRASE 00 STEP 00 ON T1 IS OUTSIDE C-0 TO D#5 ENTER GO TO NOTE"]
     );
 }
 
@@ -318,8 +310,8 @@ fn a_song_with_too_many_patterns_for_a_cart_is_refused_with_picotron_exports_wor
 
     assert!(requests.is_empty());
     assert_eq!(
-        log_text(&app),
-        "ERR THE SONG NEEDS 65 PATTERNS, A CART HOLDS 64"
+        log_items(&app),
+        ["THE SONG NEEDS 65 PATTERNS, A CART HOLDS 64"]
     );
 }
 

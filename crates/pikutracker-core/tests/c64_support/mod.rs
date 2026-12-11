@@ -1,7 +1,8 @@
 #![allow(dead_code)]
 
 use crate::picotron_support::in_folder;
-use pikutracker_core::app::{Action, App, FileRequest, FileResponse};
+use crate::support::pane_text;
+use pikutracker_core::app::{Action, App, FileRequest, FileResponse, layout};
 use pikutracker_core::project::{C64Target, Project};
 
 pub const SONG_NAME: &str = "music.sng";
@@ -273,4 +274,28 @@ pub fn c64_export(app: &mut App) -> Vec<u8> {
 pub fn exported_song(project: Project) -> GoatSong {
     let mut app = with_c64_target(project, SONG_NAME);
     read_song(&c64_export(&mut app))
+}
+
+pub fn exported_in_app(project: Project) -> App {
+    let mut app = with_c64_target(project, SONG_NAME);
+    c64_export(&mut app);
+    app
+}
+
+pub fn log_items(app: &App) -> Vec<String> {
+    let mut items: Vec<String> = Vec::new();
+    for row in 1..layout::RIGHT_SLOT.rows {
+        let line = pane_text(app, layout::RIGHT_SLOT, row);
+        let line = line.trim();
+        if let Some(text) = ["ERR ", "WRN "]
+            .iter()
+            .find_map(|severity| line.strip_prefix(severity))
+        {
+            items.push(text.trim().to_owned());
+        } else if let Some(item) = items.last_mut().filter(|_| !line.is_empty()) {
+            item.push(' ');
+            item.push_str(line);
+        }
+    }
+    items
 }
