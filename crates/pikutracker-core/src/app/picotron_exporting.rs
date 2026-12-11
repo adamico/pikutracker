@@ -1,5 +1,5 @@
 use super::App;
-use super::exporting::{LOCATE, failure_report, failure_summary};
+use super::exporting::{LOCATE, failure_item, failure_summary};
 use super::file_conversations::Asked;
 use super::files::{Accepted, FileRequest, OVERWRITE, cannot_use, shown_name};
 use super::key_hints::{
@@ -7,6 +7,8 @@ use super::key_hints::{
 };
 use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
+use crate::cart::SLOTS;
+use crate::export::ExportFailure;
 use crate::picotron_cart::PicotronCart;
 use crate::picotron_export::{
     self, NotOwnedFile, PICOTRON_CART_EXTENSION, PicotronExportError, PicotronExported,
@@ -46,6 +48,28 @@ fn not_owned_report(files: &[NotOwnedFile], hints: &ExportFailureHints) -> Repor
     Report::failure(failure_summary(files.len())).with_items(items)
 }
 
+fn refusal_item(failure: ExportFailure, hints: &ExportFailureHints) -> LogItem {
+    let too_big = |needed: usize, what: &str| {
+        LogItem::new(
+            Severity::Failure,
+            format!("THE SONG NEEDS {needed} {what}, A CART HOLDS {SLOTS}"),
+        )
+    };
+    match failure {
+        ExportFailure::TooFewSfx { needed, .. } => too_big(needed, "SFX"),
+        ExportFailure::TooFewPatterns { needed, .. } => too_big(needed, "PATTERNS"),
+        _ => failure_item(failure, hints),
+    }
+}
+
+fn refusal_report(failures: &[ExportFailure], hints: &ExportFailureHints) -> Report {
+    let items = failures
+        .iter()
+        .map(|&failure| refusal_item(failure, hints))
+        .collect();
+    Report::failure(failure_summary(failures.len())).with_items(items)
+}
+
 fn loss_item(loss: &PicotronLoss, hints: &PicotronLossHints) -> LogItem {
     let hint = match loss {
         PicotronLoss::CustomInstrument { .. } => &hints.go_to_note,
@@ -74,7 +98,7 @@ impl App {
             }
             Err(PicotronExportError::Refused(failures)) => {
                 let hints = export_failure_hints(self.keyboard.keymap());
-                self.report(failure_report(&shown_name(&path), &failures, &hints));
+                self.report(refusal_report(&failures, &hints));
             }
             Err(PicotronExportError::NotOwned(files)) => {
                 let hints = export_failure_hints(self.keyboard.keymap());
