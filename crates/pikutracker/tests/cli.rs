@@ -77,3 +77,12 @@ fn third_party_licenses_carries_the_ported_synth_notices_and_the_crate_notices()
     assert!(notices.contains("Permission is hereby granted, free of charge"));
     assert!(notices.contains("winit"));
 }
+
+#[test]
+fn third_party_licenses_carries_the_ported_picotron_cart_codec_notices() {
+    let notices = include_str!("../../../THIRD_PARTY_LICENSES");
+
+    assert!(notices.contains("Copyright (c) 2011-2020, Yann Collet"));
+    assert!(notices.contains("lib/lz4hc.c"));
+    assert!(notices.contains("Copyright (c) 2026 Alyssa Dierking"));
+}
