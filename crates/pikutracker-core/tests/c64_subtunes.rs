@@ -2,9 +2,69 @@ mod c64_support;
 mod picotron_support;
 mod support;
 
-use c64_support::{KEYOFF, REST, TEMPO, THIS_VOICE_ONLY, VOICES, exported_song, row};
+use c64_support::{
+    KEYOFF, REST, TEMPO, THIS_VOICE_ONLY, VOICES, exported_in_app, exported_song, log_items, row,
+};
 use picotron_support::{mark, note, project_playing};
 use pikutracker_core::project::{PhraseId, Project, SongRowMarks};
+use support::status_line;
+
+fn at_speeds_1_and_2() -> Project {
+    let mut project = project_playing(
+        &[
+            (
+                0,
+                &[
+                    note(0, 0, 5),
+                    note(1, 0, 5),
+                    note(2, 0, 5),
+                    note(3, 0, 5),
+                    note(4, 0, 5),
+                    note(5, 0, 5),
+                ],
+            ),
+            (1, &[note(12, 0, 5), note(13, 0, 5), note(14, 0, 5)]),
+        ],
+        &[[Some(0), Some(1), None, None], [Some(1), None, None, None]],
+    );
+    set_phrase(&mut project, 0, 1, 6);
+    set_phrase(&mut project, 1, 2, 3);
+    mark(&mut project, 1, LOOP_BACK);
+    project
+}
+
+#[test]
+fn a_phrase_at_speed_1_or_2_plays_a_step_every_3_ticks_in_lockstep() {
+    let song = exported_song(at_speeds_1_and_2());
+
+    assert_eq!(
+        song.voice_patterns(0, 0)[0],
+        [row(0x78, 1, TEMPO, THIS_VOICE_ONLY | 3), row(0x7B, 1, 0, 0)]
+    );
+    assert_eq!(
+        song.voice_patterns(0, 1)[0],
+        [row(0x84, 1, TEMPO, THIS_VOICE_ONLY | 3), row(0x85, 1, 0, 0)]
+    );
+    assert_eq!(step_ticks(&song, 0, 2), [6, 6]);
+}
+
+#[test]
+fn each_phrase_at_speed_1_or_2_is_one_loss() {
+    let app = exported_in_app(at_speeds_1_and_2());
+
+    assert!(
+        status_line(&app).starts_with("! EXPORTED TO MUSIC.SNG: 2 LOSSES."),
+        "{}",
+        status_line(&app)
+    );
+    assert_eq!(
+        log_items(&app),
+        [
+            "PHRASE 00 AT SPEED 1 PLAYS AT SPEED 3 ENTER GO TO PHRASE",
+            "PHRASE 01 AT SPEED 2 PLAYS AT SPEED 3 ENTER GO TO PHRASE",
+        ]
+    );
+}
 
 fn three_rows_of_one_note() -> Project {
     project_playing(

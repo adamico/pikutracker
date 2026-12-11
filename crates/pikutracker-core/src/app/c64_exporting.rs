@@ -21,7 +21,7 @@ pub(super) struct FinishedC64Export {
 
 fn loss_item(loss: &C64Loss, hints: &LossHints) -> LogItem {
     let hint = match loss {
-        C64Loss::UnheardTrack { .. } => &hints.go_to_phrase,
+        C64Loss::UnheardTrack { .. } | C64Loss::TooFast { .. } => &hints.go_to_phrase,
     };
     LogItem::new(Severity::Warning, loss.to_string())
         .with_hint(hint)
