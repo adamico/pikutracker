@@ -141,6 +141,28 @@ impl SfxOrigin {
     }
 }
 
+pub(crate) fn first_in_song_order<T, K: PartialEq>(
+    items: impl IntoIterator<Item = T>,
+    place: impl Fn(&T) -> SongPlace,
+    key: impl Fn(&T) -> K,
+) -> Vec<T> {
+    let mut items: Vec<T> = items.into_iter().collect();
+    items.sort_by_key(|item| place(item).song_order());
+    let mut kept: Vec<T> = Vec::new();
+    for item in items {
+        if !kept.iter().any(|listed| key(listed) == key(&item)) {
+            kept.push(item);
+        }
+    }
+    kept
+}
+
+pub(crate) fn first_plays<'a>(
+    origins: impl IntoIterator<Item = &'a SfxOrigin>,
+) -> Vec<&'a SfxOrigin> {
+    first_in_song_order(origins, |origin| origin.place(0), |origin| origin.phrase)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompiledSfx {
     pub bytes: [u8; SFX_BYTES],

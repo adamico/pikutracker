@@ -1,7 +1,7 @@
 use super::instruments::{BuiltInInstrument, TRIANGLE_INSTRUMENT, built_in_instrument};
 use super::sfx_instrument::{RebuiltSfxInstrument, RebuiltSfxInstruments, restart_copy_of};
 use crate::cart::Sfx;
-use crate::export::{CompiledSong, SfxOrigin};
+use crate::export::{CompiledSong, first_plays};
 use crate::picotron_cart::{MusicImage, PicotronEnvelope};
 use crate::project::{Filters, PhraseId, Project, SongPlace, custom_instrument_of_slot};
 use std::collections::BTreeSet;
@@ -244,24 +244,17 @@ pub(super) fn add_losses(
 }
 
 fn filter_losses(song: &CompiledSong, project: &Project) -> Vec<PicotronLoss> {
-    let mut origins: Vec<&SfxOrigin> = song.sfx.iter().flat_map(|sfx| &sfx.origins).collect();
-    origins.sort_by_key(|origin| origin.place(0).song_order());
-    let mut losses: Vec<PicotronLoss> = Vec::new();
-    for origin in origins {
-        let filters = filter_names(project.phrase(origin.phrase).filters());
-        if filters.is_empty() {
-            continue;
-        }
-        let loss = PicotronLoss::Filters {
-            phrase: origin.phrase,
-            filters,
-            first_play: origin.place(0),
-        };
-        if loss.listed_in(&mut losses).is_none() {
-            losses.push(loss);
-        }
-    }
-    losses
+    first_plays(song.sfx.iter().flat_map(|sfx| &sfx.origins))
+        .into_iter()
+        .filter_map(|origin| {
+            let filters = filter_names(project.phrase(origin.phrase).filters());
+            (!filters.is_empty()).then(|| PicotronLoss::Filters {
+                phrase: origin.phrase,
+                filters,
+                first_play: origin.place(0),
+            })
+        })
+        .collect()
 }
 
 pub(crate) fn filter_names(filters: Filters) -> Vec<&'static str> {
