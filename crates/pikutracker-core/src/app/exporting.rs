@@ -70,7 +70,7 @@ fn failure_hint(failure: ExportFailure, hints: &ExportFailureHints) -> Option<&s
     }
 }
 
-fn failure_item(failure: ExportFailure, hints: &ExportFailureHints) -> LogItem {
+pub(super) fn failure_item(failure: ExportFailure, hints: &ExportFailureHints) -> LogItem {
     let mut item = LogItem::new(Severity::Failure, failure.to_string());
     if let Some(hint) = failure_hint(failure, hints) {
         item = item.with_hint(hint);

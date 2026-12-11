@@ -12,7 +12,7 @@ use pikutracker_core::project::{
     ChainId, Claim, CustomInstrument, Filters, InstrumentSound, PhraseId, Project, SfxInstrument,
     SongRowMarks, Step, TargetCart, WaveformInstrument,
 };
-use support::{HEADER, pane_text, status_line};
+use support::{HEADER, M8_STYLE, launched, pane_text, status_line};
 
 fn log_lines(app: &App) -> Vec<String> {
     (1..layout::RIGHT_SLOT.rows)
@@ -594,43 +594,73 @@ fn two_tunes_needing_65_sfx_and_patterns() -> Project {
     project
 }
 
-fn claiming_a_whole_cart(mut project: Project) -> Project {
+fn claiming_8_slots(mut project: Project) -> Project {
     project.set_target_cart(Some(TargetCart {
         path: "game.p8".to_owned(),
         claim: Claim {
-            sfx: (0..64).collect(),
-            first_and_last_pattern: Some((0, 63)),
+            sfx: (0..8).collect(),
+            first_and_last_pattern: Some((0, 7)),
         },
         claimed_bytes_hash: None,
     }));
     project
 }
 
-#[test]
-fn a_song_too_big_for_a_cart_is_refused_though_each_tune_fits() {
-    let project = two_tunes_needing_65_sfx_and_patterns();
-    let expected = cart_export_log(claiming_a_whole_cart(project.clone()));
-    let mut app = with_target(project, CART_NAME);
+fn joined(lines: &[String]) -> String {
+    lines
+        .iter()
+        .map(|line| line.trim())
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 
-    let requests = picotron_export_requests(&mut app, &new_picotron_cart());
+fn shows_the_song_is_too_big_for_a_cart(app: &mut App) {
+    let requests = picotron_export_requests(app, &new_picotron_cart());
 
     assert_eq!(requests, []);
     assert!(
-        status_line(&app).contains("EXPORT FAILED: 2 PROBLEMS"),
+        status_line(app).contains("EXPORT FAILED: 2 PROBLEMS"),
         "{}",
-        status_line(&app)
+        status_line(app)
     );
-    let shown: Vec<String> = log_lines(&app)
-        .iter()
-        .map(|line| line.trim().to_owned())
-        .collect();
-    let shown = shown.join(" ");
-    assert!(shown.contains("NEEDS 65 SFX, THE CLAIM HAS 64"), "{shown}");
+    let shown = joined(&log_lines(app));
     assert!(
-        shown.contains("NEEDS 65 PATTERNS, THE CLAIM HAS 64"),
+        shown.starts_with(
+            "ERR THE SONG NEEDS 65 SFX, A CART HOLDS 64 ERR THE SONG NEEDS 65 PATTERNS, A CART HOLDS 64"
+        ),
         "{shown}"
     );
-    assert_eq!(log_lines(&app), expected);
+    assert!(!shown.contains("THE CLAIM HAS"), "{shown}");
+    assert!(!shown.contains("EDIT CLAIM"), "{shown}");
+}
+
+#[test]
+fn a_song_too_big_for_a_cart_is_refused_though_each_tune_fits() {
+    let mut app = with_target(two_tunes_needing_65_sfx_and_patterns(), CART_NAME);
+
+    shows_the_song_is_too_big_for_a_cart(&mut app);
+}
+
+#[test]
+fn a_song_too_big_for_a_cart_has_no_edit_claim_hint_in_m8_style() {
+    let mut app = launched(
+        with_target(two_tunes_needing_65_sfx_and_patterns(), CART_NAME),
+        M8_STYLE,
+    );
+
+    shows_the_song_is_too_big_for_a_cart(&mut app);
+}
+
+#[test]
+fn cart_export_still_names_the_claim_for_a_song_too_big_for_it() {
+    let project = claiming_8_slots(two_tunes_needing_65_sfx_and_patterns());
+
+    let log = joined(&cart_export_log(project));
+
+    assert!(log.contains("NEEDS 65 SFX, THE CLAIM HAS 8"), "{log}");
+    assert!(log.contains("NEEDS 65 PATTERNS, THE CLAIM HAS 8"), "{log}");
+    assert!(log.contains("EDIT CLAIM"), "{log}");
 }
 
 #[test]
