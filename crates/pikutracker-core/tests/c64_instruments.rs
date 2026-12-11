@@ -206,3 +206,84 @@ fn triangle_saw_square_pulse_and_noise_are_no_loss() {
 
     assert!(status_line(&app).starts_with("EXPORTED TO MUSIC.SNG."));
 }
+
+fn with_filters_on_phrases() -> Project {
+    let mut project = project_playing(
+        &[
+            (0, &[note(24, 0, 7)]),
+            (1, &[note(26, 3, 7)]),
+            (2, &[note(28, 2, 7)]),
+            (3, &[note(30, 2, 7)]),
+        ],
+        &[
+            [None, Some(2), None, None],
+            [Some(0), Some(1), None, Some(3)],
+            [Some(0), Some(1), Some(2), None],
+        ],
+    );
+    let noiz_and_buzz = project.phrase_mut(PhraseId::new(0)).filters_mut();
+    noiz_and_buzz.set_noiz(true);
+    noiz_and_buzz.set_buzz(true);
+    let all = project.phrase_mut(PhraseId::new(1)).filters_mut();
+    all.set_detune(1);
+    all.set_reverb(2);
+    all.set_dampen(1);
+    project
+        .phrase_mut(PhraseId::new(3))
+        .filters_mut()
+        .set_reverb(1);
+    project
+}
+
+#[test]
+fn each_phrase_with_a_filter_set_is_one_loss_naming_its_filters() {
+    let app = exported_in_app(with_filters_on_phrases());
+
+    assert!(
+        status_line(&app).starts_with("! EXPORTED TO MUSIC.SNG: 3 LOSSES."),
+        "{}",
+        status_line(&app)
+    );
+    assert_eq!(
+        log_items(&app),
+        [
+            "PHRASE 03 ON T4 IS NOT HEARD ENTER GO TO PHRASE",
+            "PHRASE 00 LOSES NOIZ, BUZZ ENTER GO TO PHRASE",
+            "PHRASE 01 LOSES DETUNE, REVERB, DAMPEN ENTER GO TO PHRASE",
+        ]
+    );
+}
+
+#[test]
+fn enter_on_a_filter_loss_opens_its_phrase() {
+    let mut app = exported_in_app(with_filters_on_phrases());
+    app.apply(Action::FocusNext);
+    for _ in 0..3 {
+        app.apply(Action::Move(Direction::Down));
+    }
+
+    app.apply(Action::Confirm);
+
+    assert_eq!(app.key_context(), KeyContext::PhrasePitch);
+    assert!(pane_text(&app, layout::PHRASE, 0).starts_with("PHRASE 01"));
+}
+
+#[test]
+fn the_sid_filter_is_never_used() {
+    let song = exported_song(with_filters_on_phrases());
+
+    assert!(song.filter_table.rows.is_empty());
+    assert!(
+        song.instruments
+            .iter()
+            .all(|played| played.filter_pointer == 0)
+    );
+    let filter_commands: Vec<u8> = song
+        .patterns
+        .concat()
+        .iter()
+        .map(|row| row.command)
+        .filter(|command| (0xA..=0xC).contains(command))
+        .collect();
+    assert_eq!(filter_commands, Vec::<u8>::new());
+}

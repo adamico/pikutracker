@@ -43,6 +43,6 @@ pub fn export(project: &Project, song_name: &str) -> Result<C64Exported, C64Expo
     let (goat_song, instruments) = translate::goat_song(project, &song, song_name);
     Ok(C64Exported {
         song_bytes: goat_song.to_bytes(),
-        losses: losses::losses(&song, instruments.losses()),
+        losses: losses::losses(project, &song, instruments.losses()),
     })
 }

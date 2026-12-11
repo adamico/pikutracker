@@ -264,7 +264,7 @@ fn filter_losses(song: &CompiledSong, project: &Project) -> Vec<PicotronLoss> {
     losses
 }
 
-pub(super) fn filter_names(filters: Filters) -> Vec<&'static str> {
+pub(crate) fn filter_names(filters: Filters) -> Vec<&'static str> {
     [
         ("NOIZ", filters.noiz()),
         ("BUZZ", filters.buzz()),
