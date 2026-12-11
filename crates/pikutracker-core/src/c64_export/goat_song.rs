@@ -30,6 +30,7 @@ pub(super) struct GoatInstrument {
     pub(super) pulse_pointer: u8,
     pub(super) gate_timer: u8,
     pub(super) first_wave: u8,
+    pub(super) name: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,7 +87,7 @@ impl GoatSong {
                 instrument.gate_timer,
                 instrument.first_wave,
             ]);
-            push_text(&mut bytes, "", INSTRUMENT_NAME_BYTES);
+            push_text(&mut bytes, &instrument.name, INSTRUMENT_NAME_BYTES);
         }
         push_table(&mut bytes, &self.wave_table);
         push_table(&mut bytes, &self.pulse_table);

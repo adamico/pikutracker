@@ -1,5 +1,6 @@
 use super::goat_song::{EditorInfo, GoatSong, Orderlist, PatternRow, VOICES};
 use super::instruments::{InstrumentTable, Voicing, VoicingUses};
+use super::sfx_instrument::custom_sounds;
 use super::timing::{FASTEST_TEMPO, TimedRow, timed_rows};
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
 use crate::export::{CompiledPattern, CompiledSong, SfxOrigin};
@@ -67,7 +68,7 @@ pub(super) fn goat_song(project: &Project, songs: &[CompiledSong], name: &str) -
         .iter()
         .map(|song| subtune(project, song, &mut patterns))
         .collect();
-    let instruments = InstrumentTable::new(&patterns.uses);
+    let instruments = InstrumentTable::new(&patterns.uses, &custom_sounds(project, songs));
     Translated {
         song: GoatSong {
             name: song_name(name),

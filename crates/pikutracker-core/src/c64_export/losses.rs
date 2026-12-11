@@ -1,12 +1,46 @@
 use super::timing::FASTEST_TEMPO;
 use crate::cart::Sfx;
 use crate::export::{CompiledSong, SfxOrigin};
-use crate::picotron_export::{BUILT_IN_INSTRUMENTS, filter_names};
+use crate::picotron_export::{BUILT_IN_INSTRUMENTS, LostPart, filter_names};
 use crate::project::{PhraseId, Project, SongPlace, Track};
+use crate::synth::INST_TRIANGLE;
 use std::fmt;
 use std::mem::discriminant;
 
 const UNHEARD_TRACK: Track = Track::from_index(3);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CustomInstrumentLoss {
+    Placeholder,
+    Parts(Vec<InstrumentPart>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InstrumentPart {
+    Lost(LostPart),
+    PlayedAs { instrument: u8, played_as: u8 },
+    Volumes,
+    PulseWidths,
+}
+
+impl fmt::Display for InstrumentPart {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Lost(part) => write!(formatter, "{part}"),
+            Self::PlayedAs {
+                instrument,
+                played_as,
+            } => write!(
+                formatter,
+                "{} AS {}",
+                built_in_name(*instrument),
+                built_in_name(*played_as)
+            ),
+            Self::Volumes => formatter.write_str("VOLUMES"),
+            Self::PulseWidths => formatter.write_str("PULSE WIDTHS"),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum C64Loss {
@@ -35,6 +69,12 @@ pub enum C64Loss {
         played_at: u8,
         first_note: SongPlace,
     },
+    CustomInstrument {
+        instrument: u8,
+        name: Option<String>,
+        lost: CustomInstrumentLoss,
+        first_note: SongPlace,
+    },
 }
 
 impl C64Loss {
@@ -44,7 +84,8 @@ impl C64Loss {
             | Self::TooFast { first_play, .. }
             | Self::Filters { first_play, .. } => *first_play,
             Self::SubstitutedInstrument { first_note, .. }
-            | Self::FoldedVolume { first_note, .. } => *first_note,
+            | Self::FoldedVolume { first_note, .. }
+            | Self::CustomInstrument { first_note, .. } => *first_note,
         }
     }
 
@@ -53,7 +94,9 @@ impl C64Loss {
             Self::UnheardTrack { phrase, .. }
             | Self::TooFast { phrase, .. }
             | Self::Filters { phrase, .. } => Some(*phrase),
-            Self::SubstitutedInstrument { .. } | Self::FoldedVolume { .. } => None,
+            Self::SubstitutedInstrument { .. }
+            | Self::FoldedVolume { .. }
+            | Self::CustomInstrument { .. } => None,
         }
     }
 }
@@ -99,6 +142,29 @@ impl fmt::Display for C64Loss {
                 formatter,
                 "INSTRUMENT {instrument:X} AT VOLUME {volume} PLAYS AT VOLUME {played_at}"
             ),
+            Self::CustomInstrument {
+                instrument,
+                name,
+                lost,
+                ..
+            } => {
+                write!(formatter, "INSTRUMENT {instrument:X} ")?;
+                if let Some(name) = name {
+                    write!(formatter, "{name} ")?;
+                }
+                match lost {
+                    CustomInstrumentLoss::Placeholder => write!(
+                        formatter,
+                        "IS A {} PLACEHOLDER",
+                        built_in_name(INST_TRIANGLE)
+                    ),
+                    CustomInstrumentLoss::Parts(parts) => {
+                        let names: Vec<String> =
+                            parts.iter().map(InstrumentPart::to_string).collect();
+                        write!(formatter, "LOSES {}", names.join(", "))
+                    }
+                }
+            }
         }
     }
 }

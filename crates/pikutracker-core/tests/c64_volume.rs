@@ -157,7 +157,7 @@ fn each_fold_is_a_loss_that_jumps_to_its_first_note_and_the_export_still_writes(
     let mut app = exported_in_app(playing_64_pairs());
 
     assert!(
-        status_line(&app).starts_with("! EXPORTED TO MUSIC.SNG: 4 LOSSES."),
+        status_line(&app).starts_with("! EXPORTED TO MUSIC.SNG: 6 LOSSES."),
         "{}",
         status_line(&app)
     );
@@ -167,11 +167,13 @@ fn each_fold_is_a_loss_that_jumps_to_its_first_note_and_the_export_still_writes(
             "INSTRUMENT 1 TILTED SAW PLAYS AS SAW ENTER GO TO NOTE",
             "INSTRUMENT 5 ORGAN PLAYS AS TRIANGLE ENTER GO TO NOTE",
             "INSTRUMENT 7 PHASER PLAYS AS PULSE ENTER GO TO NOTE",
+            "INSTRUMENT 8 IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
+            "INSTRUMENT 9 IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE",
             "INSTRUMENT 8 AT VOLUME 2 PLAYS AT VOLUME 3 ENTER GO TO NOTE",
         ]
     );
     app.apply(Action::FocusNext);
-    for _ in 0..4 {
+    for _ in 0..6 {
         app.apply(Action::Move(Direction::Down));
     }
 

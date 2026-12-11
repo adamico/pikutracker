@@ -2,11 +2,12 @@ mod goat_song;
 mod instruments;
 mod limits;
 mod losses;
+mod sfx_instrument;
 mod timing;
 mod translate;
 
 pub use limits::C64Overflow;
-pub use losses::C64Loss;
+pub use losses::{C64Loss, CustomInstrumentLoss, InstrumentPart};
 
 use crate::export::{self, ExportFailure};
 use crate::project::Project;
