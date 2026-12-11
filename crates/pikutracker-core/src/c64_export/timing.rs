@@ -1,5 +1,6 @@
 pub(super) const FASTEST_TEMPO: u8 = 3;
 pub(super) const SLOWEST_TEMPO: u8 = 127;
+pub(super) const FASTEST_KEPT_SPEED: u8 = FASTEST_TEMPO;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct TimedRow {

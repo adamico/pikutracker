@@ -98,7 +98,7 @@ fn a_phrase_at_speed_1_or_2_plays_a_step_every_3_ticks_in_lockstep() {
 }
 
 #[test]
-fn each_phrase_at_speed_1_or_2_is_one_loss() {
+fn each_phrase_at_speed_1_or_2_is_one_loss_for_the_steps_between_every_3_ticks() {
     let app = exported_in_app(at_speeds_1_and_2());
 
     assert!(
@@ -109,8 +109,8 @@ fn each_phrase_at_speed_1_or_2_is_one_loss() {
     assert_eq!(
         log_items(&app),
         [
-            "PHRASE 00 AT SPEED 1 PLAYS AT SPEED 3 ENTER GO TO PHRASE",
-            "PHRASE 01 AT SPEED 2 PLAYS AT SPEED 3 ENTER GO TO PHRASE",
+            "PHRASE 00 AT SPEED 1 PLAYS ONE STEP EVERY 3 TICKS ENTER GO TO PHRASE",
+            "PHRASE 01 AT SPEED 2 PLAYS ONE STEP EVERY 3 TICKS ENTER GO TO PHRASE",
         ]
     );
 }

@@ -1,4 +1,4 @@
-use super::timing::FASTEST_TEMPO;
+use super::timing::{FASTEST_KEPT_SPEED, FASTEST_TEMPO};
 use crate::cart::Sfx;
 use crate::export::{CompiledSong, SfxOrigin, first_in_song_order, first_plays};
 use crate::picotron_export::{BUILT_IN_INSTRUMENTS, LostPart, filter_names};
@@ -126,7 +126,7 @@ impl fmt::Display for C64Loss {
             ),
             Self::TooFast { phrase, speed, .. } => write!(
                 formatter,
-                "PHRASE {:02X} AT SPEED {speed} PLAYS AT SPEED {FASTEST_TEMPO}",
+                "PHRASE {:02X} AT SPEED {speed} PLAYS ONE STEP EVERY {FASTEST_TEMPO} TICKS",
                 phrase.number()
             ),
             Self::Filters {
@@ -277,7 +277,7 @@ fn phrase_loss(sfx: Sfx, origin: &SfxOrigin) -> Option<C64Loss> {
     let (phrase, first_play) = (origin.phrase, origin.place(0));
     if origin.track == UNHEARD_TRACK.index() {
         Some(C64Loss::UnheardTrack { phrase, first_play })
-    } else if sfx.speed() < FASTEST_TEMPO {
+    } else if sfx.speed() < FASTEST_KEPT_SPEED {
         Some(C64Loss::TooFast {
             phrase,
             speed: sfx.speed(),
