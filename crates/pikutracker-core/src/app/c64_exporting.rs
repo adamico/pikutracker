@@ -29,18 +29,20 @@ pub(super) struct FinishedC64Export {
 }
 
 fn loss_item(loss: &C64Loss, hints: &LossHints) -> LogItem {
-    let hint = match loss {
-        C64Loss::UnheardTrack { .. } | C64Loss::TooFast { .. } | C64Loss::Filters { .. } => {
-            &hints.go_to_phrase
-        }
+    let item = LogItem::new(Severity::Warning, loss.to_string());
+    match loss {
+        C64Loss::CustomInstrument { instrument, .. } => item
+            .with_hint(&hints.go_to_instrument)
+            .in_place(Location::Instrument(*instrument)),
+        C64Loss::UnheardTrack { .. } | C64Loss::TooFast { .. } | C64Loss::Filters { .. } => item
+            .with_hint(&hints.go_to_phrase)
+            .in_place(Location::Step(loss.place())),
         C64Loss::Effects { .. }
         | C64Loss::SubstitutedInstrument { .. }
-        | C64Loss::FoldedVolume { .. }
-        | C64Loss::CustomInstrument { .. } => &hints.go_to_note,
-    };
-    LogItem::new(Severity::Warning, loss.to_string())
-        .with_hint(hint)
-        .in_place(Location::Step(loss.place()))
+        | C64Loss::FoldedVolume { .. } => item
+            .with_hint(&hints.go_to_note)
+            .in_place(Location::Step(loss.place())),
+    }
 }
 
 impl App {

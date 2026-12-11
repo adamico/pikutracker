@@ -7,12 +7,12 @@ use c64_support::{
     exported_song, log_items, with_c64_target,
 };
 use picotron_support::{note, project_playing};
-use pikutracker_core::app::{Action, Direction, KeyContext, layout};
+use pikutracker_core::app::{Action, Direction};
 use pikutracker_core::project::{
     CustomInstrument, Filters, InstrumentSound, PhraseId, Project, SfxInstrument, Step,
     WaveformInstrument,
 };
-use support::{pane_text, status_line};
+use support::status_line;
 
 const BASS: u8 = 9;
 const TABLE_JUMP: u8 = 0xFF;
@@ -314,21 +314,21 @@ fn what_the_rebuild_leaves_out_of_an_sfx_instrument_is_one_loss_naming_each_part
     assert_eq!(
         log_items(&app),
         [
-            "INSTRUMENT 9 BASS LOSES VIBRATO, ORGAN AS TRIANGLE, VOLUMES, PULSE WIDTHS, NOIZ ENTER GO TO NOTE"
+            "INSTRUMENT 9 BASS LOSES VIBRATO, ORGAN AS TRIANGLE, VOLUMES, PULSE WIDTHS, NOIZ ENTER GO TO INSTRUMENT"
         ]
     );
 }
 
 #[test]
-fn enter_on_an_sfx_instrument_loss_opens_its_first_note() {
+fn enter_on_an_sfx_instrument_loss_opens_the_instrument() {
     let mut app = exported_in_app(lossy_bass());
     app.apply(Action::FocusNext);
     app.apply(Action::Move(Direction::Down));
 
     app.apply(Action::Confirm);
 
-    assert_eq!(app.key_context(), KeyContext::PhrasePitch);
-    assert!(pane_text(&app, layout::PHRASE, 0).starts_with("PHRASE 00"));
+    let grid = app.grid().text_dump();
+    assert!(grid.starts_with("INSTRUMENT 9"), "{grid}");
 }
 
 fn playing_a_waveform_instrument() -> Project {
@@ -364,7 +364,7 @@ fn a_waveform_instrument_is_a_loss_as_a_triangle_placeholder() {
     );
     assert_eq!(
         log_items(&app),
-        ["INSTRUMENT 9 BASS IS A TRIANGLE PLACEHOLDER ENTER GO TO NOTE"]
+        ["INSTRUMENT 9 BASS IS A TRIANGLE PLACEHOLDER ENTER GO TO INSTRUMENT"]
     );
 }
 

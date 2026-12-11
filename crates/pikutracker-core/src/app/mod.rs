@@ -594,6 +594,7 @@ impl App {
                 self.show_what_the_cursors_point_at();
                 self.set_focus(Focus::Song);
             }
+            Some(Location::Instrument(instrument)) => self.open_instrument_view(instrument),
             None => {}
         }
     }
