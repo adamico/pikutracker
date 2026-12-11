@@ -3,6 +3,7 @@
 use crate::picotron_support::in_folder;
 use crate::support::pane_text;
 use pikutracker_core::app::{Action, App, FileRequest, FileResponse, layout};
+use pikutracker_core::c64_export::c64_target_hash;
 use pikutracker_core::project::{C64Target, Project};
 
 pub const SONG_NAME: &str = "music.sng";
@@ -253,7 +254,7 @@ pub fn row(note: u8, instrument: u8, command: u8, data: u8) -> PatternRow {
 pub fn with_c64_target(mut project: Project, path: &str) -> App {
     project.set_c64_target(Some(C64Target {
         path: path.to_owned(),
-        hash: None,
+        hash: Some(c64_target_hash(UNTOUCHED_SONG)),
     }));
     App::with_project(project)
 }

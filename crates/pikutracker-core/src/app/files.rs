@@ -18,6 +18,7 @@ pub(super) const UNTITLED: &str = "Untitled";
 const ONLY_P8_NEW_CARTS: &str = "A NEW CART MUST BE A .P8 FILE, NOT .P8.PNG";
 const NOT_FOUND: &str = "not found";
 pub(super) const OVERWRITE: &str = "OVERWRITE";
+pub(super) const EXISTS: &str = "EXISTS";
 const UNSAVED_QUESTION: &str = "UNSAVED CHANGES WILL BE LOST";
 const DISCARD: &str = "DISCARD";
 const CANCEL: &str = "CANCEL";
@@ -83,6 +84,7 @@ pub(super) enum Accepted {
     OverwritePicotronFiles(Box<PendingPicotronExport>),
     LocatePicotronCart,
     OverwriteC64Target(Box<PendingC64Export>),
+    OverwritePickedC64Target(Box<PendingC64Export>),
 }
 
 #[derive(Debug)]
@@ -197,7 +199,9 @@ impl App {
                 Asked::PicotronWriting(finished) => self.finish_writing_picotron_target(finished),
                 Asked::MakingPicotronCart => self.finish_making_picotron_cart(path),
                 Asked::C64Writing(finished) => self.finish_writing_c64_target(finished),
-                Asked::MakingC64Target(finished) => self.finish_making_c64_target(&path, finished),
+                Asked::MakingC64Target(finished) | Asked::C64Adopting(finished) => {
+                    self.finish_adopting_c64_target(&path, finished);
+                }
                 _ => {}
             },
             (FileResponse::Renamed { .. }, Asked::SettingAsideState { state_file }) => {
@@ -260,7 +264,8 @@ impl App {
             | Asked::PicotronReading
             | Asked::PicotronWriting(_)
             | Asked::C64Reading
-            | Asked::C64Writing(_) => {
+            | Asked::C64Writing(_)
+            | Asked::C64Adopting(_) => {
                 format!("CANNOT EXPORT TO {name}: {reason}")
             }
             Asked::CartViewReading => {
@@ -497,6 +502,9 @@ impl App {
                         }
                         Accepted::LocatePicotronCart => self.browse(Purpose::LocatePicotronCart),
                         Accepted::OverwriteC64Target(pending) => self.write_c64_target(*pending),
+                        Accepted::OverwritePickedC64Target(pending) => {
+                            self.overwrite_picked_c64_target(*pending);
+                        }
                     }
                 }
             }
@@ -544,7 +552,7 @@ impl App {
             Choice::C64Target(path) => self.pick_c64_target(path),
             Choice::NewC64Target(path) => self.make_new_c64_target(path),
             Choice::Save { path, exists: true } => {
-                let text = format!("{} EXISTS", shown_name(&path));
+                let text = format!("{} {EXISTS}", shown_name(&path));
                 self.ask(text, OVERWRITE, Accepted::SaveOver(path));
             }
             Choice::Save {

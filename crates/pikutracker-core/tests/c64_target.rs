@@ -127,7 +127,9 @@ fn picking_a_c64_target_marks_the_project_changed_and_undo_leaves_it() {
         path: in_folder(SONG_NAME),
         contents: UNTOUCHED_SONG.to_vec(),
     });
-    one_write(&mut app);
+    app.apply(Action::Confirm);
+    let (path, _) = one_write(&mut app);
+    app.receive_file(FileResponse::Written { path });
 
     assert!(app.has_unsaved_changes());
     app.apply(Action::Undo);
@@ -154,6 +156,24 @@ fn a_c64_target_changed_outside_the_tracker_asks_before_it_is_overwritten() {
     assert_eq!(
         status(&app),
         "MUSIC.SNG CHANGED  ENTER OVERWRITE  ESC CANCEL"
+    );
+}
+
+#[test]
+fn a_c64_target_with_no_hash_asks_before_it_is_overwritten() {
+    let mut project = one_note_project();
+    project.set_c64_target(Some(C64Target {
+        path: SONG_NAME.to_owned(),
+        hash: None,
+    }));
+    let mut app = App::with_project(project);
+
+    let requests = c64_export_over(&mut app, UNTOUCHED_SONG);
+
+    assert_eq!(requests, []);
+    assert_eq!(
+        status(&app),
+        "MUSIC.SNG EXISTS  ENTER OVERWRITE  ESC CANCEL"
     );
 }
 

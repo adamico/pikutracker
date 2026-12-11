@@ -10,6 +10,7 @@ use picotron_support::{answer_listing, in_folder, note, one_write, project_playi
 use pikutracker_core::app::{
     Action, App, Direction, DirectoryEntry, FileRequest, FileResponse, KeyContext, layout,
 };
+use pikutracker_core::c64_export::c64_target_hash;
 use pikutracker_core::keymap::{KeyHint, Keymap, Preset, Trigger};
 use pikutracker_core::project::{ChainId, Project, Step};
 use pikutracker_core::project_file;
@@ -174,15 +175,66 @@ fn a_failed_new_goattracker_song_leaves_no_c64_target() {
 }
 
 #[test]
-fn an_existing_goattracker_song_picked_in_the_list_becomes_the_c64_target_and_is_exported_into() {
+fn an_existing_goattracker_song_picked_in_the_list_asks_before_it_is_overwritten() {
     let mut app = without_a_target();
 
-    pick_the_listed_goattracker_song(&mut app, b"GTS5");
+    pick_the_listed_goattracker_song(&mut app, b"GTS5 written elsewhere");
 
-    assert_eq!(app.project().c64_target().unwrap().path, SONG_NAME);
+    assert_eq!(app.take_file_requests(), []);
+    assert_eq!(
+        status_line(&app).trim_end(),
+        "MUSIC.SNG EXISTS  ENTER OVERWRITE  ESC CANCEL"
+    );
+    assert_eq!(app.project().c64_target(), None);
+    assert!(!app.has_unsaved_changes());
+}
+
+#[test]
+fn enter_overwrites_a_picked_goattracker_song_which_becomes_the_c64_target_once_written() {
+    let mut app = without_a_target();
+    pick_the_listed_goattracker_song(&mut app, b"GTS5 written elsewhere");
+
+    app.apply(Action::Confirm);
+
     let (path, contents) = one_write(&mut app);
     assert_eq!(path, in_folder(SONG_NAME));
     assert_eq!(read_song(&contents).subtunes.len(), 1);
+    assert_eq!(app.project().c64_target(), None);
+    app.receive_file(FileResponse::Written { path });
+    let target = app.project().c64_target().unwrap();
+    assert_eq!(target.path, SONG_NAME);
+    assert_eq!(target.hash, Some(c64_target_hash(&contents)));
+}
+
+#[test]
+fn esc_leaves_a_picked_goattracker_song_unwritten_and_no_c64_target() {
+    let mut app = without_a_target();
+    pick_the_listed_goattracker_song(&mut app, b"GTS5 written elsewhere");
+
+    app.apply(Action::Cancel);
+
+    assert_eq!(app.take_file_requests(), []);
+    assert_eq!(app.project().c64_target(), None);
+    assert!(!app.has_unsaved_changes());
+}
+
+#[test]
+fn a_picked_goattracker_song_whose_export_is_refused_leaves_the_project_unchanged() {
+    let mut project = one_note_project();
+    project
+        .chain_mut(ChainId::new(0))
+        .entry_mut(0)
+        .as_mut()
+        .unwrap()
+        .set_transpose(60);
+    let mut app = App::with_project(project);
+
+    pick_the_listed_goattracker_song(&mut app, b"GTS5");
+
+    assert_eq!(app.take_file_requests(), []);
+    assert!(status_line(&app).contains("EXPORT FAILED: 1 PROBLEM"));
+    assert_eq!(app.project().c64_target(), None);
+    assert!(!app.has_unsaved_changes());
 }
 
 #[test]

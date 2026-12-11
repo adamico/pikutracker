@@ -1,7 +1,7 @@
 use super::App;
 use super::exporting::failure_summary;
 use super::file_conversations::Asked;
-use super::files::{Accepted, FileRequest, OVERWRITE, UNTITLED, cannot_use, shown_name};
+use super::files::{Accepted, EXISTS, FileRequest, OVERWRITE, UNTITLED, cannot_use, shown_name};
 use super::key_hints::{LossHints, export_failure_hints, loss_hints};
 use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
@@ -14,6 +14,7 @@ use crate::wording::counted_irregular;
 use std::path::{Path, PathBuf};
 
 const NOT_A_GOATTRACKER_SONG: &str = "NOT A GOATTRACKER SONG";
+const CHANGED: &str = "CHANGED";
 
 #[derive(Debug)]
 pub(super) struct PendingC64Export {
@@ -54,25 +55,28 @@ impl App {
     }
 
     pub(super) fn finish_reading_c64_target(&mut self, path: PathBuf, current: &[u8]) {
-        let changed = self
+        let last_written = self
             .project
             .c64_target()
-            .and_then(|target| target.hash.as_deref())
-            .is_some_and(|hash| hash != c64_target_hash(current));
+            .and_then(|target| target.hash.clone());
         let Some(exported) = self.exported_goat_song() else {
             return;
         };
         let pending = PendingC64Export { path, exported };
-        if changed {
-            let text = format!("{} CHANGED", shown_name(&pending.path));
-            self.ask(
-                text,
-                OVERWRITE,
-                Accepted::OverwriteC64Target(Box::new(pending)),
-            );
-        } else {
-            self.write_c64_target(pending);
-        }
+        let question = match last_written {
+            Some(hash) if hash == c64_target_hash(current) => {
+                self.write_c64_target(pending);
+                return;
+            }
+            Some(_) => CHANGED,
+            None => EXISTS,
+        };
+        let text = format!("{} {question}", shown_name(&pending.path));
+        self.ask(
+            text,
+            OVERWRITE,
+            Accepted::OverwriteC64Target(Box::new(pending)),
+        );
     }
 
     fn exported_goat_song(&mut self) -> Option<C64Exported> {
@@ -178,9 +182,17 @@ impl App {
         }
     }
 
-    pub(super) fn finish_making_c64_target(&mut self, path: &Path, finished: FinishedC64Export) {
-        self.adopt_c64_target(path);
-        self.finish_writing_c64_target(finished);
+    pub(super) fn overwrite_picked_c64_target(&mut self, pending: PendingC64Export) {
+        self.write_c64_file(pending, Asked::C64Adopting);
+    }
+
+    pub(super) fn finish_adopting_c64_target(&mut self, path: &Path, finished: FinishedC64Export) {
+        self.overlays.close_file_list();
+        self.project.set_c64_target(Some(C64Target {
+            path: self.path_from_project(path),
+            hash: Some(finished.hash),
+        }));
+        self.report(finished.report);
     }
 
     pub(super) fn pick_c64_target(&mut self, path: PathBuf) {
@@ -189,20 +201,19 @@ impl App {
     }
 
     pub(super) fn finish_picking_c64_target(&mut self, path: PathBuf, contents: &[u8]) {
+        self.overlays.close_file_list();
         if !is_goattracker_song(contents) {
-            self.overlays.close_file_list();
             self.report(Report::failure(cannot_use(&path, NOT_A_GOATTRACKER_SONG)));
             return;
         }
-        self.adopt_c64_target(&path);
-        self.finish_reading_c64_target(path, contents);
-    }
-
-    fn adopt_c64_target(&mut self, path: &Path) {
-        self.overlays.close_file_list();
-        self.project.set_c64_target(Some(C64Target {
-            path: self.path_from_project(path),
-            hash: None,
-        }));
+        let Some(exported) = self.exported_goat_song() else {
+            return;
+        };
+        let text = format!("{} {EXISTS}", shown_name(&path));
+        self.ask(
+            text,
+            OVERWRITE,
+            Accepted::OverwritePickedC64Target(Box::new(PendingC64Export { path, exported })),
+        );
     }
 }

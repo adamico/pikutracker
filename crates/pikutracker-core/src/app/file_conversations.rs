@@ -22,6 +22,7 @@ pub(super) enum Asked {
     MakingPicotronCart,
     C64Reading,
     C64Writing(FinishedC64Export),
+    C64Adopting(FinishedC64Export),
     PickingC64Target,
     MakingC64Target(FinishedC64Export),
     SettingAsideState { state_file: PathBuf },
