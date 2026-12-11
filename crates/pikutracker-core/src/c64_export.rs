@@ -1,8 +1,11 @@
 mod goat_song;
 mod instruments;
+mod limits;
 mod losses;
+mod timing;
 mod translate;
 
+pub use limits::C64Overflow;
 pub use losses::C64Loss;
 
 use crate::export::{self, ExportFailure};
@@ -21,6 +24,7 @@ pub struct C64Exported {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum C64ExportError {
     Refused(Vec<ExportFailure>),
+    TooBig(Vec<C64Overflow>),
 }
 
 pub fn is_goattracker_song(bytes: &[u8]) -> bool {
@@ -36,13 +40,25 @@ pub fn song_hash(bytes: &[u8]) -> String {
 
 pub fn export(project: &Project, song_name: &str) -> Result<C64Exported, C64ExportError> {
     export::fits_a_new_cart(project).map_err(C64ExportError::Refused)?;
-    let last_row = project
-        .last_played_song_row()
-        .ok_or_else(|| C64ExportError::Refused(vec![ExportFailure::EmptySong]))?;
-    let song = export::compile(project, 0..=last_row).map_err(C64ExportError::Refused)?;
-    let (goat_song, instruments) = translate::goat_song(project, &song, song_name);
+    let tunes = project.tunes();
+    if tunes.is_empty() {
+        return Err(C64ExportError::Refused(vec![ExportFailure::EmptySong]));
+    }
+    if let Some(overflow) = limits::too_many_tunes(&tunes) {
+        return Err(C64ExportError::TooBig(vec![overflow]));
+    }
+    let songs = tunes
+        .iter()
+        .map(|tune| export::compile(project, tune.rows()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(C64ExportError::Refused)?;
+    let translated = translate::goat_song(project, &songs, song_name);
+    let overflows = limits::overflows(&translated, &tunes);
+    if !overflows.is_empty() {
+        return Err(C64ExportError::TooBig(overflows));
+    }
     Ok(C64Exported {
-        song_bytes: goat_song.to_bytes(),
-        losses: losses::losses(project, &song, instruments.losses()),
+        song_bytes: translated.song.to_bytes(),
+        losses: losses::losses(project, &songs, translated.instruments.losses()),
     })
 }

@@ -1,8 +1,10 @@
+use super::timing::FASTEST_TEMPO;
 use crate::cart::Sfx;
 use crate::export::{CompiledSong, SfxOrigin};
 use crate::picotron_export::{BUILT_IN_INSTRUMENTS, filter_names};
 use crate::project::{PhraseId, Project, SongPlace, Track};
 use std::fmt;
+use std::mem::discriminant;
 
 const UNHEARD_TRACK: Track = Track::from_index(3);
 
@@ -10,6 +12,11 @@ const UNHEARD_TRACK: Track = Track::from_index(3);
 pub enum C64Loss {
     UnheardTrack {
         phrase: PhraseId,
+        first_play: SongPlace,
+    },
+    TooFast {
+        phrase: PhraseId,
+        speed: u8,
         first_play: SongPlace,
     },
     Filters {
@@ -33,9 +40,20 @@ pub enum C64Loss {
 impl C64Loss {
     pub const fn place(&self) -> SongPlace {
         match self {
-            Self::UnheardTrack { first_play, .. } | Self::Filters { first_play, .. } => *first_play,
+            Self::UnheardTrack { first_play, .. }
+            | Self::TooFast { first_play, .. }
+            | Self::Filters { first_play, .. } => *first_play,
             Self::SubstitutedInstrument { first_note, .. }
             | Self::FoldedVolume { first_note, .. } => *first_note,
+        }
+    }
+
+    const fn phrase(&self) -> Option<PhraseId> {
+        match self {
+            Self::UnheardTrack { phrase, .. }
+            | Self::TooFast { phrase, .. }
+            | Self::Filters { phrase, .. } => Some(*phrase),
+            Self::SubstitutedInstrument { .. } | Self::FoldedVolume { .. } => None,
         }
     }
 }
@@ -48,6 +66,11 @@ impl fmt::Display for C64Loss {
                 "PHRASE {:02X} ON T{} IS NOT HEARD",
                 phrase.number(),
                 UNHEARD_TRACK.number()
+            ),
+            Self::TooFast { phrase, speed, .. } => write!(
+                formatter,
+                "PHRASE {:02X} AT SPEED {speed} PLAYS AT SPEED {FASTEST_TEMPO}",
+                phrase.number()
             ),
             Self::Filters {
                 phrase, filters, ..
@@ -88,39 +111,38 @@ fn built_in_name(instrument: u8) -> String {
 
 pub(super) fn losses(
     project: &Project,
-    song: &CompiledSong,
+    songs: &[CompiledSong],
     instrument_losses: Vec<C64Loss>,
 ) -> Vec<C64Loss> {
-    let mut origins: Vec<&SfxOrigin> = song
-        .sfx
+    let mut played: Vec<(Sfx, &SfxOrigin)> = songs
         .iter()
-        .filter(|sfx| holds_notes(Sfx::new(&sfx.bytes)))
-        .flat_map(|sfx| &sfx.origins)
-        .filter(|origin| origin.track == UNHEARD_TRACK.index())
+        .flat_map(|song| &song.sfx)
+        .map(|compiled| (Sfx::new(&compiled.bytes), compiled))
+        .filter(|(sfx, _)| holds_notes(*sfx))
+        .flat_map(|(sfx, compiled)| compiled.origins.iter().map(move |origin| (sfx, origin)))
         .collect();
-    origins.sort_by_key(|origin| origin.place(0).song_order());
+    played.sort_by_key(|(_, origin)| origin.place(0).song_order());
     let mut losses: Vec<C64Loss> = Vec::new();
-    for origin in origins {
-        let listed = losses.iter().any(|loss| match loss {
-            C64Loss::UnheardTrack { phrase, .. } => *phrase == origin.phrase,
-            _ => false,
+    for (sfx, origin) in played {
+        let Some(loss) = phrase_loss(sfx, origin) else {
+            continue;
+        };
+        let listed = losses.iter().any(|known| {
+            known.phrase() == loss.phrase() && discriminant(known) == discriminant(&loss)
         });
         if !listed {
-            losses.push(C64Loss::UnheardTrack {
-                phrase: origin.phrase,
-                first_play: origin.place(0),
-            });
+            losses.push(loss);
         }
     }
-    losses.extend(filter_losses(project, song));
+    losses.extend(filter_losses(project, songs));
     losses.extend(instrument_losses);
     losses
 }
 
-fn filter_losses(project: &Project, song: &CompiledSong) -> Vec<C64Loss> {
-    let mut origins: Vec<&SfxOrigin> = song
-        .sfx
+fn filter_losses(project: &Project, songs: &[CompiledSong]) -> Vec<C64Loss> {
+    let mut origins: Vec<&SfxOrigin> = songs
         .iter()
+        .flat_map(|song| &song.sfx)
         .flat_map(|sfx| &sfx.origins)
         .filter(|origin| origin.track != UNHEARD_TRACK.index())
         .collect();
@@ -128,10 +150,9 @@ fn filter_losses(project: &Project, song: &CompiledSong) -> Vec<C64Loss> {
     let mut losses: Vec<C64Loss> = Vec::new();
     for origin in origins {
         let filters = filter_names(project.phrase(origin.phrase).filters());
-        let listed = losses.iter().any(|loss| match loss {
-            C64Loss::Filters { phrase, .. } => *phrase == origin.phrase,
-            _ => false,
-        });
+        let listed = losses
+            .iter()
+            .any(|loss| loss.phrase() == Some(origin.phrase));
         if !filters.is_empty() && !listed {
             losses.push(C64Loss::Filters {
                 phrase: origin.phrase,
@@ -141,6 +162,21 @@ fn filter_losses(project: &Project, song: &CompiledSong) -> Vec<C64Loss> {
         }
     }
     losses
+}
+
+fn phrase_loss(sfx: Sfx, origin: &SfxOrigin) -> Option<C64Loss> {
+    let (phrase, first_play) = (origin.phrase, origin.place(0));
+    if origin.track == UNHEARD_TRACK.index() {
+        Some(C64Loss::UnheardTrack { phrase, first_play })
+    } else if sfx.speed() < FASTEST_TEMPO {
+        Some(C64Loss::TooFast {
+            phrase,
+            speed: sfx.speed(),
+            first_play,
+        })
+    } else {
+        None
+    }
 }
 
 fn holds_notes(sfx: Sfx) -> bool {

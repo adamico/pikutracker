@@ -1,21 +1,27 @@
 use super::goat_song::{EditorInfo, GoatSong, Orderlist, PatternRow, VOICES};
 use super::instruments::{InstrumentTable, Voicing, VoicingUses};
+use super::timing::{FASTEST_TEMPO, TimedRow, timed_rows};
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
-use crate::export::{CompiledPattern, CompiledSong};
+use crate::export::{CompiledPattern, CompiledSong, SfxOrigin};
 use crate::project::{Project, SongPlace};
 
 const FIRST_NOTE: u8 = 0x60;
 const PITCH_OFFSET: u8 = 24;
-const REST: u8 = 0xBD;
+pub(super) const REST: u8 = 0xBD;
 const KEYOFF: u8 = 0xBE;
 const NO_COMMAND: u8 = 0;
 const TEMPO_COMMAND: u8 = 0xF;
 const THIS_VOICE_ONLY: u8 = 0x80;
-const FASTEST_TEMPO: u8 = 3;
-const SLOWEST_TEMPO: u8 = 127;
 const NO_INSTRUMENT_CHANGE: u8 = 0;
 const SONG_NAME_CHARACTERS: usize = 31;
 const UNWRITABLE_CHARACTER: char = '?';
+
+const SILENCE: VoiceRow = VoiceRow {
+    note: KEYOFF,
+    voicing: None,
+    command: TEMPO_COMMAND,
+    data: THIS_VOICE_ONLY | FASTEST_TEMPO,
+};
 
 const NTSC_TWICE_A_FRAME: EditorInfo = EditorInfo {
     optimize_pulse: true,
@@ -27,49 +33,99 @@ const NTSC_TWICE_A_FRAME: EditorInfo = EditorInfo {
 };
 const SID_6581: u8 = 0;
 
-pub(super) fn goat_song(
-    project: &Project,
-    song: &CompiledSong,
-    name: &str,
-) -> (GoatSong, InstrumentTable) {
-    let mut patterns: Vec<Vec<VoiceRow>> = Vec::new();
-    let mut uses = VoicingUses::default();
+pub(super) struct Translated {
+    pub(super) song: GoatSong,
+    pub(super) instruments: InstrumentTable,
+    pub(super) played_by: Vec<Option<SfxOrigin>>,
+}
+
+#[derive(Default)]
+struct Patterns {
+    rows: Vec<Vec<VoiceRow>>,
+    played_by: Vec<Option<SfxOrigin>>,
+    uses: VoicingUses,
+}
+
+impl Patterns {
+    fn number(&mut self, rows: Vec<VoiceRow>, played_by: Option<&SfxOrigin>) -> u8 {
+        let index = self
+            .rows
+            .iter()
+            .position(|known| *known == rows)
+            .unwrap_or_else(|| {
+                self.rows.push(rows);
+                self.played_by.push(played_by.cloned());
+                self.rows.len() - 1
+            });
+        u8::try_from(index).unwrap_or(u8::MAX)
+    }
+}
+
+pub(super) fn goat_song(project: &Project, songs: &[CompiledSong], name: &str) -> Translated {
+    let mut patterns = Patterns::default();
+    let subtunes = songs
+        .iter()
+        .map(|song| subtune(project, song, &mut patterns))
+        .collect();
+    let instruments = InstrumentTable::new(&patterns.uses);
+    Translated {
+        song: GoatSong {
+            name: song_name(name),
+            subtunes,
+            instruments: instruments.instruments(),
+            wave_table: instruments.wave_table(),
+            pulse_table: instruments.pulse_table(),
+            speed_table: Vec::new(),
+            patterns: patterns
+                .rows
+                .iter()
+                .map(|rows| rows.iter().map(|row| row.written(&instruments)).collect())
+                .collect(),
+            editor_info: NTSC_TWICE_A_FRAME,
+        },
+        instruments,
+        played_by: patterns.played_by,
+    }
+}
+
+fn subtune(project: &Project, song: &CompiledSong, patterns: &mut Patterns) -> [Orderlist; VOICES] {
     let mut orderlists: [Vec<u8>; VOICES] = Default::default();
+    let mut restart = 0;
     for pattern in &song.patterns {
+        if pattern.marks.loop_start {
+            restart = orderlists[0].len();
+        }
         let Some(chain_row) = pattern.chain_row else {
             continue;
         };
         let ticks = project.chain_row_ticks(chain_row.song_row, chain_row.entry);
         for (voice, orderlist) in orderlists.iter_mut().enumerate() {
-            let rows = voice_rows(song, pattern, voice, ticks, &mut uses);
-            let index = patterns
-                .iter()
-                .position(|known| *known == rows)
-                .unwrap_or_else(|| {
-                    patterns.push(rows);
-                    patterns.len() - 1
-                });
-            orderlist.push(u8::try_from(index).expect("pattern numbers fit a byte"));
+            let played_by = pattern.sfx[voice].and_then(|index| {
+                song.sfx[index]
+                    .origins
+                    .iter()
+                    .find(|origin| origin.chain_row == chain_row && origin.track == voice)
+            });
+            let rows = voice_rows(song, pattern, voice, played_by, ticks, &mut patterns.uses);
+            orderlist.push(patterns.number(rows, played_by));
         }
     }
-    let instruments = InstrumentTable::new(&uses);
-    let goat_song = GoatSong {
-        name: song_name(name),
-        subtunes: vec![orderlists.map(|entries| Orderlist {
-            entries,
-            restart: 0,
-        })],
-        instruments: instruments.instruments(),
-        wave_table: instruments.wave_table(),
-        pulse_table: instruments.pulse_table(),
-        speed_table: Vec::new(),
-        patterns: patterns
-            .iter()
-            .map(|rows| rows.iter().map(|row| row.written(&instruments)).collect())
-            .collect(),
-        editor_info: NTSC_TWICE_A_FRAME,
-    };
-    (goat_song, instruments)
+    let loops_back = song
+        .patterns
+        .last()
+        .is_some_and(|pattern| pattern.marks.loop_back && !pattern.marks.stop);
+    if !loops_back {
+        restart = orderlists[0].len();
+        let silence = patterns.number(vec![SILENCE], None);
+        for orderlist in &mut orderlists {
+            orderlist.push(silence);
+        }
+    }
+    let restart = u8::try_from(restart)
+        .ok()
+        .filter(|step| usize::from(*step) < orderlists[0].len())
+        .unwrap_or(0);
+    orderlists.map(|entries| Orderlist { entries, restart })
 }
 
 fn song_name(name: &str) -> String {
@@ -89,40 +145,33 @@ fn voice_rows(
     song: &CompiledSong,
     pattern: &CompiledPattern,
     voice: usize,
+    played_by: Option<&SfxOrigin>,
     ticks: u32,
     uses: &mut VoicingUses,
 ) -> Vec<VoiceRow> {
-    match (pattern.sfx[voice], pattern.chain_row) {
-        (Some(index), Some(chain_row)) => {
-            let compiled = &song.sfx[index];
-            let origin = compiled
-                .origins
-                .iter()
-                .find(|origin| origin.chain_row == chain_row && origin.track == voice)
-                .expect("an SFX plays where it was compiled from");
-            let sfx = Sfx::new(&compiled.bytes);
-            let speed = u32::from(sfx.speed()).max(1);
-            let rows = ticks.div_ceil(speed) as usize;
-            let notes = (0..rows)
-                .map(|row| played_step(sfx, row).map(|step| (sfx.note(step), origin.place(step))));
-            pattern_rows(notes, sfx.speed(), uses)
+    match (pattern.sfx[voice], played_by) {
+        (Some(index), Some(origin)) => {
+            let sfx = Sfx::new(&song.sfx[index].bytes);
+            let notes =
+                |step| played_step(sfx, step).map(|step| (sfx.note(step), origin.place(step)));
+            pattern_rows(&timed_rows(sfx.speed(), ticks), notes, uses)
         }
-        _ => {
-            let speed = silent_speed(song, pattern, ticks);
-            let rows = (ticks / u32::from(speed)) as usize;
-            pattern_rows((0..rows).map(|_| None), speed, uses)
-        }
+        _ => pattern_rows(
+            &timed_rows(grid_speed(song, pattern), ticks),
+            |_| None,
+            uses,
+        ),
     }
 }
 
-fn silent_speed(song: &CompiledSong, pattern: &CompiledPattern, ticks: u32) -> u8 {
+fn grid_speed(song: &CompiledSong, pattern: &CompiledPattern) -> u8 {
     pattern
         .sfx
         .iter()
         .flatten()
-        .map(|index| Sfx::new(&song.sfx[*index].bytes).speed().max(1))
-        .find(|speed| ticks.is_multiple_of(u32::from(*speed)))
-        .unwrap_or(1)
+        .map(|index| Sfx::new(&song.sfx[*index].bytes).speed())
+        .next()
+        .unwrap_or(FASTEST_TEMPO)
 }
 
 fn played_step(sfx: Sfx, row: usize) -> Option<usize> {
@@ -139,39 +188,46 @@ fn played_step(sfx: Sfx, row: usize) -> Option<usize> {
 }
 
 fn pattern_rows(
-    notes: impl Iterator<Item = Option<(CartNote, SongPlace)>>,
-    speed: u8,
+    timed: &[TimedRow],
+    note_at: impl Fn(usize) -> Option<(CartNote, SongPlace)>,
     uses: &mut VoicingUses,
 ) -> Vec<VoiceRow> {
     let mut sounding: Option<u8> = None;
-    let mut rows: Vec<VoiceRow> = notes
+    let mut tempo = None;
+    timed
+        .iter()
         .enumerate()
-        .map(|(index, played)| {
-            let note = played.map(|(note, _)| note);
-            let row = match played {
-                Some((note, _)) if sounding == Some(note.pitch) => quiet_row(REST),
-                Some((note, place)) => {
-                    let voicing = Voicing::of(note);
-                    uses.record(voicing, place);
-                    VoiceRow {
-                        note: FIRST_NOTE + PITCH_OFFSET + note.pitch,
-                        voicing: Some(voicing),
-                        command: NO_COMMAND,
-                        data: 0,
-                    }
-                }
-                None if index == 0 || sounding.is_some() => quiet_row(KEYOFF),
+        .map(|(index, timed)| {
+            let mut row = match timed.step.map(&note_at) {
                 None => quiet_row(REST),
+                Some(played) => {
+                    let row = match played {
+                        Some((note, _)) if sounding == Some(note.pitch) => quiet_row(REST),
+                        Some((note, place)) => {
+                            let voicing = Voicing::of(note);
+                            uses.record(voicing, place);
+                            VoiceRow {
+                                note: FIRST_NOTE + PITCH_OFFSET + note.pitch,
+                                voicing: Some(voicing),
+                                command: NO_COMMAND,
+                                data: 0,
+                            }
+                        }
+                        None if index == 0 || sounding.is_some() => quiet_row(KEYOFF),
+                        None => quiet_row(REST),
+                    };
+                    sounding = played.map(|(note, _)| note.pitch);
+                    row
+                }
             };
-            sounding = note.map(|note| note.pitch);
+            if tempo != Some(timed.tempo) {
+                tempo = Some(timed.tempo);
+                row.command = TEMPO_COMMAND;
+                row.data = THIS_VOICE_ONLY | timed.tempo;
+            }
             row
         })
-        .collect();
-    if let Some(first) = rows.first_mut() {
-        first.command = TEMPO_COMMAND;
-        first.data = THIS_VOICE_ONLY | speed.clamp(FASTEST_TEMPO, SLOWEST_TEMPO);
-    }
-    rows
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

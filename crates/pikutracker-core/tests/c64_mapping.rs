@@ -197,10 +197,9 @@ fn each_sfx_becomes_one_pattern_and_each_cart_pattern_one_step_on_every_voice() 
     ));
 
     let [first, second, third] = &song.subtunes[0];
-    assert_eq!(first.entries.len(), 2);
-    assert_eq!(first.restart, 0);
+    assert_eq!(first.entries.len(), 3);
     let voice_notes = |voice: usize| -> Vec<Vec<u8>> {
-        song.voice_patterns(0, voice)
+        song.voice_patterns(0, voice)[..2]
             .iter()
             .map(|rows| rows.iter().map(|row| row.note).collect())
             .collect()
@@ -211,5 +210,5 @@ fn each_sfx_becomes_one_pattern_and_each_cart_pattern_one_step_on_every_voice() 
     assert_eq!(first.entries[0], third.entries[1]);
     assert_eq!(first.entries[1], second.entries[0]);
     assert_eq!(second.entries[1], third.entries[0]);
-    assert_eq!(song.patterns.len(), 3);
+    assert_eq!(song.patterns.len(), 4);
 }
