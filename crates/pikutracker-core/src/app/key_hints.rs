@@ -14,6 +14,7 @@ const PICKS_ONE: &str = "PICKS ONE";
 const GO_TO_NOTE: &str = "GO TO NOTE";
 const GO_TO_SONG: &str = "GO TO SONG";
 const GO_TO_PHRASE: &str = "GO TO PHRASE";
+const GO_TO_INSTRUMENT: &str = "GO TO INSTRUMENT";
 
 pub(super) fn asked(keymap: &Keymap, context: KeyContext, question: &str, answer: &str) -> String {
     format!("{question}{HINT_GAP}{}", answers(keymap, context, answer))
@@ -106,21 +107,23 @@ pub(super) fn export_failure_hints(keymap: &Keymap) -> ExportFailureHints {
     }
 }
 
-pub(super) struct PicotronLossHints {
+pub(super) struct LossHints {
     pub go_to_note: String,
     pub go_to_phrase: String,
+    pub go_to_instrument: String,
 }
 
-pub(super) fn picotron_loss_hints(keymap: &Keymap) -> PicotronLossHints {
+pub(super) fn loss_hints(keymap: &Keymap) -> LossHints {
     let confirm = |label| {
         keymap.hint_line(
             KeyContext::Navigation,
             &[KeyHint::labelled(&CONFIRM, label)],
         )
     };
-    PicotronLossHints {
+    LossHints {
         go_to_note: confirm(GO_TO_NOTE),
         go_to_phrase: confirm(GO_TO_PHRASE),
+        go_to_instrument: confirm(GO_TO_INSTRUMENT),
     }
 }
 

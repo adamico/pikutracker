@@ -15,6 +15,7 @@ pub enum Severity {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Location {
     Step(SongPlace),
+    Instrument(u8),
     SongCell { song_row: usize, track: usize },
 }
 

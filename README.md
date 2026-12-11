@@ -50,6 +50,18 @@ The workflow and the optional M8-style keys come from the Dirtywave M8; its [ope
 
 When nothing else is shown, the status line at the bottom shows the Project's name, with `*` while it has unsaved changes. Questions, lists and dialogs on the status line name the keys that answer them, as bound under the active Preset and `config.ron`. Ctrl+S saves the Project as one `.ptrk` file. Ctrl+E Exports it into a Cart. The first Export opens the Cart view: press Enter on its Cart field, then pick a Cart or type a name to create a New Cart, an empty `.p8` file next to the Project. Ctrl+Shift+E is Picotron Export: the first one opens the File list to pick a `.p64` Picotron Cart or type a name to create one, and the music goes into its `sfx/` folder, one file per Tune. Alt+N names the Tune under the Song cursor; its file is then `N_name.sfx` instead of `N.sfx`, and the Song pane shows the name beside the Tune's first row and in its title.
 
+Ctrl+Alt+E is C64 Export: the first one opens the File list to pick a GoatTracker song (`.sng`) or type a name to create one. Tracks 1 to 3 play on the Commodore 64's 3 Voices, and Track 4 is not heard. Open the song in [GTUltra](https://github.com/jpage8580/GTUltra) or GoatTracker 2 to edit it further or to pack it into a `.sid`.
+
+### Packing a C64 Export into a `.sid`
+
+The song plays on NTSC at 2× speed, so that the C64's player runs about as often as PICO-8's Tick. GoatTracker's notes are tuned for PAL, though, and on NTSC every note sounds about 65 cents sharp. GTUltra's `gt2reloc` reads NTSC and 2× from the song; give it a base pitch of 423.9 Hz to bring the notes back in tune:
+
+```sh
+gt2reloc song.sng song.sid -G423.9
+```
+
+In GTUltra, set the same base pitch before packing.
+
 ### Playing exported music in Picotron
 
 Picotron Export writes PICO-8's triangle, tilted saw, saw, square, pulse and organ into every music file as wavetables of their own, and the Built-in Instruments read them. Picotron finds a wavetable by an absolute address, so these instruments only sound right while the music file sits at `0x30000`. That is where Picotron's tracker loads it, and where a cart's `sfx/0.sfx` is loaded on run. Load a music file anywhere else, and they read whatever is at `0x38000`–`0x40000`.
@@ -85,6 +97,7 @@ These are the keys of the default PcTracker preset. The M8-style column applies 
 | Import a Cart or MIDI file | Ctrl+I | same |
 | Export into a Cart | Ctrl+E | same |
 | Picotron Export into a Picotron Cart | Ctrl+Shift+E | same |
+| C64 Export into a GoatTracker song | Ctrl+Alt+E | same |
 | Quit | Ctrl+Q | same |
 
 ### Moving around

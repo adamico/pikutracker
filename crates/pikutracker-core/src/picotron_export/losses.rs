@@ -1,7 +1,7 @@
 use super::instruments::{BuiltInInstrument, TRIANGLE_INSTRUMENT, built_in_instrument};
 use super::sfx_instrument::{RebuiltSfxInstrument, RebuiltSfxInstruments, restart_copy_of};
 use crate::cart::Sfx;
-use crate::export::{CompiledSong, SfxOrigin};
+use crate::export::{CompiledSong, first_plays};
 use crate::picotron_cart::{MusicImage, PicotronEnvelope};
 use crate::project::{Filters, PhraseId, Project, SongPlace, custom_instrument_of_slot};
 use std::collections::BTreeSet;
@@ -244,27 +244,20 @@ pub(super) fn add_losses(
 }
 
 fn filter_losses(song: &CompiledSong, project: &Project) -> Vec<PicotronLoss> {
-    let mut origins: Vec<&SfxOrigin> = song.sfx.iter().flat_map(|sfx| &sfx.origins).collect();
-    origins.sort_by_key(|origin| song_order(&place_of(origin, 0)));
-    let mut losses: Vec<PicotronLoss> = Vec::new();
-    for origin in origins {
-        let filters = filter_names(project.phrase(origin.phrase).filters());
-        if filters.is_empty() {
-            continue;
-        }
-        let loss = PicotronLoss::Filters {
-            phrase: origin.phrase,
-            filters,
-            first_play: place_of(origin, 0),
-        };
-        if loss.listed_in(&mut losses).is_none() {
-            losses.push(loss);
-        }
-    }
-    losses
+    first_plays(song.sfx.iter().flat_map(|sfx| &sfx.origins))
+        .into_iter()
+        .filter_map(|origin| {
+            let filters = filter_names(project.phrase(origin.phrase).filters());
+            (!filters.is_empty()).then(|| PicotronLoss::Filters {
+                phrase: origin.phrase,
+                filters,
+                first_play: origin.place(0),
+            })
+        })
+        .collect()
 }
 
-pub(super) fn filter_names(filters: Filters) -> Vec<&'static str> {
+pub(crate) fn filter_names(filters: Filters) -> Vec<&'static str> {
     [
         ("NOIZ", filters.noiz()),
         ("BUZZ", filters.buzz()),
@@ -283,15 +276,6 @@ fn custom_instrument_name(project: &Project, instrument: u8) -> Option<&str> {
         .and_then(|custom| custom.name.as_deref())
 }
 
-const fn song_order(place: &SongPlace) -> (usize, usize, usize, usize) {
-    (
-        place.chain_row.song_row,
-        place.chain_row.entry,
-        place.track,
-        place.step_index,
-    )
-}
-
 fn first_note_on(song: &CompiledSong, slot: u8) -> Option<SongPlace> {
     song.sfx
         .iter()
@@ -301,18 +285,10 @@ fn first_note_on(song: &CompiledSong, slot: u8) -> Option<SongPlace> {
                 origin.steps.clone().filter_map(move |index| {
                     let note = notes.note(index);
                     (note.custom && note.instrument == slot)
-                        .then(|| (note.volume == 0, place_of(origin, index)))
+                        .then(|| (note.volume == 0, origin.place(index)))
                 })
             })
         })
-        .min_by_key(|(silent, place)| (*silent, song_order(place)))
+        .min_by_key(|(silent, place)| (*silent, place.song_order()))
         .map(|(_, place)| place)
-}
-
-const fn place_of(origin: &SfxOrigin, step_index: usize) -> SongPlace {
-    SongPlace {
-        chain_row: origin.chain_row,
-        track: origin.track,
-        step_index,
-    }
 }

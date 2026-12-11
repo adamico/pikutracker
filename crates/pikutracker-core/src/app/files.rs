@@ -1,19 +1,24 @@
+use super::c64_exporting::PendingC64Export;
 use super::file_conversations::Asked;
+use super::importing::TEXT_CART_EXTENSION;
 use super::messages::Report;
 use super::overlays::Overlay;
 use super::panes::file_list::{Choice, FileList, Purpose};
 use super::paths::{relative_path, resolved};
 use super::picotron_exporting::PendingPicotronExport;
 use super::{Action, App, Focus};
+use crate::c64_export::GOATTRACKER_SONG_EXTENSION;
 use crate::export::Exported;
-use crate::project::{PicotronTarget, Project, TargetCart};
+use crate::picotron_export::PICOTRON_CART_EXTENSION;
+use crate::project::{C64Target, PicotronTarget, Project, TargetCart};
 use crate::project_file;
 use std::path::{Path, PathBuf};
 
-const UNTITLED: &str = "Untitled";
+pub(super) const UNTITLED: &str = "Untitled";
 const ONLY_P8_NEW_CARTS: &str = "A NEW CART MUST BE A .P8 FILE, NOT .P8.PNG";
 const NOT_FOUND: &str = "not found";
 pub(super) const OVERWRITE: &str = "OVERWRITE";
+pub(super) const EXISTS: &str = "EXISTS";
 const UNSAVED_QUESTION: &str = "UNSAVED CHANGES WILL BE LOST";
 const DISCARD: &str = "DISCARD";
 const CANCEL: &str = "CANCEL";
@@ -78,6 +83,8 @@ pub(super) enum Accepted {
     DeletePicotronLeftovers(Box<PendingPicotronExport>),
     OverwritePicotronFiles(Box<PendingPicotronExport>),
     LocatePicotronCart,
+    OverwriteC64Target(Box<PendingC64Export>),
+    OverwritePickedC64Target(Box<PendingC64Export>),
 }
 
 #[derive(Debug)]
@@ -121,6 +128,12 @@ impl LinkedFile for TargetCart {
 }
 
 impl LinkedFile for PicotronTarget {
+    fn path_mut(&mut self) -> &mut String {
+        &mut self.path
+    }
+}
+
+impl LinkedFile for C64Target {
     fn path_mut(&mut self) -> &mut String {
         &mut self.path
     }
@@ -175,6 +188,8 @@ impl App {
                 Asked::PickingCart => self.finish_picking_cart(&path, &contents),
                 Asked::PicotronReading => self.finish_reading_picotron_target(path, &contents),
                 Asked::PickingPicotronCart => self.finish_picking_picotron_cart(path, &contents),
+                Asked::PickingC64Target => self.finish_picking_c64_target(path, &contents),
+                Asked::C64Reading => self.finish_reading_c64_target(path, &contents),
                 _ => {}
             },
             (FileResponse::Written { path }, asked) => match asked {
@@ -183,6 +198,10 @@ impl App {
                 Asked::MakingCart => self.finish_making_cart(&path),
                 Asked::PicotronWriting(finished) => self.finish_writing_picotron_target(finished),
                 Asked::MakingPicotronCart => self.finish_making_picotron_cart(path),
+                Asked::C64Writing(finished) => self.finish_writing_c64_target(finished),
+                Asked::MakingC64Target(finished) | Asked::C64Adopting(finished) => {
+                    self.finish_adopting_c64_target(&path, finished);
+                }
                 _ => {}
             },
             (FileResponse::Renamed { .. }, Asked::SettingAsideState { state_file }) => {
@@ -243,15 +262,20 @@ impl App {
             Asked::ExportReading
             | Asked::ExportWriting(_)
             | Asked::PicotronReading
-            | Asked::PicotronWriting(_) => {
+            | Asked::PicotronWriting(_)
+            | Asked::C64Reading
+            | Asked::C64Writing(_)
+            | Asked::C64Adopting(_) => {
                 format!("CANNOT EXPORT TO {name}: {reason}")
             }
             Asked::CartViewReading => {
                 self.show_unreadable_cart_in_view(reason);
                 return;
             }
-            Asked::PickingCart | Asked::PickingPicotronCart => cannot_use(path, &reason),
-            Asked::MakingCart | Asked::MakingPicotronCart => {
+            Asked::PickingCart | Asked::PickingPicotronCart | Asked::PickingC64Target => {
+                cannot_use(path, &reason)
+            }
+            Asked::MakingCart | Asked::MakingPicotronCart | Asked::MakingC64Target(_) => {
                 format!("CANNOT CREATE {name}: {reason}")
             }
             Asked::SettingAsideState { .. } => format!(
@@ -353,8 +377,9 @@ impl App {
 
     pub(super) fn browse(&mut self, purpose: Purpose) {
         let name = match purpose {
-            Purpose::TargetCart => self.new_cart_name(),
-            Purpose::PicotronTarget => self.new_picotron_cart_name(),
+            Purpose::TargetCart => self.new_file_name(TEXT_CART_EXTENSION),
+            Purpose::PicotronTarget => self.new_file_name(PICOTRON_CART_EXTENSION),
+            Purpose::C64Target => self.new_file_name(GOATTRACKER_SONG_EXTENSION),
             _ => self
                 .project_path
                 .as_deref()
@@ -365,7 +390,8 @@ impl App {
             Purpose::TargetCart
             | Purpose::LocateCart
             | Purpose::PicotronTarget
-            | Purpose::LocatePicotronCart => self.target_cart_folder().to_path_buf(),
+            | Purpose::LocatePicotronCart
+            | Purpose::C64Target => self.target_cart_folder().to_path_buf(),
             Purpose::Open | Purpose::SaveAs | Purpose::Import => self.directory.clone(),
         };
         let recent = match purpose {
@@ -381,7 +407,8 @@ impl App {
             | Purpose::TargetCart
             | Purpose::LocateCart
             | Purpose::PicotronTarget
-            | Purpose::LocatePicotronCart => Vec::new(),
+            | Purpose::LocatePicotronCart
+            | Purpose::C64Target => Vec::new(),
         };
         let list = FileList::new(purpose, directory.clone(), name).with_recent(recent);
         self.overlays.open(Overlay::FileList(list));
@@ -408,6 +435,9 @@ impl App {
         if let Some(target) = moved(self.project.picotron_target(), rebased) {
             project.set_picotron_target(Some(target));
         }
+        if let Some(target) = moved(self.project.c64_target(), rebased) {
+            project.set_c64_target(Some(target));
+        }
         project
     }
 
@@ -419,6 +449,10 @@ impl App {
         let saved_picotron = saved.picotron_target().map(|target| target.path.clone());
         if let Some(target) = moved(self.project.picotron_target(), |_| saved_picotron) {
             self.project.set_picotron_target(Some(target));
+        }
+        let saved_c64 = saved.c64_target().map(|target| target.path.clone());
+        if let Some(target) = moved(self.project.c64_target(), |_| saved_c64) {
+            self.project.set_c64_target(Some(target));
         }
     }
 
@@ -467,6 +501,10 @@ impl App {
                             self.write_picotron_target(*pending);
                         }
                         Accepted::LocatePicotronCart => self.browse(Purpose::LocatePicotronCart),
+                        Accepted::OverwriteC64Target(pending) => self.write_c64_target(*pending),
+                        Accepted::OverwritePickedC64Target(pending) => {
+                            self.overwrite_picked_c64_target(*pending);
+                        }
                     }
                 }
             }
@@ -511,8 +549,10 @@ impl App {
             Choice::NewPicotronCart(path) => self.make_new_picotron_cart(path),
             Choice::LocatedPicotronCart(path) => self.locate_picotron_cart(&path),
             Choice::RefusedPicotronCart => self.remark = Some(ONLY_TEXT_PICOTRON_CARTS.into()),
+            Choice::C64Target(path) => self.pick_c64_target(path),
+            Choice::NewC64Target(path) => self.make_new_c64_target(path),
             Choice::Save { path, exists: true } => {
-                let text = format!("{} EXISTS", shown_name(&path));
+                let text = format!("{} {EXISTS}", shown_name(&path));
                 self.ask(text, OVERWRITE, Accepted::SaveOver(path));
             }
             Choice::Save {
@@ -520,6 +560,18 @@ impl App {
                 exists: false,
             } => self.write_project(path),
         }
+    }
+
+    pub(super) fn project_stem(&self) -> Option<String> {
+        self.project_path
+            .as_deref()
+            .and_then(Path::file_stem)
+            .map(|stem| stem.to_string_lossy().into_owned())
+    }
+
+    fn new_file_name(&self, extension: &str) -> String {
+        self.project_stem()
+            .map_or_else(String::new, |stem| format!("{stem}{extension}"))
     }
 
     pub(super) fn project_name(&self) -> String {

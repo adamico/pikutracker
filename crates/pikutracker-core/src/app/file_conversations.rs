@@ -1,3 +1,4 @@
+use super::c64_exporting::FinishedC64Export;
 use super::exporting::FinishedExport;
 use super::files::{FileRequest, FileResponse};
 use super::picotron_exporting::FinishedPicotronExport;
@@ -19,6 +20,11 @@ pub(super) enum Asked {
     PicotronWriting(FinishedPicotronExport),
     PickingPicotronCart,
     MakingPicotronCart,
+    C64Reading,
+    C64Writing(FinishedC64Export),
+    C64Adopting(FinishedC64Export),
+    PickingC64Target,
+    MakingC64Target(FinishedC64Export),
     SettingAsideState { state_file: PathBuf },
     SettingAsideConfig,
 }

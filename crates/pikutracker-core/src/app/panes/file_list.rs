@@ -3,6 +3,7 @@ use crate::app::Direction;
 use crate::app::files::DirectoryEntry;
 use crate::app::importing::{ImportKind, PNG_CART_EXTENSION, TEXT_CART_EXTENSION, import_kind};
 use crate::app::layout::Area;
+use crate::c64_export::GOATTRACKER_SONG_EXTENSION;
 use crate::picotron_export::PICOTRON_CART_EXTENSION;
 use crate::screen::grid::{Grid, Style};
 use crate::screen::palette::Colour;
@@ -28,11 +29,15 @@ pub enum Purpose {
     LocateCart,
     PicotronTarget,
     LocatePicotronCart,
+    C64Target,
 }
 
 impl Purpose {
     pub fn takes_a_name(self) -> bool {
-        matches!(self, Self::SaveAs | Self::TargetCart | Self::PicotronTarget)
+        matches!(
+            self,
+            Self::SaveAs | Self::TargetCart | Self::PicotronTarget | Self::C64Target
+        )
     }
 
     fn lists(self, name: &str) -> bool {
@@ -41,6 +46,7 @@ impl Purpose {
             Self::Import => import_kind(name).is_some(),
             Self::TargetCart | Self::LocateCart => import_kind(name) == Some(ImportKind::Cart),
             Self::PicotronTarget | Self::LocatePicotronCart => is_picotron_cart(name),
+            Self::C64Target => name.to_lowercase().ends_with(GOATTRACKER_SONG_EXTENSION),
         }
     }
 }
@@ -59,6 +65,8 @@ pub enum Choice {
     NewPicotronCart(PathBuf),
     LocatedPicotronCart(PathBuf),
     RefusedPicotronCart,
+    C64Target(PathBuf),
+    NewC64Target(PathBuf),
     Save { path: PathBuf, exists: bool },
 }
 
@@ -155,6 +163,7 @@ impl FileList {
             return match self.purpose {
                 Purpose::TargetCart => self.new_cart_choice(),
                 Purpose::PicotronTarget => self.new_picotron_cart_choice(),
+                Purpose::C64Target => self.new_c64_target_choice(),
                 _ => self.save_choice(),
             };
         };
@@ -176,6 +185,7 @@ impl FileList {
                 Purpose::LocatePicotronCart => {
                     Choice::LocatedPicotronCart(self.directory.join(&row.name))
                 }
+                Purpose::C64Target => Choice::C64Target(self.directory.join(&row.name)),
                 Purpose::SaveAs => {
                     self.name.clone_from(&row.name);
                     self.picked = 0;
@@ -232,6 +242,16 @@ impl FileList {
         }
     }
 
+    fn new_c64_target_choice(&self) -> Choice {
+        if self.name.is_empty() || !self.listed {
+            return Choice::Stay;
+        }
+        match self.existing_or_new(GOATTRACKER_SONG_EXTENSION) {
+            Ok(existing) => Choice::C64Target(existing),
+            Err(new) => Choice::NewC64Target(new),
+        }
+    }
+
     fn existing_or_new(&self, extension: &str) -> Result<PathBuf, PathBuf> {
         let file_name = if self.name.to_lowercase().ends_with(extension) {
             self.name.clone()
@@ -257,6 +277,7 @@ impl FileList {
             Purpose::LocateCart => "LOCATE CART",
             Purpose::PicotronTarget => "PICOTRON TARGET",
             Purpose::LocatePicotronCart => "LOCATE PICOTRON CART",
+            Purpose::C64Target => "C64 TARGET",
         };
         draw_title(grid, area.column, 0, title, true);
         let mut row = 1;

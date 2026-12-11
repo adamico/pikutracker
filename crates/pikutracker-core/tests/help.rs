@@ -368,6 +368,7 @@ fn anywhere_keys(toggles: [&str; 3]) -> Vec<(String, String)> {
         ("IMPORT", "^I"),
         ("EXPORT", "^E"),
         ("PICOTRON EXPORT", "^SHIFT+E"),
+        ("C64 EXPORT", "^ALT+E"),
         ("PURGE UNUSED", "^SHIFT+P"),
         ("QUIT", "^Q"),
         ("CART", cart),

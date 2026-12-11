@@ -1,7 +1,6 @@
 use super::file_conversations::Asked;
 use super::files::{FileRequest, cannot_use, shown_name};
 use super::focus::Focus;
-use super::importing::TEXT_CART_EXTENSION;
 use super::messages::Report;
 use super::panes::cart_view::{CartField, CartView};
 use super::panes::file_list::Purpose;
@@ -170,15 +169,6 @@ impl App {
             view.move_cursor(Direction::Down);
         }
         self.apply_suggestion(target);
-    }
-
-    pub(super) fn new_cart_name(&self) -> String {
-        self.project_path
-            .as_deref()
-            .and_then(Path::file_stem)
-            .map_or_else(String::new, |stem| {
-                format!("{}{TEXT_CART_EXTENSION}", stem.to_string_lossy())
-            })
     }
 
     pub(super) fn make_new_cart(&mut self, path: PathBuf) {

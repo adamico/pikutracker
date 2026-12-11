@@ -38,7 +38,7 @@ An optional name for a Tune, kept on its first Song row.
 _Avoid_: Title
 
 **Track**:
-One of the Song's 4 vertical lanes, played by one voice. Track 1 plays on PICO-8's first channel, Track 2 on the second, and so on.
+One of the Song's 4 vertical lanes, each playing one note at a time. Track 1 plays on PICO-8's first channel, Track 2 on the second, and so on.
 _Avoid_: Channel (that is PICO-8's word)
 
 **Chain**:
@@ -183,10 +183,24 @@ _Avoid_: Music (ambiguous), frame
 A Picotron cartridge file (`.p64`). It holds its music in separate files beside its code and graphics. A bare "Cart" always means a PICO-8 Cart.
 _Avoid_: p64, Picotron cartridge file
 
+### C64 side
+
+**SID**:
+The Commodore 64's sound chip, with 3 Voices, each shaped by its own envelope, and one volume for all of them.
+_Avoid_: C64 (when meaning the chip)
+
+**Voice**:
+One of the SID's 3 sound generators. Track 1 plays on the first Voice, Track 2 on the second and Track 3 on the third; Track 4 has no Voice.
+_Avoid_: Channel, Track (those are PICO-8's and ours)
+
+**Subtune**:
+One of the songs a single C64 music file holds, started by number. Each Tune becomes one Subtune, in Song order.
+_Avoid_: Song, Tune (when meaning the C64 file's)
+
 ### Between them
 
 **Export**:
-Compiling a Project into something another program plays: a Cart (Cart Export) or a Picotron Cart (Picotron Export). May lose information the destination cannot hold.
+Compiling a Project into something another program plays: a Cart (Cart Export), a Picotron Cart (Picotron Export) or a C64 music file (C64 Export). May lose information the destination cannot hold.
 _Avoid_: Save (saving writes the Project)
 
 **Cart Export**:
@@ -196,8 +210,16 @@ The Export into the Project's Target Cart, writing only inside the Claim.
 The Export into the Project's Picotron Target. It keeps the Project's structure where Picotron has an equivalent and lists what it lost, without promising the same sound.
 _Avoid_: Conversion, port
 
+**C64 Export**:
+The Export into the Project's C64 Target, one Subtune per Tune. Like Picotron Export, it keeps the Project's structure where the SID has an equivalent and lists what it lost, without promising the same sound. Track 4 is never heard.
+_Avoid_: SID Export, conversion
+
+**C64 Target**:
+The one GoatTracker song file (`.sng`) a Project Exports into, if any. The Project owns the whole file. A C64 player file (`.sid`) is made from it in GoatTracker.
+_Avoid_: SID file (it is not one)
+
 **Loss**:
-Something a Picotron Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
+Something a Picotron Export or a C64 Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
 _Avoid_: Error, failure (those stop an Export)
 
 **Target Cart**:

@@ -9,6 +9,7 @@ const CTRL: Modifiers = Modifiers::CTRL;
 const SHIFT: Modifiers = Modifiers::SHIFT;
 const CTRL_SHIFT: Modifiers = Modifiers::CTRL_SHIFT;
 const ALT: Modifiers = Modifiers::ALT;
+const CTRL_ALT: Modifiers = Modifiers::CTRL_ALT;
 const ALT_SHIFT: Modifiers = Modifiers::ALT_SHIFT;
 
 fn action(key: Key, modifiers: Modifiers) -> Option<Action> {
@@ -41,6 +42,7 @@ fn the_pc_tracker_preset_matches_the_keys_table() {
         (Key::Char('i'), CTRL, Action::Import),
         (Key::Char('e'), CTRL, Action::Export),
         (Key::Char('e'), CTRL_SHIFT, Action::PicotronExport),
+        (Key::Char('e'), CTRL_ALT, Action::C64Export),
         (Key::Char('n'), CTRL_SHIFT, Action::NewUnused),
         (Key::Char('c'), CTRL, Action::Copy),
         (Key::Char('x'), CTRL, Action::Cut),

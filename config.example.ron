@@ -42,6 +42,7 @@
         // "Import": "Ctrl+I",
         // "Export": "Ctrl+E",
         // "PicotronExport": "Ctrl+Shift+E",
+        // "C64Export": "Ctrl+Alt+E",
         // "Quit": "Ctrl+Q",
 
         // Editing
