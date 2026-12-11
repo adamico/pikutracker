@@ -1,4 +1,4 @@
-use super::instruments::{Row, TABLE_JUMP, played_as, pulse_rows, waveform};
+use super::instruments::{GATE, KEEP_FREQUENCY, Row, TABLE_JUMP, played_as, pulse_rows, waveform};
 use super::losses::InstrumentPart;
 use crate::cart::{CartNote, SFX_NOTES, Sfx};
 use crate::cart_import::filters_of;
@@ -11,8 +11,6 @@ use crate::synth::{
 };
 use std::collections::BTreeMap;
 
-const GATE: u8 = 0x01;
-const KEEP_FREQUENCY: u8 = 0x80;
 const LONGEST_DELAY_TICKS: u32 = 16;
 const NEGATIVE_NOTE: i16 = 0x80;
 const NAME_CHARACTERS: usize = 15;
