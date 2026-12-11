@@ -3,8 +3,8 @@ use super::losses::C64Loss;
 use crate::cart::CartNote;
 use crate::project::{MAX_VOLUME, SongPlace, custom_instrument_of_slot};
 use crate::synth::{
-    INST_NOISE, INST_ORGAN, INST_PHASER, INST_PULSE, INST_SAW, INST_SQUARE, INST_TILTED_SAW,
-    INST_TRIANGLE,
+    FX_FADE_IN, FX_FADE_OUT, INST_NOISE, INST_ORGAN, INST_PHASER, INST_PULSE, INST_SAW,
+    INST_SQUARE, INST_TILTED_SAW, INST_TRIANGLE,
 };
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -24,6 +24,17 @@ const NOISE_WAVE: [(u8, u8); 2] = [(0x81, 0x00), STOP];
 const HALF_WIDTH: [(u8, u8); 2] = [(0x88, 0x00), STOP];
 const PICO_8_PULSE_WIDTH: [(u8, u8); 2] = [(0x85, 0x00), STOP];
 const PHASER_SWEEP: [(u8, u8); 4] = [(0x88, 0x00), (0x20, 0xD0), (0x20, 0x30), (TABLE_JUMP, 0x02)];
+const GATE: u8 = 0x01;
+const KEEP_FREQUENCY: u8 = 0x80;
+const PLAYER_CALLS_PER_SECOND: f64 = 1_022_727.0 / 8547.0;
+const ATTACK_MILLISECONDS: [f64; 16] = [
+    2.0, 8.0, 16.0, 24.0, 38.0, 56.0, 68.0, 80.0, 100.0, 250.0, 500.0, 800.0, 1000.0, 3000.0,
+    5000.0, 8000.0,
+];
+const RELEASE_MILLISECONDS: [f64; 16] = [
+    6.0, 24.0, 48.0, 72.0, 114.0, 168.0, 204.0, 240.0, 300.0, 750.0, 1500.0, 2400.0, 3000.0,
+    9000.0, 15000.0, 24000.0,
+];
 const TRIANGLE: GoatInstrument = GoatInstrument {
     attack_decay: 0x00,
     sustain_release: 0xF0,
@@ -36,9 +47,40 @@ const TRIANGLE: GoatInstrument = GoatInstrument {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Sound {
     instrument: u8,
+    fade: Fade,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Fade {
+    Held,
+    In { attack: u8 },
+    Out { release: u8 },
+}
+
+fn nearest_nibble(milliseconds: &[f64; 16], step_ticks: u32) -> u8 {
+    let step = f64::from(step_ticks) * 1000.0 / PLAYER_CALLS_PER_SECOND;
+    let nearest = (0..milliseconds.len())
+        .min_by(|left, right| {
+            (milliseconds[*left] - step)
+                .abs()
+                .total_cmp(&(milliseconds[*right] - step).abs())
+        })
+        .unwrap_or_default();
+    u8::try_from(nearest).expect("an envelope nibble fits a byte")
 }
 
 impl Sound {
+    pub(super) fn wave(self) -> u8 {
+        self.timbre().wave[0].0
+    }
+
+    const fn held(self) -> Self {
+        Self {
+            instrument: self.instrument,
+            fade: Fade::Held,
+        }
+    }
+
     const fn played_as(self) -> Option<u8> {
         match self.instrument {
             INST_TILTED_SAW => Some(INST_SAW),
@@ -58,8 +100,14 @@ impl Sound {
             INST_TRIANGLE | INST_ORGAN => (&TRIANGLE_WAVE, &[]),
             _ => (&TRIANGLE_WAVE, &[]),
         };
+        let wave = match (self.fade, wave) {
+            (Fade::Out { .. }, [first, stop]) => {
+                vec![*first, (first.0 & !GATE, KEEP_FREQUENCY), *stop]
+            }
+            _ => wave.to_vec(),
+        };
         Timbre {
-            wave: wave.to_vec(),
+            wave,
             pulse: pulse.to_vec(),
         }
     }
@@ -136,16 +184,29 @@ pub(super) struct Voicing {
 }
 
 impl Voicing {
-    pub(super) const fn of(note: CartNote) -> Self {
+    pub(super) fn of(note: CartNote, step_ticks: u32) -> Self {
         let instrument = if note.custom {
             custom_instrument_of_slot(note.instrument)
         } else {
             note.instrument
         };
+        let fade = match note.effect {
+            FX_FADE_IN => Fade::In {
+                attack: nearest_nibble(&ATTACK_MILLISECONDS, step_ticks),
+            },
+            FX_FADE_OUT => Fade::Out {
+                release: nearest_nibble(&RELEASE_MILLISECONDS, step_ticks),
+            },
+            _ => Fade::Held,
+        };
         Self {
-            sound: Sound { instrument },
+            sound: Sound { instrument, fade },
             volume: note.volume,
         }
+    }
+
+    pub(super) const fn sound(self) -> Sound {
+        self.sound
     }
 
     fn loudest(sound: Sound) -> Self {
@@ -157,8 +218,15 @@ impl Voicing {
 
     fn instrument(self, tables: &SoundTables) -> GoatInstrument {
         let pointers = tables.pointers[&self.sound];
+        let sustain = sustain_level(self.volume) << 4;
+        let (attack_decay, sustain_release) = match self.sound.fade {
+            Fade::Held => (TRIANGLE.attack_decay, sustain),
+            Fade::In { attack } => (attack << 4, sustain),
+            Fade::Out { release } => (TRIANGLE.attack_decay, sustain | release),
+        };
         GoatInstrument {
-            sustain_release: sustain_level(self.volume) << 4,
+            attack_decay,
+            sustain_release,
             wave_pointer: pointers.wave,
             pulse_pointer: pointers.pulse,
             ..TRIANGLE
@@ -239,6 +307,7 @@ impl InstrumentTable {
         if voicings.is_empty() {
             voicings.push(Voicing::loudest(Sound {
                 instrument: TRIANGLE_INSTRUMENT,
+                fade: Fade::Held,
             }));
         }
         let tables = SoundTables::new(&voicings);
@@ -296,7 +365,9 @@ impl InstrumentTable {
 fn substitutions(uses: &VoicingUses) -> Vec<C64Loss> {
     let mut first_notes: BTreeMap<Sound, SongPlace> = BTreeMap::new();
     for (voicing, used) in &uses.uses {
-        let first = first_notes.entry(voicing.sound).or_insert(used.first_note);
+        let first = first_notes
+            .entry(voicing.sound.held())
+            .or_insert(used.first_note);
         if used.first_note.song_order() < first.song_order() {
             *first = used.first_note;
         }

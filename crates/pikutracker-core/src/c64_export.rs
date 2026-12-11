@@ -1,3 +1,4 @@
+mod effects;
 mod goat_song;
 mod instruments;
 mod limits;
@@ -59,6 +60,11 @@ pub fn export(project: &Project, song_name: &str) -> Result<C64Exported, C64Expo
     }
     Ok(C64Exported {
         song_bytes: translated.song.to_bytes(),
-        losses: losses::losses(project, &songs, translated.instruments.losses()),
+        losses: losses::losses(
+            project,
+            &songs,
+            &translated.lost_effects,
+            translated.instruments.losses(),
+        ),
     })
 }

@@ -33,7 +33,9 @@ fn loss_item(loss: &C64Loss, hints: &LossHints) -> LogItem {
         C64Loss::UnheardTrack { .. } | C64Loss::TooFast { .. } | C64Loss::Filters { .. } => {
             &hints.go_to_phrase
         }
-        C64Loss::SubstitutedInstrument { .. } | C64Loss::FoldedVolume { .. } => &hints.go_to_note,
+        C64Loss::Effects { .. }
+        | C64Loss::SubstitutedInstrument { .. }
+        | C64Loss::FoldedVolume { .. } => &hints.go_to_note,
     };
     LogItem::new(Severity::Warning, loss.to_string())
         .with_hint(hint)
