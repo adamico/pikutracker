@@ -186,7 +186,7 @@ _Avoid_: p64, Picotron cartridge file
 ### Between them
 
 **Export**:
-Compiling a Project into something another program plays: a Cart (Cart Export) or a Picotron Cart (Picotron Export). May lose information the destination cannot hold.
+Compiling a Project into something another program plays: a Cart (Cart Export), a Picotron Cart (Picotron Export) or audio files (Audio Export). May lose information the destination cannot hold.
 _Avoid_: Save (saving writes the Project)
 
 **Cart Export**:
@@ -195,6 +195,10 @@ The Export into the Project's Target Cart, writing only inside the Claim.
 **Picotron Export**:
 The Export into the Project's Picotron Target. It keeps the Project's structure where Picotron has an equivalent and lists what it lost, without promising the same sound.
 _Avoid_: Conversion, port
+
+**Audio Export**:
+The Export of each Tune and each Loose Phrase into its own audio file, sounding as the tracker plays it, with all 4 Tracks whatever is muted or soloed. It needs no Target Cart and no Claim, and refuses only pitches PICO-8 could not play.
+_Avoid_: Render, bounce, Ogg Export
 
 **Loss**:
 Something a Picotron Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
