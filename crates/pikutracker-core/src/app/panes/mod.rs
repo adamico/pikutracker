@@ -10,7 +10,7 @@ pub mod phrase;
 pub mod song;
 pub mod title_number;
 
-use crate::project::{Project, SongRowMarks};
+use crate::project::{EFFECT_NAMES, Project, SongRowMarks};
 use crate::screen::grid::{Grid, Style};
 use crate::screen::palette::Colour;
 
@@ -42,9 +42,6 @@ const INSTRUMENT_NAMES: [&str; 8] = [
     "ORGAN",
     "NOISE",
     "PHASER",
-];
-const EFFECT_NAMES: [&str; 8] = [
-    "NONE", "SLIDE", "VIBRATO", "DROP", "FADE IN", "FADE OUT", "ARP FAST", "ARP SLOW",
 ];
 const COARSE_ID: i32 = 16;
 const MAX_ID: i32 = 255;

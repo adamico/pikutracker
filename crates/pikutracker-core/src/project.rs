@@ -41,6 +41,9 @@ pub const SEMITONES_PER_OCTAVE: i32 = 12;
 const EFFECT_ARPEGGIO_FAST: u8 = 6;
 const EFFECT_ARPEGGIO_SLOW: u8 = 7;
 pub const ARPEGGIO_GROUP: usize = 4;
+pub const EFFECT_NAMES: [&str; 8] = [
+    "NONE", "SLIDE", "VIBRATO", "DROP", "FADE IN", "FADE OUT", "ARP FAST", "ARP SLOW",
+];
 
 pub const fn arpeggio_group_start(index: usize) -> usize {
     index - index % ARPEGGIO_GROUP
@@ -500,6 +503,12 @@ pub struct PicotronTarget {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct C64Target {
+    pub path: String,
+    pub hash: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnedFile {
     pub path: String,
     pub hash: String,
@@ -548,6 +557,17 @@ pub struct SongPlace {
     pub step_index: usize,
 }
 
+impl SongPlace {
+    pub const fn song_order(&self) -> (usize, usize, usize, usize) {
+        (
+            self.chain_row.song_row,
+            self.chain_row.entry,
+            self.track,
+            self.step_index,
+        )
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Project {
     phrases: Vec<Phrase>,
@@ -558,6 +578,7 @@ pub struct Project {
     default_speed: u8,
     target_cart: Option<TargetCart>,
     picotron_target: Option<PicotronTarget>,
+    c64_target: Option<C64Target>,
     custom_instruments: BTreeMap<u8, CustomInstrument>,
 }
 
@@ -572,6 +593,7 @@ impl Default for Project {
             default_speed: DEFAULT_SPEED,
             target_cart: None,
             picotron_target: None,
+            c64_target: None,
             custom_instruments: BTreeMap::new(),
         }
     }
@@ -662,6 +684,14 @@ impl Project {
 
     pub fn set_picotron_target(&mut self, picotron_target: Option<PicotronTarget>) {
         self.picotron_target = picotron_target;
+    }
+
+    pub const fn c64_target(&self) -> Option<&C64Target> {
+        self.c64_target.as_ref()
+    }
+
+    pub fn set_c64_target(&mut self, c64_target: Option<C64Target>) {
+        self.c64_target = c64_target;
     }
 
     pub fn custom_instruments(&self) -> impl Iterator<Item = (u8, &CustomInstrument)> {

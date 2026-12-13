@@ -1,5 +1,5 @@
 use crate::project::{
-    CART_SLOTS, CHAIN_ENTRIES, ChainEntry, ChainId, Claim, CustomInstrument, Filters,
+    C64Target, CART_SLOTS, CHAIN_ENTRIES, ChainEntry, ChainId, Claim, CustomInstrument, Filters,
     InstrumentSound, MAX_FILTER_LEVEL, MAX_INSTRUMENT_NAME, MAX_LOOP_START, MAX_STEPS, NOTE_NAMES,
     OwnedFile, Phrase, PhraseId, PicotronTarget, Project, SONG_ROWS, SfxInstrument, SongRowMarks,
     Step, TRACKS, TargetCart, WAVEFORM_SAMPLES, WaveformInstrument, is_tune_name,
@@ -128,6 +128,8 @@ struct ProjectDocument {
     target_cart: Option<TargetCartDocument>,
     #[serde(default)]
     picotron_target: Option<PicotronTargetDocument>,
+    #[serde(default)]
+    c64_target: Option<C64TargetDocument>,
     song: Vec<SongRowDocument>,
     chains: Vec<ChainDocument>,
     phrases: Vec<PhraseDocument>,
@@ -146,6 +148,12 @@ struct PicotronTargetDocument {
     path: String,
     #[serde(default)]
     owned_files: Vec<OwnedFileDocument>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct C64TargetDocument {
+    path: String,
+    hash: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -281,6 +289,10 @@ impl ProjectDocument {
                         })
                         .collect(),
                 }),
+            c64_target: project.c64_target().map(|target| C64TargetDocument {
+                path: target.path.clone(),
+                hash: target.hash.clone(),
+            }),
             song,
             chains,
             phrases,
@@ -310,6 +322,10 @@ impl ProjectDocument {
                     })
                     .collect(),
             }
+        }));
+        project.set_c64_target(self.c64_target.map(|target| C64Target {
+            path: target.path,
+            hash: target.hash,
         }));
 
         for row in self.song {

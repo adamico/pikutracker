@@ -16,6 +16,7 @@
         claimed_bytes_hash: Some("S00=8637da37 S01=c7656c7c P00=152b7aad P01=7b89dece"),
     )),
     picotron_target: None,
+    c64_target: None,
     song: [
         (
             row: 0,

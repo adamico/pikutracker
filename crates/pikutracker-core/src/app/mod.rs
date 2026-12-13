@@ -1,4 +1,5 @@
 mod action;
+mod c64_exporting;
 mod cell_edits;
 mod change_speed;
 mod claim_text;
@@ -474,6 +475,7 @@ impl App {
             Action::Import => self.import(),
             Action::Export => self.export(),
             Action::PicotronExport => self.picotron_export(),
+            Action::C64Export => self.c64_export(),
             Action::ToggleLog => self.toggle_log(),
             Action::ToggleCart => self.toggle_cart(),
             Action::Undo => self.undo(),
@@ -592,6 +594,7 @@ impl App {
                 self.show_what_the_cursors_point_at();
                 self.set_focus(Focus::Song);
             }
+            Some(Location::Instrument(instrument)) => self.open_instrument_view(instrument),
             None => {}
         }
     }

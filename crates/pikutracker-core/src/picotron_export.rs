@@ -8,6 +8,7 @@ pub use instruments::{
     BUILT_IN_INSTRUMENTS, Bend, BuiltInInstrument, ExactTable, Oscillator, Wavetable,
     built_in_instrument,
 };
+pub(crate) use losses::filter_names;
 pub use losses::{InstrumentLoss, LostPart, PicotronLoss};
 
 use crate::export::{self, ExportFailure};

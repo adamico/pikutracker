@@ -2,17 +2,14 @@ use super::App;
 use super::exporting::{LOCATE, failure_item, failure_summary};
 use super::file_conversations::Asked;
 use super::files::{Accepted, FileRequest, OVERWRITE, cannot_use, shown_name};
-use super::key_hints::{
-    ExportFailureHints, PicotronLossHints, export_failure_hints, picotron_loss_hints,
-};
+use super::key_hints::{ExportFailureHints, LossHints, export_failure_hints, loss_hints};
 use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
 use crate::cart::SLOTS;
 use crate::export::ExportFailure;
 use crate::picotron_cart::PicotronCart;
 use crate::picotron_export::{
-    self, NotOwnedFile, PICOTRON_CART_EXTENSION, PicotronExportError, PicotronExported,
-    PicotronLoss,
+    self, NotOwnedFile, PicotronExportError, PicotronExported, PicotronLoss,
 };
 use crate::project::{OwnedFile, PicotronTarget};
 use crate::wording::{counted, counted_irregular};
@@ -62,7 +59,7 @@ fn refusal_item(failure: ExportFailure, hints: &ExportFailureHints) -> LogItem {
     }
 }
 
-fn refusal_report(failures: &[ExportFailure], hints: &ExportFailureHints) -> Report {
+pub(super) fn refusal_report(failures: &[ExportFailure], hints: &ExportFailureHints) -> Report {
     let items = failures
         .iter()
         .map(|&failure| refusal_item(failure, hints))
@@ -70,7 +67,7 @@ fn refusal_report(failures: &[ExportFailure], hints: &ExportFailureHints) -> Rep
     Report::failure(failure_summary(failures.len())).with_items(items)
 }
 
-fn loss_item(loss: &PicotronLoss, hints: &PicotronLossHints) -> LogItem {
+fn loss_item(loss: &PicotronLoss, hints: &LossHints) -> LogItem {
     let hint = match loss {
         PicotronLoss::CustomInstrument { .. } => &hints.go_to_note,
         PicotronLoss::Filters { .. } => &hints.go_to_phrase,
@@ -166,7 +163,7 @@ impl App {
         let report = if exported.losses.is_empty() {
             Report::info(format!("{written}."))
         } else {
-            let hints = picotron_loss_hints(self.keyboard.keymap());
+            let hints = loss_hints(self.keyboard.keymap());
             let items = exported
                 .losses
                 .iter()
@@ -197,15 +194,6 @@ impl App {
             self.project.set_picotron_target(Some(target));
         }
         self.report(finished.report);
-    }
-
-    pub(super) fn new_picotron_cart_name(&self) -> String {
-        self.project_path
-            .as_deref()
-            .and_then(Path::file_stem)
-            .map_or_else(String::new, |stem| {
-                format!("{}{PICOTRON_CART_EXTENSION}", stem.to_string_lossy())
-            })
     }
 
     pub(super) fn make_new_picotron_cart(&mut self, path: PathBuf) {
