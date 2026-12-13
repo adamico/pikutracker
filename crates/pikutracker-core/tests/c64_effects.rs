@@ -441,27 +441,39 @@ fn slides_needing_more_than_255_speed_table_rows_are_refused() {
 }
 
 #[test]
-fn arpeggios_needing_more_than_255_wavetable_rows_are_refused() {
-    let phrases: Vec<(u8, Vec<Step>)> = (0..6)
-        .map(|id| {
-            let steps = (0..8)
-                .flat_map(|group| {
-                    let root = id * 8 + group;
-                    [root, root + 1 + group, root + 9 + id, root + 16]
-                        .map(|pitch| with_effect(pitch, 5, ARP_FAST))
-                })
-                .collect();
-            (id, steps)
-        })
-        .collect();
+fn past_255_wavetable_rows_the_last_arpeggios_placed_are_dropped_as_a_loss_per_phrase() {
+    let arpeggios = (0..6).map(|key| {
+        let steps = (0..8)
+            .flat_map(|group| {
+                let root = key * 8 + group;
+                [root, root + 1 + group, root + 9 + key, root + 16]
+                    .map(|pitch| with_effect(pitch, 5, ARP_FAST))
+            })
+            .collect();
+        (key + 1, steps)
+    });
+    let phrases: Vec<(u8, Vec<Step>)> =
+        [(0, vec![plain(0)])].into_iter().chain(arpeggios).collect();
+    let project = one_phrase_a_song_row(&phrases, 16);
 
-    let app = refused(one_phrase_a_song_row(&phrases, 16));
+    let song = exported_song(project.clone());
 
-    let items = log_items(&app);
-    assert_eq!(items.len(), 1);
-    assert!(
-        items[0].contains("WAVETABLE ROWS, GOATTRACKER HOLDS 255"),
-        "{items:?}"
+    assert_eq!(song.wave_table.rows.len(), 2 + 7 * (8 * 4 + 4));
+    let started = |row: usize| {
+        song.voice_patterns(0, 0)[row]
+            .iter()
+            .filter(|played| played.command == WAVE_POINTER)
+            .count()
+    };
+    assert_eq!(started(4), 8);
+    assert_eq!(started(5), 4);
+    assert_eq!(started(6), 0);
+    assert_eq!(
+        log_items(&exported_in_app(project)),
+        [
+            "PHRASE 05 LOSES ARP FAST ENTER GO TO NOTE",
+            "PHRASE 06 LOSES ARP FAST ENTER GO TO NOTE",
+        ]
     );
 }
 

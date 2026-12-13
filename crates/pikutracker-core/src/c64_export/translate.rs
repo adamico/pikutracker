@@ -12,6 +12,7 @@ use crate::synth::{
     FX_ARP_FAST, FX_ARP_SLOW, FX_DROP, FX_FADE_IN, FX_FADE_OUT, FX_SLIDE, FX_VIBRATO,
     arpeggio_ticks_per_pitch,
 };
+use std::collections::BTreeSet;
 
 const FIRST_NOTE: u8 = 0x60;
 pub(super) const PITCH_OFFSET: u8 = 24;
@@ -53,6 +54,7 @@ struct Uses {
     lost: Vec<LostEffect>,
     held_volumes: Vec<HeldVolume>,
     customs: CustomSounds,
+    dropped: BTreeSet<Arpeggio>,
 }
 
 impl Uses {
@@ -99,23 +101,28 @@ impl Patterns {
 
 pub(super) fn goat_song(project: &Project, songs: &[CompiledSong], name: &str) -> Translated {
     let mut customs = custom_sounds(project, songs);
+    let mut dropped: BTreeSet<Arpeggio> = BTreeSet::new();
     loop {
-        let translated = translation(project, songs, name, customs.clone());
+        let (translated, last_arpeggio) =
+            translation(project, songs, name, customs.clone(), dropped.clone());
         if translated.song.wave_table.len() <= MAX_TABLE_ROWS {
             return translated;
         }
-        let Some(largest) = customs
+        let largest = customs
             .iter_mut()
             .filter_map(|(instrument, custom)| {
                 let rows = custom.rebuilt.as_ref()?.wave.len();
                 Some(((rows, *instrument), custom))
             })
             .max_by_key(|(order, _)| *order)
-            .map(|(_, custom)| custom)
-        else {
-            return translated;
-        };
-        largest.rebuilt = None;
+            .map(|(_, custom)| custom);
+        match (largest, last_arpeggio) {
+            (Some(largest), _) => largest.rebuilt = None,
+            (None, Some(arpeggio)) => {
+                dropped.insert(arpeggio);
+            }
+            (None, None) => return translated,
+        }
     }
 }
 
@@ -124,9 +131,11 @@ fn translation(
     songs: &[CompiledSong],
     name: &str,
     customs: CustomSounds,
-) -> Translated {
+    dropped: BTreeSet<Arpeggio>,
+) -> (Translated, Option<Arpeggio>) {
     let mut patterns = Patterns::default();
     patterns.uses.customs = customs;
+    patterns.uses.dropped = dropped;
     let subtunes = songs
         .iter()
         .map(|song| subtune(project, song, &mut patterns))
@@ -142,7 +151,8 @@ fn translation(
                 .collect()
         })
         .collect();
-    Translated {
+    let last_arpeggio = tables.last_arpeggio();
+    let translated = Translated {
         song: GoatSong {
             name: written_song_name(name),
             subtunes,
@@ -157,7 +167,8 @@ fn translation(
         played_by: patterns.played_by,
         lost_effects: patterns.uses.lost,
         held_volumes: patterns.uses.held_volumes,
-    }
+    };
+    (translated, last_arpeggio)
 }
 
 fn subtune(project: &Project, song: &CompiledSong, patterns: &mut Patterns) -> [Orderlist; VOICES] {
@@ -466,7 +477,19 @@ fn played_row(
             });
             let (row, volume) = match continued {
                 Some(before) => (quiet_row(REST), uses.keep_volume(played, before)),
-                None => (arpeggio_row(played, step, uses), note.volume),
+                None => match arpeggio(played, step, uses) {
+                    Some(arpeggio) => (
+                        new_note(played, step, Some(Effect::Arpeggio(arpeggio)), uses),
+                        note.volume,
+                    ),
+                    None => {
+                        uses.lose(played);
+                        return (
+                            new_note(played, step, None, uses),
+                            after(false, note.volume),
+                        );
+                    }
+                },
             };
             let next = Sounding {
                 pitch: note.pitch,
@@ -492,7 +515,7 @@ fn played_row(
     }
 }
 
-fn arpeggio_row(played: Played, step: StepTicks, uses: &mut Uses) -> VoiceRow {
+fn arpeggio(played: Played, step: StepTicks, uses: &Uses) -> Option<Arpeggio> {
     let speed = played.speed.max(1);
     let ticks_per_pitch = u32::try_from(arpeggio_ticks_per_pitch(
         played.note.effect,
@@ -508,7 +531,7 @@ fn arpeggio_row(played: Played, step: StepTicks, uses: &mut Uses) -> VoiceRow {
         start_tick,
         ticks_per_pitch,
     );
-    new_note(played, step, Some(Effect::Arpeggio(arpeggio)), uses)
+    (!uses.dropped.contains(&arpeggio)).then_some(arpeggio)
 }
 
 fn new_note(played: Played, step: StepTicks, effect: Option<Effect>, uses: &mut Uses) -> VoiceRow {

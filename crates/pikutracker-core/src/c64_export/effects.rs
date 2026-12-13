@@ -28,7 +28,7 @@ pub(super) enum Effect {
     Arpeggio(Arpeggio),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Arpeggio {
     first: (u8, u8),
     switch: (u8, u8),
@@ -139,6 +139,10 @@ impl EffectTables {
                 self.speed.len() - 1
             });
         table_pointer(index)
+    }
+
+    pub(super) fn last_arpeggio(&self) -> Option<Arpeggio> {
+        self.arpeggios.last().map(|(arpeggio, _)| *arpeggio)
     }
 
     fn arpeggio_row(&mut self, arpeggio: Arpeggio) -> u8 {
