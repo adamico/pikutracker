@@ -8,8 +8,10 @@ const VIBRATO: u8 = 4;
 const WAVE_POINTER: u8 = 8;
 const TIE: u8 = 0;
 const FIXED_VIBRATO: (u8, u8) = (0x86, 0x04);
-const STANDING_STILL: (u8, u8) = (0x00, 0x00);
 const ABSOLUTE_NOTE: u8 = 0x80;
+const LOWEST_DOWN: i16 = -0x20;
+const HIGHEST_UP: i16 = 0x60;
+const RELATIVE_NOTES: i16 = 0x80;
 
 const PAL_CLOCK: f64 = 985_248.0;
 const FREQUENCY_UNITS: f64 = 16_777_216.0;
@@ -23,7 +25,6 @@ pub(super) enum Effect {
     Vibrato,
     Drop(u16),
     Tie,
-    Legato,
     Arpeggio(Arpeggio),
 }
 
@@ -37,13 +38,14 @@ pub(super) struct Arpeggio {
 impl Arpeggio {
     pub(super) fn new(
         wave: u8,
+        note: u8,
         pitches: [u8; ARPEGGIO_GROUP],
         start_tick: u32,
         ticks_per_pitch: u32,
     ) -> Self {
         let at = |tick: u32| {
             let pitch = pitches[((start_tick + tick) / ticks_per_pitch) as usize % ARPEGGIO_GROUP];
-            ABSOLUTE_NOTE + PITCH_OFFSET + pitch
+            relative_to(note, pitch).unwrap_or(ABSOLUTE_NOTE + PITCH_OFFSET + pitch)
         };
         let delay = |ticks: u32| u8::try_from(ticks).expect("a wavetable delay fits a byte");
         let switch_tick = 1 + ticks_per_pitch - (start_tick + 1) % ticks_per_pitch;
@@ -67,6 +69,16 @@ impl Arpeggio {
             .chain([(TABLE_JUMP, cycle_row)])
             .collect()
     }
+}
+
+fn relative_to(note: u8, pitch: u8) -> Option<u8> {
+    let offset = i16::from(pitch) - i16::from(note);
+    let written = match offset {
+        LOWEST_DOWN..0 => RELATIVE_NOTES + offset,
+        0..HIGHEST_UP => offset,
+        _ => return None,
+    };
+    u8::try_from(written).ok()
 }
 
 pub(super) fn slide(from: u8, to: u8, active_ticks: u32) -> Effect {
@@ -113,7 +125,6 @@ impl EffectTables {
             Effect::Drop(speed) => (PORTAMENTO_DOWN, self.speed_row(speed.to_be_bytes().into())),
             Effect::Vibrato => (VIBRATO, self.speed_row(FIXED_VIBRATO)),
             Effect::Tie => (TONE_PORTAMENTO, TIE),
-            Effect::Legato => (TONE_PORTAMENTO, self.speed_row(STANDING_STILL)),
             Effect::Arpeggio(arpeggio) => (WAVE_POINTER, self.arpeggio_row(arpeggio)),
         }
     }

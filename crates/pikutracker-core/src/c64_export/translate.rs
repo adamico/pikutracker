@@ -437,16 +437,7 @@ fn played_row(
                     .is_some_and(|before| before.goes_on_into(played))
             });
             let (row, volume) = match continued {
-                Some(before) if before.pitch == note.pitch => {
-                    (quiet_row(REST), uses.keep_volume(played, before))
-                }
-                Some(before) => (
-                    VoiceRow {
-                        note: note_byte(note.pitch),
-                        ..rest(Some(Effect::Legato))
-                    },
-                    uses.keep_volume(played, before),
-                ),
+                Some(before) => (quiet_row(REST), uses.keep_volume(played, before)),
                 None => (arpeggio_row(played, step, uses), note.volume),
             };
             let next = Sounding {
@@ -484,6 +475,7 @@ fn arpeggio_row(played: Played, step: StepTicks, uses: &mut Uses) -> VoiceRow {
     let voicing = Voicing::of(played.note, step.ticks);
     let arpeggio = Arpeggio::new(
         voicing.sound().wave(&uses.customs),
+        played.note.pitch,
         played.group,
         start_tick,
         ticks_per_pitch,

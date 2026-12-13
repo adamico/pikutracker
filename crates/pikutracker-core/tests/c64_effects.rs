@@ -279,12 +279,12 @@ fn a_fast_arpeggio_is_a_wavetable_over_its_group_of_4_steps_at_4_ticks_a_pitch_a
     assert_eq!(
         song.wave_table.rows[2..],
         [
-            (0x11, 0xA4),
-            (0x02, 0xA8),
-            (0x03, 0xAB),
-            (0x03, 0xB0),
-            (0x03, 0xA4),
-            (0x03, 0xA8),
+            (0x11, 0x00),
+            (0x02, 0x04),
+            (0x03, 0x07),
+            (0x03, 0x0C),
+            (0x03, 0x00),
+            (0x03, 0x04),
             (0xFF, 0x05),
         ]
     );
@@ -292,12 +292,12 @@ fn a_fast_arpeggio_is_a_wavetable_over_its_group_of_4_steps_at_4_ticks_a_pitch_a
         first_pattern(&song)[4..],
         [
             row(0x84, 1, WAVE_POINTER, 3),
-            row(0x88, 0, TONE_PORTAMENTO, 1),
-            row(0x8B, 0, TONE_PORTAMENTO, 1),
-            row(0x90, 0, TONE_PORTAMENTO, 1),
+            row(REST, 0, 0, 0),
+            row(REST, 0, 0, 0),
+            row(REST, 0, 0, 0),
         ]
     );
-    assert_eq!(song.speed_table.rows, [(0x00, 0x00)]);
+    assert_eq!(song.speed_table.rows, []);
 }
 
 #[test]
@@ -307,13 +307,53 @@ fn a_slow_arpeggio_keeps_pico_8s_phase_of_8_ticks_a_pitch_above_speed_8() {
     assert_eq!(
         song.wave_table.rows[2..],
         [
-            (0x11, 0xA4),
-            (0x02, 0xA8),
-            (0x07, 0xAB),
-            (0x07, 0xB0),
-            (0x07, 0xA4),
-            (0x07, 0xA8),
+            (0x11, 0x00),
+            (0x02, 0x04),
+            (0x07, 0x07),
+            (0x07, 0x0C),
+            (0x07, 0x00),
+            (0x07, 0x04),
             (0xFF, 0x05),
+        ]
+    );
+}
+
+#[test]
+fn the_same_arpeggio_at_another_key_shares_its_wavetable_relative_to_the_note_row() {
+    let chord = |root: u8| {
+        [root, root + 4, root + 7, root + 12].map(|pitch| with_effect(pitch, 5, ARP_FAST))
+    };
+    let steps: Vec<Step> = [plain(0), plain(1), plain(2), plain(3)]
+        .into_iter()
+        .chain(chord(12))
+        .chain(chord(17))
+        .collect();
+    let song = exported_song(one_phrase_at(16, &steps));
+
+    assert_eq!(
+        song.wave_table.rows[2..],
+        [
+            (0x11, 0x00),
+            (0x02, 0x04),
+            (0x03, 0x07),
+            (0x03, 0x0C),
+            (0x03, 0x00),
+            (0x03, 0x04),
+            (0xFF, 0x05),
+        ]
+    );
+    let quiet = row(REST, 0, 0, 0);
+    assert_eq!(
+        first_pattern(&song)[4..],
+        [
+            row(0x84, 1, WAVE_POINTER, 3),
+            quiet,
+            quiet,
+            quiet,
+            row(0x89, 1, WAVE_POINTER, 3),
+            quiet,
+            quiet,
+            quiet,
         ]
     );
 }
@@ -407,7 +447,7 @@ fn arpeggios_needing_more_than_255_wavetable_rows_are_refused() {
             let steps = (0..8)
                 .flat_map(|group| {
                     let root = id * 8 + group;
-                    [root, root + 4, root + 7, root + 12]
+                    [root, root + 1 + group, root + 9 + id, root + 16]
                         .map(|pitch| with_effect(pitch, 5, ARP_FAST))
                 })
                 .collect();
