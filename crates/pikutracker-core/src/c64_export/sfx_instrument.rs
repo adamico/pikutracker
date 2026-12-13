@@ -83,23 +83,38 @@ fn rebuilt(sfx: Sfx<'_>) -> RebuiltSound {
             .map_or(0, |last| last + 1);
         played[..heard].to_vec()
     };
+    let first_step_is_short = speed > 1;
     let mut wave = waveform(INST_TRIANGLE);
     let mut rows: Vec<Row> = Vec::new();
     let mut starts: Vec<usize> = Vec::new();
+    let mut run: Option<(Row, u32)> = None;
+    let mut run_start = 0;
     for (index, note) in notes.iter().enumerate() {
-        starts.push(rows.len());
         let ticks = if index == 0 {
             (speed - 1).max(1)
         } else {
             speed
         };
-        rows.extend(step_rows(*note, ticks, &mut wave));
+        let first = first_row(*note, &mut wave);
+        let starts_a_run = (index == 1 && first_step_is_short) || (loops && index == loop_start);
+        match &mut run {
+            Some((known, run_ticks)) if *known == first && !starts_a_run => *run_ticks += ticks,
+            _ => {
+                if let Some((known, run_ticks)) = run.replace((first, ticks)) {
+                    rows.extend(held_rows(known, run_ticks));
+                }
+                run_start = rows.len();
+            }
+        }
+        starts.push(run_start);
     }
-    let first_step_is_short = speed > 1;
+    if let Some((known, run_ticks)) = run {
+        rows.extend(held_rows(known, run_ticks));
+    }
     if loops && loop_start < notes.len() {
         let target = if loop_start == 0 && first_step_is_short {
             let full_first_step = rows.len();
-            rows.extend(step_rows(notes[0], speed, &mut wave));
+            rows.extend(held_rows(first_row(notes[0], &mut wave), speed));
             starts.get(1).copied().unwrap_or(full_first_step)
         } else {
             starts[loop_start]
@@ -128,13 +143,16 @@ fn rebuilt(sfx: Sfx<'_>) -> RebuiltSound {
     }
 }
 
-fn step_rows(note: CartNote, ticks: u32, wave: &mut u8) -> Vec<Row> {
-    let first = if note.volume == 0 {
+fn first_row(note: CartNote, wave: &mut u8) -> Row {
+    if note.volume == 0 {
         (*wave & !GATE, KEEP_FREQUENCY)
     } else {
         *wave = waveform(note.instrument);
         (*wave, relative_note(note.pitch))
-    };
+    }
+}
+
+fn held_rows(first: Row, ticks: u32) -> Vec<Row> {
     let mut rows = vec![first];
     let mut left = ticks - 1;
     while left > 0 {

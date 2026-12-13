@@ -226,6 +226,112 @@ fn a_silent_step_gates_the_note_off_and_a_slow_speed_holds_each_step_for_its_tic
     assert_eq!(played, expected);
 }
 
+fn instrument_rows(song: &GoatSong) -> Vec<(u8, u8)> {
+    let start = usize::from(first_instrument(song).wave_pointer) - 1;
+    let rows = &song.wave_table.rows[start..];
+    let stop = rows
+        .iter()
+        .position(|row| row.0 == TABLE_JUMP)
+        .expect("a rebuilt instrument ends in a jump");
+    rows[..=stop].to_vec()
+}
+
+#[test]
+fn a_run_of_steps_playing_the_same_is_one_wavetable_row_held_for_the_whole_run() {
+    let song = bass_playing(
+        24,
+        sfx_instrument(
+            &[
+                note(24, 0, 7),
+                note(24, 0, 5),
+                note(24, 0, 7),
+                note(24, 0, 0),
+                note(30, 0, 0),
+                note(26, 0, 7),
+            ],
+            40,
+            0,
+            0,
+        ),
+    );
+
+    assert_eq!(
+        instrument_rows(&song),
+        [
+            (TRIANGLE, 0x00),
+            (0x0F, KEEP_FREQUENCY),
+            (0x0F, KEEP_FREQUENCY),
+            (0x05, KEEP_FREQUENCY),
+            (TRIANGLE, 0x00),
+            (0x0F, KEEP_FREQUENCY),
+            (0x0F, KEEP_FREQUENCY),
+            (0x0F, KEEP_FREQUENCY),
+            (0x0F, KEEP_FREQUENCY),
+            (0x0E, KEEP_FREQUENCY),
+            (GATE_OFF_TRIANGLE, KEEP_FREQUENCY),
+            (0x0F, KEEP_FREQUENCY),
+            (0x0F, KEEP_FREQUENCY),
+            (0x0F, KEEP_FREQUENCY),
+            (0x0F, KEEP_FREQUENCY),
+            (0x0E, KEEP_FREQUENCY),
+            (TRIANGLE, 0x02),
+            (0x0F, KEEP_FREQUENCY),
+            (0x0F, KEEP_FREQUENCY),
+            (0x06, KEEP_FREQUENCY),
+            (GATE_OFF_TRIANGLE, KEEP_FREQUENCY),
+            (TABLE_JUMP, 0x00),
+        ]
+    );
+    let played = played_ticks(&song, &first_instrument(&song), 24, 242);
+    let expected = first_frame_then(
+        &song,
+        24,
+        &[
+            held(TRIANGLE, 24, 119),
+            held(GATE_OFF_TRIANGLE, 24, 80),
+            held(TRIANGLE, 26, 40),
+            held(GATE_OFF_TRIANGLE, 26, 2),
+        ],
+    );
+    assert_eq!(played, expected);
+}
+
+#[test]
+fn a_loop_from_a_later_step_lands_on_it_though_the_step_before_plays_the_same() {
+    let song = bass_playing(
+        24,
+        sfx_instrument(
+            &[
+                note(24, 2, 7),
+                note(30, 0, 7),
+                note(30, 0, 7),
+                note(30, 0, 7),
+                note(24, 2, 7),
+            ],
+            3,
+            2,
+            5,
+        ),
+    );
+
+    let played = played_ticks(&song, &first_instrument(&song), 24, 24);
+
+    let expected = first_frame_then(
+        &song,
+        24,
+        &[
+            held(SAW, 24, 2),
+            held(TRIANGLE, 30, 3),
+            held(TRIANGLE, 30, 6),
+            held(SAW, 24, 3),
+            held(TRIANGLE, 30, 6),
+            held(SAW, 24, 3),
+        ],
+    );
+    assert_eq!(played, expected);
+    assert_eq!(instrument_rows(&song).len(), 9);
+}
+
 #[test]
 fn an_sfx_instrument_on_the_pulse_sets_its_width_from_the_pulse_table() {
     let song = bass_playing(
