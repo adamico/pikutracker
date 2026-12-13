@@ -200,7 +200,7 @@ _Avoid_: Song, Tune (when meaning the C64 file's)
 ### Between them
 
 **Export**:
-Compiling a Project into something another program plays: a Cart (Cart Export), a Picotron Cart (Picotron Export) or a C64 music file (C64 Export). May lose information the destination cannot hold.
+Compiling a Project into something another program plays: a Cart (Cart Export), a Picotron Cart (Picotron Export), a C64 music file (C64 Export) or audio files (Audio Export). May lose information the destination cannot hold.
 _Avoid_: Save (saving writes the Project)
 
 **Cart Export**:
@@ -217,6 +217,10 @@ _Avoid_: SID Export, conversion
 **C64 Target**:
 The one GoatTracker song file (`.sng`) a Project Exports into, if any. The Project owns the whole file. A C64 player file (`.sid`) is made from it in GoatTracker.
 _Avoid_: SID file (it is not one)
+
+**Audio Export**:
+The Export of each Tune and each Loose Phrase into its own audio file, sounding as the tracker plays it, with all 4 Tracks whatever is muted or soloed. It needs no Target Cart and no Claim, and refuses only pitches PICO-8 could not play.
+_Avoid_: Render, bounce, Ogg Export
 
 **Loss**:
 Something a Picotron Export or a C64 Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
