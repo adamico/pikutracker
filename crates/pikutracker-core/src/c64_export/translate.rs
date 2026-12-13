@@ -1,6 +1,7 @@
 use super::effects::{self, Arpeggio, Effect, EffectTables};
 use super::goat_song::{EditorInfo, GoatSong, Orderlist, PatternRow, VOICES, written_song_name};
 use super::instruments::{InstrumentTable, Voicing, VoicingUses};
+use super::limits::MAX_TABLE_ROWS;
 use super::losses::{HeldVolume, LostEffect};
 use super::sfx_instrument::{CustomSounds, custom_sounds};
 use super::timing::{FASTEST_TEMPO, TimedRow, timed_rows};
@@ -97,8 +98,35 @@ impl Patterns {
 }
 
 pub(super) fn goat_song(project: &Project, songs: &[CompiledSong], name: &str) -> Translated {
+    let mut customs = custom_sounds(project, songs);
+    loop {
+        let translated = translation(project, songs, name, customs.clone());
+        if translated.song.wave_table.len() <= MAX_TABLE_ROWS {
+            return translated;
+        }
+        let Some(largest) = customs
+            .iter_mut()
+            .filter_map(|(instrument, custom)| {
+                let rows = custom.rebuilt.as_ref()?.wave.len();
+                Some(((rows, *instrument), custom))
+            })
+            .max_by_key(|(order, _)| *order)
+            .map(|(_, custom)| custom)
+        else {
+            return translated;
+        };
+        largest.rebuilt = None;
+    }
+}
+
+fn translation(
+    project: &Project,
+    songs: &[CompiledSong],
+    name: &str,
+    customs: CustomSounds,
+) -> Translated {
     let mut patterns = Patterns::default();
-    patterns.uses.customs = custom_sounds(project, songs);
+    patterns.uses.customs = customs;
     let subtunes = songs
         .iter()
         .map(|song| subtune(project, song, &mut patterns))

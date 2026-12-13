@@ -8,7 +8,7 @@ const MAX_PATTERNS: usize = 208;
 const MAX_PATTERN_ROWS: usize = 128;
 const MAX_PACKED_BYTES: usize = 256;
 const MAX_ORDERLIST_STEPS: usize = 254;
-const MAX_TABLE_ROWS: usize = 255;
+pub(super) const MAX_TABLE_ROWS: usize = 255;
 const MAX_PACKED_RESTS: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -3,8 +3,7 @@ mod picotron_support;
 mod support;
 
 use c64_support::{
-    GoatInstrument, GoatSong, PatternRow, SONG_NAME, c64_export_requests, exported_in_app,
-    exported_song, log_items, with_c64_target,
+    GoatInstrument, GoatSong, PatternRow, exported_in_app, exported_song, log_items,
 };
 use picotron_support::{note, project_playing};
 use pikutracker_core::app::{Action, Direction};
@@ -555,27 +554,55 @@ fn custom_instruments_share_the_63_instruments_with_every_volume_and_fold_the_sa
     );
 }
 
-#[test]
-fn an_sfx_instrument_past_255_wavetable_rows_is_refused_and_nothing_is_written() {
-    let steps: Vec<Step> = (0..32).map(|index| note(24 + index % 12, 0, 7)).collect();
-    let mut app = with_c64_target(
-        playing(
-            &[note(24, BASS, 7)],
-            BASS,
-            InstrumentSound::Sfx(sfx_instrument(&steps, 255, 0, 0)),
-        ),
-        SONG_NAME,
-    );
+const LEAD: u8 = 8;
 
-    assert_eq!(c64_export_requests(&mut app), []);
+fn a_long_bass_beside_a_shorter_lead() -> Project {
+    let long: Vec<Step> = (0..32).map(|index| note(24 + index % 12, 0, 7)).collect();
+    let short: Vec<Step> = (0..8).map(|index| note(24 + index, 0, 7)).collect();
+    let mut project = playing(
+        &[note(24, LEAD, 7), note(26, BASS, 7)],
+        BASS,
+        InstrumentSound::Sfx(sfx_instrument(&long, 255, 0, 0)),
+    );
+    project.set_custom_instrument(
+        LEAD,
+        Some(CustomInstrument {
+            name: Some("LEAD".to_owned()),
+            sound: InstrumentSound::Sfx(sfx_instrument(&short, 255, 0, 0)),
+        }),
+    );
+    project
+}
+
+#[test]
+fn past_255_wavetable_rows_the_custom_instrument_with_the_most_rows_plays_as_a_triangle_placeholder()
+ {
+    let project = a_long_bass_beside_a_shorter_lead();
+    let song = exported_song(project.clone());
+
+    assert!(song.wave_table.rows.len() <= 255);
+    let placeholder = song
+        .instruments
+        .iter()
+        .find(|instrument| instrument.name == "BASS")
+        .expect("the bass has an instrument");
+    let pointer = usize::from(placeholder.wave_pointer);
+    assert_eq!(
+        song.wave_table.rows[pointer - 1..pointer + 1],
+        [(TRIANGLE, 0x00), (TABLE_JUMP, 0x00)]
+    );
+    let lead = first_instrument(&song);
+    assert_eq!(instrument_rows(&song).len(), 8 * 17 + 2);
+    assert_eq!(lead.name, "LEAD");
+    let app = exported_in_app(project);
     assert!(
-        status_line(&app).contains("EXPORT FAILED: 1 PROBLEM"),
+        status_line(&app).starts_with("! EXPORTED TO MUSIC.SNG: 1 LOSS."),
         "{}",
         status_line(&app)
     );
     assert_eq!(
         log_items(&app),
-        ["THE SONG NEEDS 546 WAVETABLE ROWS, GOATTRACKER HOLDS 255"]
+        ["INSTRUMENT 9 BASS IS A TRIANGLE PLACEHOLDER ENTER GO TO INSTRUMENT"]
     );
 }
 
