@@ -1,4 +1,4 @@
-use super::phrase::{STEP_CELLS, STEP_HEADING, StepCell, step_texts};
+use super::phrase::{STEP_CELLS, STEP_HEADING, StepCell, ghost, step_texts};
 use super::{HEADING, VALUE, draw_row_label, draw_styled_value, draw_title, stepped, typed_value};
 use crate::app::{Action, Direction, KeyContext};
 use crate::project::{
@@ -428,7 +428,7 @@ fn field_text(instrument: &CustomInstrument, field: Field) -> String {
                 .iter()
                 .position(|(step_cell, _, _)| *step_cell == cell)
                 .unwrap_or(0);
-            step_texts(sfx.steps[index])[column].clone()
+            step_texts(sfx.steps[index], ghost(&sfx.steps, index))[column].clone()
         }
         (Field::Sample(index), InstrumentSound::Waveform(wave)) => {
             format!("{:02X}", wave.samples[index] as u8)

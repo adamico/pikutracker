@@ -62,7 +62,7 @@ A Phrase that holds something but that no Chain uses. Cart Import keeps a Cart's
 _Avoid_: Orphan Phrase
 
 **Step**:
-One row of a Phrase, equivalent to one PICO-8 note: a pitch with its instrument, volume and effect. A Step at volume 0 is silent; it is shown as empty when its effect is 0, and otherwise dimmed with its note, as PICO-8 shows it; a note is held by repeating it in the following Steps.
+One row of a Phrase, equivalent to one PICO-8 note: a pitch with its instrument, volume and effect. A Step at volume 0 is silent; it is shown empty, or dimmed as a ghost note where PICO-8 shows one (a slide after a Step with volume, or a Step an arpeggio reads); a note is held by repeating it in the following Steps.
 _Avoid_: Row, note (when meaning the whole row)
 
 **Pen**:
