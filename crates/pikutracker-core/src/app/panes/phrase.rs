@@ -632,14 +632,20 @@ fn pasted_step(target: Step, source: Step, columns: &RangeInclusive<usize>) -> S
 }
 
 pub(super) fn step_texts(step: Step) -> [String; 4] {
-    if step.is_silent() {
+    if step.is_silent() && step.effect() == 0 {
         return STEP_CELLS.map(|(_, _, empty)| empty.to_owned());
     }
     let pitch = usize::from(step.pitch());
+    let [_, _, (_, _, no_volume), _] = STEP_CELLS;
+    let volume = if step.is_silent() {
+        no_volume.to_owned()
+    } else {
+        step.volume().to_string()
+    };
     [
         format!("{}{}", NOTE_NAMES[pitch % 12], pitch / 12),
         format!("{:X}", step.instrument()),
-        step.volume().to_string(),
+        volume,
         step.effect().to_string(),
     ]
 }

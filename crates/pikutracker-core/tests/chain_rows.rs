@@ -2,6 +2,7 @@ mod support;
 
 use pikutracker_core::app::{App, layout};
 use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, Step};
+use pikutracker_core::screen::palette::Colour;
 use support::pane_text;
 
 const FIRST_ENTRY_LINE: usize = 2;
@@ -167,6 +168,43 @@ fn a_silent_step_is_not_flagged() {
 
     assert_eq!(step_text(&app, 0), "00 ...  .    .   .");
     assert_eq!(chain_text(&app, 0), "00 01     +28");
+}
+
+fn silent_steps_app(steps: &[Step]) -> App {
+    let mut project = Project::new();
+    let id = phrase(&mut project, 1, 4, 8);
+    for (index, step) in steps.iter().enumerate() {
+        *project.phrase_mut(id).step_mut(index) = *step;
+    }
+    place(&mut project, 0, 0, 0, &[ChainEntry::new(id)]);
+    App::with_project(project)
+}
+
+#[test]
+fn a_silent_step_with_an_effect_shows_its_note_dimmed_as_pico8_does() {
+    let app = silent_steps_app(&[Step::new(0, 6, 0, 1).unwrap()]);
+
+    assert_eq!(step_text(&app, 0), "00 C-0  6    .   1");
+    let pitch = app
+        .grid()
+        .cell(
+            layout::PHRASE.column + 3,
+            layout::PHRASE.row + FIRST_STEP_LINE,
+        )
+        .style
+        .fg;
+    assert_eq!(pitch, Colour::DarkGrey);
+}
+
+#[test]
+fn a_silent_step_with_no_effect_is_shown_empty_whatever_it_holds() {
+    let app = silent_steps_app(&[
+        Step::new(0, 6, 0, 0).unwrap(),
+        Step::new(24, 0, 0, 0).unwrap(),
+    ]);
+
+    assert_eq!(step_text(&app, 0), "00 ...  .    .   .");
+    assert_eq!(step_text(&app, 1), "01 ...  .    .   .");
 }
 
 #[test]
