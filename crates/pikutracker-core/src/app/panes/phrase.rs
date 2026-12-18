@@ -402,8 +402,9 @@ impl PhrasePane {
             let step = phrase.step_mut(index);
             for column in cells.columns() {
                 match STEP_CELLS[column].0 {
+                    StepCell::Pitch => *step = Step::default(),
                     StepCell::Effect => step.set_effect(0),
-                    _ => step.set_volume(0),
+                    StepCell::Instrument | StepCell::Volume => step.set_volume(0),
                 }
             }
         }
