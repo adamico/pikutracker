@@ -885,9 +885,6 @@ fn is_whole_tick(ticks: f64) -> bool {
     ticks - (ticks + TICK_FLOOR_TOLERANCE).floor() < TICK_FLOOR_TOLERANCE
 }
 
-// PICO-8 plays a slide to volume 0 from the volume of the note before it, as it would a slide
-// to any volume, so that note is heard fading out and gliding to the new pitch. After a silent
-// note it stays silent. Recorded in the reference set's slide_to_volume_0 cases.
 fn slides_down_to_silence(note: Note, previous_volume: f32) -> bool {
     note.volume == 0 && note.effect == FX_SLIDE && previous_volume > 0.0
 }

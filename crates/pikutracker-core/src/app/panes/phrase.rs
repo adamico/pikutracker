@@ -636,15 +636,11 @@ fn pasted_step(target: Step, source: Step, columns: &RangeInclusive<usize>) -> S
 
 const ARPEGGIO_GROUP: usize = 4;
 
-/// What PICO-8's tracker shows of a silent Step, measured on PICO-8 0.2.7.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Ghost {
-    /// Shown empty.
     Hidden,
-    /// A slide after a Step with volume, which PICO-8 plays: pitch, instrument and effect.
-    Slide,
-    /// Read by an arpeggio in its group of 4: pitch, and effect when it has one.
-    ArpeggioPitch,
+    SoundingSlide,
+    ReadByAnArpeggio,
 }
 
 pub(super) fn ghost(steps: &[Step], index: usize) -> Ghost {
@@ -662,9 +658,9 @@ pub(super) fn ghost(steps: &[Step], index: usize) -> Ghost {
         .take(ARPEGGIO_GROUP)
         .any(|step| matches!(step.effect(), FX_ARP_FAST | FX_ARP_SLOW));
     if step.effect() == FX_SLIDE && after_a_note {
-        Ghost::Slide
+        Ghost::SoundingSlide
     } else if in_an_arpeggio_group {
-        Ghost::ArpeggioPitch
+        Ghost::ReadByAnArpeggio
     } else {
         Ghost::Hidden
     }
@@ -685,13 +681,13 @@ pub(super) fn step_texts(step: Step, ghost: Ghost) -> [String; 4] {
     }
     match ghost {
         Ghost::Hidden => empty,
-        Ghost::Slide => [
+        Ghost::SoundingSlide => [
             pitch_text,
             format!("{:X}", step.instrument()),
             empty_volume,
             step.effect().to_string(),
         ],
-        Ghost::ArpeggioPitch => {
+        Ghost::ReadByAnArpeggio => {
             let effect = if step.effect() == 0 {
                 empty_effect
             } else {

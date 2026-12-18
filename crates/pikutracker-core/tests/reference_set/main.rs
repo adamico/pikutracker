@@ -112,7 +112,6 @@ fn level_limit_db(cart: &Cart) -> f32 {
 
 const SLIDE: u8 = 1;
 
-// A slide to volume 0 sounds when the note before it does, as the synth plays it.
 fn sounds(sfx: &CartSfx, index: usize) -> bool {
     let note = sfx.note(index);
     note.volume > 0 || (note.effect == SLIDE && index > 0 && sfx.note(index - 1).volume > 0)
