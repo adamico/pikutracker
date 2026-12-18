@@ -100,6 +100,12 @@ impl Project {
         self.chains.iter().any(|chain| chain.plays(phrase))
     }
 
+    pub fn loose_phrases(&self) -> Vec<PhraseId> {
+        Self::phrase_ids()
+            .filter(|id| *self.phrase(*id) != Phrase::default() && !self.phrase_is_played(*id))
+            .collect()
+    }
+
     pub fn free_chains(&self) -> Vec<ChainId> {
         Self::chain_ids()
             .filter(|id| *self.chain(*id) == Chain::default() && !self.chain_is_placed(*id))
@@ -160,10 +166,7 @@ impl Project {
         let phrases: Vec<PhraseId> = Self::phrase_ids()
             .filter(|id| *self.phrase(*id) != Phrase::default() && !kept_chain_plays(*id))
             .collect();
-        let loose_phrases = phrases
-            .iter()
-            .filter(|id| !self.phrase_is_played(**id))
-            .count();
+        let loose_phrases = self.loose_phrases().len();
         UnusedItems {
             chains,
             phrases,

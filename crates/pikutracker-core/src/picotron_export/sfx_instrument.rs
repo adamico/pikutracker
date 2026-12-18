@@ -5,9 +5,8 @@ use super::instruments::{
 };
 use super::losses::{LostPart, filter_names};
 use super::translate::VOLUME_SCALE;
-use crate::cart::{CartNote, SFX_NOTES, Sfx};
+use crate::cart::{CartNote, SFX_BYTES, SFX_NOTES, Sfx};
 use crate::cart_import::filters_of;
-use crate::export::CompiledSong;
 use crate::picotron_cart::{PicotronEnvelope, PicotronInstrument, PicotronKnob, PicotronParameter};
 use crate::project::MAX_VOLUME;
 use crate::synth::{
@@ -542,8 +541,10 @@ pub(super) fn rebuilt_slots(rebuilt: &RebuiltSfxInstruments) -> impl Iterator<It
         .map(|(&slot, _)| slot)
 }
 
-pub(super) fn rebuilt_sfx_instruments(song: &CompiledSong) -> RebuiltSfxInstruments {
-    song.instruments
+pub(super) fn rebuilt_sfx_instruments(
+    instruments: &BTreeMap<u8, [u8; SFX_BYTES]>,
+) -> RebuiltSfxInstruments {
+    instruments
         .iter()
         .map(|(&slot, sfx)| (slot, rebuilt_sfx_instrument(Sfx::new(sfx))))
         .collect()

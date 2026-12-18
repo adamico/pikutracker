@@ -91,6 +91,7 @@ pub(super) struct ExportFailureHints {
     pub edit_claim: String,
     pub go_to_note: String,
     pub go_to_song: String,
+    pub go_to_phrase: String,
 }
 
 pub(super) fn export_failure_hints(keymap: &Keymap) -> ExportFailureHints {
@@ -104,6 +105,7 @@ pub(super) fn export_failure_hints(keymap: &Keymap) -> ExportFailureHints {
         edit_claim: edit_claim_hint(keymap),
         go_to_note: confirm(GO_TO_NOTE),
         go_to_song: confirm(GO_TO_SONG),
+        go_to_phrase: confirm(GO_TO_PHRASE),
     }
 }
 

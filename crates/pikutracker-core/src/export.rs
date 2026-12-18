@@ -32,6 +32,7 @@ pub enum ExportFailure {
     EmptyClaim,
     BadClaim,
     EmptySong,
+    NothingToExport,
     TooFewSfx {
         needed: usize,
         claimed: usize,
@@ -70,6 +71,7 @@ impl fmt::Display for ExportFailure {
             ),
             Self::BadClaim => write!(formatter, "THE CLAIM NAMES SLOTS A CART DOES NOT HAVE"),
             Self::EmptySong => write!(formatter, "THE SONG IS EMPTY"),
+            Self::NothingToExport => write!(formatter, "NOTHING TO EXPORT"),
             Self::TooFewSfx { needed, claimed } => {
                 write!(formatter, "NEEDS {needed} SFX, THE CLAIM HAS {claimed}")
             }
@@ -312,6 +314,47 @@ pub fn compile(
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CompiledLoosePhrases {
+    pub instruments: BTreeMap<u8, [u8; SFX_BYTES]>,
+    pub sfx: Vec<(PhraseId, [u8; SFX_BYTES])>,
+}
+
+pub fn compile_loose_phrases(project: &Project) -> CompiledLoosePhrases {
+    let loose = project.loose_phrases();
+    CompiledLoosePhrases {
+        instruments: custom_instruments_played(project, loose.iter().copied()),
+        sfx: loose
+            .into_iter()
+            .map(|id| {
+                let phrase = project.phrase(id);
+                let ending = if phrase.loops() {
+                    Ending::Loop {
+                        start: phrase.loop_start(),
+                        end: phrase.loop_end(),
+                    }
+                } else {
+                    Ending::Len
+                };
+                (id, bake_sfx(phrase, 0, ending))
+            })
+            .collect(),
+    }
+}
+
+fn custom_instruments_played(
+    project: &Project,
+    phrases: impl Iterator<Item = PhraseId>,
+) -> BTreeMap<u8, [u8; SFX_BYTES]> {
+    phrases
+        .flat_map(|id| custom_instrument_slots_played(project.phrase(id)))
+        .map(|slot| {
+            let instrument = project.custom_instrument(custom_instrument_of_slot(slot));
+            (slot, instrument_sfx(instrument))
+        })
+        .collect()
+}
+
 pub fn fits_a_new_cart(project: &Project) -> Result<(), Vec<ExportFailure>> {
     let whole_cart = Claim {
         sfx: (0..SLOTS as u8).collect(),
@@ -385,16 +428,13 @@ fn compile_song(
         .map(|place| Some(ExportedChainRow::of(project, place.chain_row?)))
         .collect();
     let mut song = CompiledSong {
-        instruments: rows
-            .iter()
-            .flatten()
-            .flat_map(|row| row.entries.iter().flatten())
-            .flat_map(|entry| custom_instrument_slots_played(project.phrase(entry.phrase())))
-            .map(|slot| {
-                let instrument = project.custom_instrument(custom_instrument_of_slot(slot));
-                (slot, instrument_sfx(instrument))
-            })
-            .collect(),
+        instruments: custom_instruments_played(
+            project,
+            rows.iter()
+                .flatten()
+                .flat_map(|row| row.entries.iter().flatten())
+                .map(|entry| entry.phrase()),
+        ),
         ..CompiledSong::default()
     };
     for (row, place) in rows.iter().zip(song_patterns) {

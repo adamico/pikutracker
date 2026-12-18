@@ -66,7 +66,7 @@ fn failure_hint(failure: ExportFailure, hints: &ExportFailureHints) -> Option<&s
             Some(&hints.go_to_note)
         }
         ExportFailure::EmptySong => Some(&hints.go_to_song),
-        ExportFailure::UnreadableCart(_) => None,
+        ExportFailure::UnreadableCart(_) | ExportFailure::NothingToExport => None,
     }
 }
 

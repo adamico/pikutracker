@@ -2,8 +2,8 @@ use super::instruments::{
     BUILT_IN_INSTRUMENTS, built_in_instrument, noise_note_volume, write_exact_wavetables,
 };
 use super::sfx_instrument::{RebuiltSfxInstruments, rebuilt_slots, restart_copy_of};
-use crate::cart::{CartNote, SFX_NOTES, Sfx};
-use crate::export::{CompiledPattern, CompiledSong};
+use crate::cart::{CartNote, SFX_BYTES, SFX_NOTES, Sfx};
+use crate::export::{CompiledLoosePhrases, CompiledPattern, CompiledSong};
 use crate::picotron_cart::{
     MusicImage, PATTERN_CHANNELS, PicotronPattern, PicotronRow, PicotronTrack,
 };
@@ -28,6 +28,33 @@ pub(super) fn music_image(
     song: &CompiledSong,
     rebuilt: &RebuiltSfxInstruments,
 ) -> (MusicImage, CarriedWraps) {
+    let tracks = song
+        .sfx
+        .iter()
+        .enumerate()
+        .map(|(index, sfx)| (index, &sfx.bytes));
+    let (mut image, carried_wraps) = image_of_tracks(tracks, rebuilt);
+    for (index, pattern) in song.patterns.iter().enumerate() {
+        image.set_pattern(index, picotron_pattern(pattern));
+    }
+    (image, carried_wraps)
+}
+
+pub(super) fn loose_phrases_image(
+    loose: &CompiledLoosePhrases,
+    rebuilt: &RebuiltSfxInstruments,
+) -> (MusicImage, CarriedWraps) {
+    let tracks = loose
+        .sfx
+        .iter()
+        .map(|(phrase, bytes)| (usize::from(phrase.number()), bytes));
+    image_of_tracks(tracks, rebuilt)
+}
+
+fn image_of_tracks<'a>(
+    tracks: impl Iterator<Item = (usize, &'a [u8; SFX_BYTES])>,
+    rebuilt: &RebuiltSfxInstruments,
+) -> (MusicImage, CarriedWraps) {
     let mut image = MusicImage::blank();
     write_exact_wavetables(&mut image);
     for (slot, instrument) in BUILT_IN_INSTRUMENTS.iter().enumerate() {
@@ -35,15 +62,12 @@ pub(super) fn music_image(
     }
     let rebuilt: Vec<u8> = rebuilt_slots(rebuilt).collect();
     let mut carried_wraps = CarriedWraps::new();
-    for (index, sfx) in song.sfx.iter().enumerate() {
-        let (track, carried_wrap) = track(Sfx::new(&sfx.bytes), &rebuilt);
+    for (index, bytes) in tracks {
+        let (track, carried_wrap) = track(Sfx::new(bytes), &rebuilt);
         image.set_track(index, &track);
         if let Some(slot) = carried_wrap {
             carried_wraps.insert(index, slot);
         }
-    }
-    for (index, pattern) in song.patterns.iter().enumerate() {
-        image.set_pattern(index, picotron_pattern(pattern));
     }
     (image, carried_wraps)
 }
