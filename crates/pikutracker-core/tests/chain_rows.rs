@@ -172,7 +172,7 @@ fn a_silent_step_is_not_flagged() {
 
 fn silent_steps_app(steps: &[Step]) -> App {
     let mut project = Project::new();
-    let id = phrase(&mut project, 1, 4, 8);
+    let id = phrase(&mut project, 1, 16, 8);
     for (index, step) in steps.iter().enumerate() {
         *project.phrase_mut(id).step_mut(index) = *step;
     }
@@ -180,16 +180,23 @@ fn silent_steps_app(steps: &[Step]) -> App {
     App::with_project(project)
 }
 
-#[test]
-fn a_silent_step_with_an_effect_shows_its_note_dimmed_as_pico8_does() {
-    let app = silent_steps_app(&[Step::new(0, 6, 0, 1).unwrap()]);
+fn silent_c2(effect: u8) -> Step {
+    Step::new(24, 2, 0, effect).unwrap()
+}
 
-    assert_eq!(step_text(&app, 0), "00 C-0  6    .   1");
+const LOUD_E2: Step = Step::new(28, 2, 5, 0).unwrap();
+const BLANK: Step = Step::new(0, 0, 0, 0).unwrap();
+
+#[test]
+fn a_silent_slide_after_a_note_shows_its_note_dimmed_as_pico8_does() {
+    let app = silent_steps_app(&[LOUD_E2, silent_c2(1)]);
+
+    assert_eq!(step_text(&app, 1), "01 C-2  2    .   1");
     let pitch = app
         .grid()
         .cell(
             layout::PHRASE.column + 3,
-            layout::PHRASE.row + FIRST_STEP_LINE,
+            layout::PHRASE.row + FIRST_STEP_LINE + 1,
         )
         .style
         .fg;
@@ -197,14 +204,30 @@ fn a_silent_step_with_an_effect_shows_its_note_dimmed_as_pico8_does() {
 }
 
 #[test]
-fn a_silent_step_with_no_effect_is_shown_empty_whatever_it_holds() {
-    let app = silent_steps_app(&[
-        Step::new(0, 6, 0, 0).unwrap(),
-        Step::new(24, 0, 0, 0).unwrap(),
-    ]);
+fn a_silent_slide_after_silence_is_shown_empty() {
+    let app = silent_steps_app(&[BLANK, silent_c2(1)]);
 
-    assert_eq!(step_text(&app, 0), "00 ...  .    .   .");
     assert_eq!(step_text(&app, 1), "01 ...  .    .   .");
+}
+
+#[test]
+fn silent_steps_with_effects_0_and_2_to_5_are_shown_empty_even_after_a_note() {
+    for effect in [0, 2, 3, 4, 5] {
+        let app = silent_steps_app(&[LOUD_E2, silent_c2(effect)]);
+
+        assert_eq!(step_text(&app, 1), "01 ...  .    .   .", "effect {effect}");
+    }
+}
+
+#[test]
+fn silent_steps_in_a_group_of_4_with_an_arpeggio_show_their_pitch() {
+    let app = silent_steps_app(&[BLANK, silent_c2(6), BLANK, silent_c2(7), silent_c2(0)]);
+
+    assert_eq!(step_text(&app, 0), "00 C-0  .    .   .");
+    assert_eq!(step_text(&app, 1), "01 C-2  .    .   6");
+    assert_eq!(step_text(&app, 2), "02 C-0  .    .   .");
+    assert_eq!(step_text(&app, 3), "03 C-2  .    .   7");
+    assert_eq!(step_text(&app, 4), "04 ...  .    .   .");
 }
 
 #[test]
@@ -235,7 +258,7 @@ fn a_silent_step_an_arpeggio_reads_is_flagged_like_export_rejects_it() {
     let app = arpeggio_reading_a_silent_d_sharp_5(4);
 
     assert_eq!(step_text(&app, 0), "00 C-2  0    5   6");
-    assert_eq!(step_text(&app, 1), "01 ...  .    .   .  !");
+    assert_eq!(step_text(&app, 1), "01 D#5  .    .   .  !");
     assert_eq!(chain_text(&app, 0), "00 01     +01 !");
 }
 

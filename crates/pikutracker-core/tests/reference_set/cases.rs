@@ -28,6 +28,7 @@ const PHASER: u8 = 7;
 
 const SLIDE: u8 = 1;
 const DROP: u8 = 3;
+const FADE_OUT: u8 = 5;
 const ARPEGGIO_FAST: u8 = 6;
 const ARPEGGIO_SLOW: u8 = 7;
 
@@ -600,6 +601,33 @@ fn synth_fixes() -> Vec<Case> {
                 4,
             ),
             148,
+        ),
+        sfx_case(
+            "slide_to_volume_0_sounds_from_the_previous_note",
+            with_len(
+                &[note(C3, TRIANGLE, 5, 0), note(C4, TRIANGLE, 0, SLIDE)],
+                32,
+                2,
+            ),
+            84,
+        ),
+        sfx_case(
+            "slide_to_volume_0_after_a_silent_note",
+            with_len(
+                &[note(C3, TRIANGLE, 5, 0), REST, note(C4, TRIANGLE, 0, SLIDE)],
+                32,
+                3,
+            ),
+            116,
+        ),
+        sfx_case(
+            "slide_to_volume_0_after_a_fade_out",
+            with_len(
+                &[note(0, NOISE, 3, FADE_OUT), note(0, NOISE, 0, SLIDE)],
+                32,
+                2,
+            ),
+            84,
         ),
         sfx_case(
             "reverb_1_rings_through_silent_steps",

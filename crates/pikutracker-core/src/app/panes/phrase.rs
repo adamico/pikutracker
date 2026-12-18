@@ -12,6 +12,7 @@ use crate::project::{
     SEMITONES_PER_OCTAVE, Step,
 };
 use crate::screen::grid::Grid;
+use crate::synth::{FX_ARP_FAST, FX_ARP_SLOW, FX_SLIDE};
 use std::ops::RangeInclusive;
 
 const TITLE_NAME: &str = "PHRASE";
@@ -401,8 +402,9 @@ impl PhrasePane {
             let step = phrase.step_mut(index);
             for column in cells.columns() {
                 match STEP_CELLS[column].0 {
+                    StepCell::Pitch => *step = Step::default(),
                     StepCell::Effect => step.set_effect(0),
-                    _ => step.set_volume(0),
+                    StepCell::Instrument | StepCell::Volume => step.set_volume(0),
                 }
             }
         }
@@ -465,6 +467,7 @@ impl PhrasePane {
             HEADING,
         );
         let loop_start = phrase.phrase_loop().map(|steps| steps.start);
+        let steps: [Step; MAX_STEPS] = std::array::from_fn(|index| phrase.step(index));
 
         for index in 0..MAX_STEPS {
             let row = area.row + FIRST_STEP_ROW + index;
@@ -479,7 +482,7 @@ impl PhrasePane {
                 grid.put(area.column + LOOP_MARK_COLUMN, row, "<", LOOP_MARK);
             }
             let on_this_step = focused && self.step_cell().is_some() && index == self.step;
-            let texts = step_texts(phrase.step(index));
+            let texts = step_texts(phrase.step(index), ghost(&steps, index));
             for (cell, ((_, offset, _), text)) in STEP_CELLS.iter().zip(&texts).enumerate() {
                 let is_cursor = on_this_step && cell == self.column;
                 let style = if !plays {
@@ -631,21 +634,66 @@ fn pasted_step(target: Step, source: Step, columns: &RangeInclusive<usize>) -> S
     .unwrap_or(target)
 }
 
-pub(super) fn step_texts(step: Step) -> [String; 4] {
-    if step.is_silent() && step.effect() == 0 {
-        return STEP_CELLS.map(|(_, _, empty)| empty.to_owned());
-    }
-    let pitch = usize::from(step.pitch());
-    let [_, _, (_, _, no_volume), _] = STEP_CELLS;
-    let volume = if step.is_silent() {
-        no_volume.to_owned()
-    } else {
-        step.volume().to_string()
+const ARPEGGIO_GROUP: usize = 4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Ghost {
+    Hidden,
+    SoundingSlide,
+    ReadByAnArpeggio,
+}
+
+pub(super) fn ghost(steps: &[Step], index: usize) -> Ghost {
+    let Some(step) = steps.get(index) else {
+        return Ghost::Hidden;
     };
-    [
-        format!("{}{}", NOTE_NAMES[pitch % 12], pitch / 12),
-        format!("{:X}", step.instrument()),
-        volume,
-        step.effect().to_string(),
-    ]
+    let after_a_note = index
+        .checked_sub(1)
+        .and_then(|previous| steps.get(previous))
+        .is_some_and(|previous| !previous.is_silent());
+    let group = index - index % ARPEGGIO_GROUP;
+    let in_an_arpeggio_group = steps
+        .iter()
+        .skip(group)
+        .take(ARPEGGIO_GROUP)
+        .any(|step| matches!(step.effect(), FX_ARP_FAST | FX_ARP_SLOW));
+    if step.effect() == FX_SLIDE && after_a_note {
+        Ghost::SoundingSlide
+    } else if in_an_arpeggio_group {
+        Ghost::ReadByAnArpeggio
+    } else {
+        Ghost::Hidden
+    }
+}
+
+pub(super) fn step_texts(step: Step, ghost: Ghost) -> [String; 4] {
+    let empty = STEP_CELLS.map(|(_, _, empty)| empty.to_owned());
+    let pitch = usize::from(step.pitch());
+    let pitch_text = format!("{}{}", NOTE_NAMES[pitch % 12], pitch / 12);
+    let [_, empty_instrument, empty_volume, empty_effect] = empty.clone();
+    if !step.is_silent() {
+        return [
+            pitch_text,
+            format!("{:X}", step.instrument()),
+            step.volume().to_string(),
+            step.effect().to_string(),
+        ];
+    }
+    match ghost {
+        Ghost::Hidden => empty,
+        Ghost::SoundingSlide => [
+            pitch_text,
+            format!("{:X}", step.instrument()),
+            empty_volume,
+            step.effect().to_string(),
+        ],
+        Ghost::ReadByAnArpeggio => {
+            let effect = if step.effect() == 0 {
+                empty_effect
+            } else {
+                step.effect().to_string()
+            };
+            [pitch_text, empty_instrument, empty_volume, effect]
+        }
+    }
 }

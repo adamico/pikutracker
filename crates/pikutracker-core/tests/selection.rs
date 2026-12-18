@@ -230,7 +230,7 @@ fn clear_on_selected_chain_entries_empties_them() {
 }
 
 #[test]
-fn clear_on_whole_selected_steps_silences_them_and_keeps_their_notes() {
+fn clear_on_whole_selected_steps_empties_them() {
     let mut app = App::with_project(music());
     apply(
         &mut app,
@@ -245,8 +245,8 @@ fn clear_on_whole_selected_steps_silences_them_and_keeps_their_notes() {
         ],
     );
 
-    assert_eq!(step(&app, 0), Step::new(24, 2, 0, 0).unwrap());
-    assert_eq!(step(&app, 1), Step::new(25, 2, 0, 0).unwrap());
+    assert_eq!(step(&app, 0), Step::default());
+    assert_eq!(step(&app, 1), Step::default());
     assert_eq!(step(&app, 2).volume(), 5);
 }
 
@@ -270,12 +270,30 @@ fn clear_on_the_effect_column_keeps_the_note_sounding() {
 }
 
 #[test]
-fn clear_without_a_selection_empties_the_step_cell_under_the_cursor() {
+fn clear_on_the_note_column_empties_the_step_under_the_cursor() {
     let mut app = App::with_project(music());
     apply(&mut app, &[SHIFT_TAB, SHIFT_TAB, Action::Clear]);
 
-    assert_eq!(step(&app, 0), Step::new(24, 2, 0, 1).unwrap());
+    assert_eq!(step(&app, 0), Step::default());
     assert_eq!(step(&app, 1).volume(), 5);
+}
+
+#[test]
+fn clear_on_the_note_column_removes_a_ghost_note() {
+    let mut project = music();
+    *project.phrase_mut(PhraseId::new(0)).step_mut(1) = Step::new(25, 2, 0, 1).unwrap();
+    let mut app = App::with_project(project);
+    apply(&mut app, &[SHIFT_TAB, SHIFT_TAB, DOWN, Action::Clear]);
+
+    assert_eq!(step(&app, 1), Step::default());
+}
+
+#[test]
+fn clear_on_the_instrument_column_silences_the_step_and_keeps_its_note() {
+    let mut app = App::with_project(music());
+    apply(&mut app, &[SHIFT_TAB, SHIFT_TAB, RIGHT, Action::Clear]);
+
+    assert_eq!(step(&app, 0), Step::new(24, 2, 0, 1).unwrap());
 }
 
 #[test]

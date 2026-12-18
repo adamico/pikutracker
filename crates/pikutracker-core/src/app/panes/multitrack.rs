@@ -1,4 +1,4 @@
-use super::phrase::step_texts;
+use super::phrase::{Ghost, ghost, step_texts};
 use super::{
     DIMMED, EMPTY, HEADING, LOOP_MARK, OUT_OF_RANGE, VALUE, draw_row_label, draw_styled_value,
     draw_title, mark_text,
@@ -6,7 +6,7 @@ use super::{
 use crate::app::Direction;
 use crate::app::layout::Area;
 use crate::multitrack::{MultitrackLine, TimedStep, Timeline};
-use crate::project::{Project, Step, Track};
+use crate::project::{MAX_STEPS, Project, Step, Track};
 use crate::screen::grid::{Grid, Style};
 
 const HEADER_ROWS: usize = 2;
@@ -131,7 +131,11 @@ impl MultitrackPane {
                 let is_cursor = focused && track == self.track && tick == self.tick;
                 match view.timeline.step_sounding_at(track, tick) {
                     Some(step) if step.start == tick => {
-                        draw_step(grid, column, row, step, is_cursor);
+                        let phrase = view.project.phrase(step.phrase);
+                        let steps: [Step; MAX_STEPS] =
+                            std::array::from_fn(|index| phrase.step(index));
+                        let ghost = ghost(&steps, step.place.step_index);
+                        draw_step(grid, column, row, step, ghost, is_cursor);
                     }
                     Some(_) => draw_styled_value(grid, column, row, TAIL, is_cursor, DIMMED),
                     None if is_cursor => draw_styled_value(grid, column, row, SILENCE, true, EMPTY),
@@ -146,11 +150,18 @@ fn track_column(area: Area, track: Track) -> usize {
     area.column + FIRST_TRACK_COLUMN + track.index() * TRACK_WIDTH
 }
 
-fn draw_step(grid: &mut Grid, column: usize, row: usize, step: &TimedStep, is_cursor: bool) {
+fn draw_step(
+    grid: &mut Grid,
+    column: usize,
+    row: usize,
+    step: &TimedStep,
+    ghost: Ghost,
+    is_cursor: bool,
+) {
     let (texts, pitch_style) = match step.pitch() {
-        Some(pitch) => (step_texts(transposed(step.step, pitch)), VALUE),
+        Some(pitch) => (step_texts(transposed(step.step, pitch), ghost), VALUE),
         None => {
-            let [_, instrument, volume, effect] = step_texts(step.step);
+            let [_, instrument, volume, effect] = step_texts(step.step, ghost);
             let pitch = OUT_OF_RANGE_PITCH.to_owned();
             ([pitch, instrument, volume, effect], OUT_OF_RANGE)
         }
