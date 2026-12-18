@@ -885,6 +885,17 @@ fn is_whole_tick(ticks: f64) -> bool {
     ticks - (ticks + TICK_FLOOR_TOLERANCE).floor() < TICK_FLOOR_TOLERANCE
 }
 
+// PICO-8 plays a slide to volume 0 from the volume of the note before it, as it would a slide
+// to any volume, so that note is heard fading out and gliding to the new pitch. After a silent
+// note it stays silent. Recorded in the reference set's slide_to_volume_0 cases.
+fn slides_down_to_silence(note: Note, previous_volume: f32) -> bool {
+    note.volume == 0 && note.effect == FX_SLIDE && previous_volume > 0.0
+}
+
+fn sounds(note: Note, previous_volume: u8) -> bool {
+    note.volume > 0 || slides_down_to_silence(note, f32::from(previous_volume))
+}
+
 fn update_sound(
     sound: &Sound,
     state: &mut SoundState,
@@ -920,10 +931,11 @@ fn update_sound(
     }
     if loop_range <= 0.0 {
         has_end = true;
-        let last_note = sound
-            .notes
-            .iter()
-            .rposition(|note| note.volume > 0)
+        let last_note = (0..NOTES)
+            .rposition(|index| {
+                let previous_volume = index.checked_sub(1).map_or(0, |i| sound.notes[i].volume);
+                sounds(sound.notes[index], previous_volume)
+            })
             .map_or(0, |index| index + 1);
         end_time = end_time.min(last_note as f64);
     }
@@ -939,7 +951,7 @@ fn update_sound(
         let ends_a_tick = is_whole_tick(next_offset * f64::from(speed));
         let progress = ((ticks_played % f64::from(speed)) / f64::from(speed)) as f32;
 
-        if volume > 0.0 {
+        if volume > 0.0 || slides_down_to_silence(note, state.previous_volume) {
             let pitch = match note.effect {
                 FX_SLIDE => mix(
                     f32::from(state.previous_key),

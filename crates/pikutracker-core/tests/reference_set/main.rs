@@ -8,7 +8,7 @@ mod wav;
 
 use cases::{Case, Plays};
 use fingerprint::{Fingerprint, Tolerance};
-use pikutracker_core::cart::{Cart, CartNote, SFX_NOTES, SLOTS};
+use pikutracker_core::cart::{Cart, SFX_NOTES, SLOTS, Sfx as CartSfx};
 use pikutracker_core::synth::SAMPLES_PER_TICK;
 use std::path::{Path, PathBuf};
 
@@ -93,13 +93,12 @@ fn level_limit_db(cart: &Cart) -> f32 {
             continue;
         }
         let notes: Vec<_> = (0..SFX_NOTES)
-            .map(|index| sfx.note(index))
-            .filter(|note| note.volume > 0)
+            .filter(|&index| sounds(&sfx, index))
             .collect();
         if notes.is_empty() {
             continue;
         }
-        if notes.iter().copied().any(is_noise_note) {
+        if notes.iter().any(|&index| is_noise_note(&sfx, index)) {
             limit = limit.max(SPEC_LIMITS.noise_level_db);
         }
         let filters = sfx.filters();
@@ -111,8 +110,17 @@ fn level_limit_db(cart: &Cart) -> f32 {
     limit
 }
 
-fn is_noise_note(note: CartNote) -> bool {
-    !note.custom && note.instrument == NOISE && note.volume > 0
+const SLIDE: u8 = 1;
+
+// A slide to volume 0 sounds when the note before it does, as the synth plays it.
+fn sounds(sfx: &CartSfx, index: usize) -> bool {
+    let note = sfx.note(index);
+    note.volume > 0 || (note.effect == SLIDE && index > 0 && sfx.note(index - 1).volume > 0)
+}
+
+fn is_noise_note(sfx: &CartSfx, index: usize) -> bool {
+    let note = sfx.note(index);
+    !note.custom && note.instrument == NOISE && sounds(sfx, index)
 }
 
 fn opening_sfx(case: &Case, cart: &Cart) -> Vec<u8> {
@@ -137,7 +145,7 @@ fn noise_note_spans(case: &Case, cart: &Cart) -> Vec<std::ops::Range<usize>> {
             let sfx = cart.sfx(slot);
             let ticks_per_note = usize::from(sfx.speed().max(1));
             (0..SFX_NOTES)
-                .filter(move |&index| is_noise_note(sfx.note(index)))
+                .filter(move |&index| is_noise_note(&sfx, index))
                 .map(move |index| index * ticks_per_note..(index + 1) * ticks_per_note)
         })
         .collect()
@@ -151,8 +159,7 @@ fn noise_crossfade_ticks(case: &Case, cart: &Cart) -> Vec<usize> {
     let ticks_per_note = usize::from(sfx.speed().max(1));
     (1..SFX_NOTES)
         .filter(|&index| {
-            let next = sfx.note(index);
-            is_noise_note(sfx.note(index - 1)) && next.volume > 0 && !is_noise_note(next)
+            is_noise_note(&sfx, index - 1) && sounds(&sfx, index) && !is_noise_note(&sfx, index)
         })
         .map(|index| index * ticks_per_note)
         .collect()
