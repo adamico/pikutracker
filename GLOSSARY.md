@@ -207,7 +207,7 @@ _Avoid_: Save (saving writes the Project)
 The Export into the Project's Target Cart, writing only inside the Claim.
 
 **Picotron Export**:
-The Export into the Project's Picotron Target. It keeps the Project's structure where Picotron has an equivalent and lists what it lost, without promising the same sound.
+The Export into the Project's Picotron Target: each Tune into its own music file, and each Loose Phrase into `sfx/0.sfx` as the track numbered as the Phrase. It keeps the Project's structure where Picotron has an equivalent and lists what it lost, without promising the same sound.
 _Avoid_: Conversion, port
 
 **C64 Export**:
@@ -231,11 +231,11 @@ The one Cart a Project Exports into, if any. A Project can have no Target Cart, 
 _Avoid_: Linked cart, output cart
 
 **Picotron Target**:
-The one Picotron Cart a Project Exports into, if any, and the music files in it that the Project owns: one per Tune. The Project owns those files and nothing else in the Picotron Cart. A Project can have a Picotron Target, a Target Cart, both or neither.
+The one Picotron Cart a Project Exports into, if any, and the music files in it that the Project owns: one per Tune, and `sfx/0.sfx` for the Loose Phrases. The Project owns those files and nothing else in the Picotron Cart. A Project can have a Picotron Target, a Target Cart, both or neither.
 _Avoid_: Picotron cart (when meaning the files the Project owns)
 
 **Leftover file**:
-A music file the Project owns in its Picotron Target that no longer matches any Tune, for example after two Tunes merge. Picotron Export deletes it, asking first if it was changed in Picotron.
+A Tune's music file the Project owns in its Picotron Target that no longer matches any Tune, for example after two Tunes merge. Picotron Export deletes it, asking first if it was changed in Picotron.
 _Avoid_: Orphan, stale file
 
 **New Cart**:

@@ -15,6 +15,7 @@ Each Tune is compiled by Cart Export's own compiler, in memory and with no Claim
 
 - When a Loop back returns to a row before the start of its own Tune, the whole Song is one Tune and is written as one file.
 - A Tune can have a Tune name, kept on its first Song row and set from the Song pane. When two Tunes merge, the first name survives. When a Tune splits, the second half has no name. A name stays on its Song row when rows move, as marks do ([ADR 0021](0021-moving-rows-leaves-the-song-loop-row.md)).
+- Loose Phrases go into `sfx/0.sfx`, the file Tune numbering leaves free ([ADR 0038](0038-picotron-export-writes-loose-phrases-into-sfx-0.md)).
 - Files are named `N_name.sfx`, or `N.sfx` for a Tune with no name, with N counting Tunes from 1 in Song order. Adding a Tune before others renumbers the files after it, and any code that loads them by name must be updated, as ADR 0023 already accepts for `music(n)`.
 - The Project stores the Picotron Target's path relative to the `.ptrk`, as it does for the Target Cart ([ADR 0007](0007-project-is-a-standalone-file.md)), with the path and a hash of each file it last wrote. Export asks before overwriting an owned file whose hash no longer matches, and never overwrites or deletes a file it does not own. It deletes files it wrote earlier that no longer match a Tune, if their hash still matches, and asks first otherwise.
 - Only the text `.p64` form is read and written. `.p64.png` and `.p64.rom` are refused with a message.
