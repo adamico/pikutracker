@@ -1,9 +1,11 @@
 use super::instruments::{BuiltInInstrument, TRIANGLE_INSTRUMENT, built_in_instrument};
 use super::sfx_instrument::{RebuiltSfxInstrument, RebuiltSfxInstruments, restart_copy_of};
 use crate::cart::Sfx;
-use crate::export::{CompiledSong, first_plays};
+use crate::export::{CompiledLoosePhrases, CompiledSong, first_plays};
 use crate::picotron_cart::{MusicImage, PicotronEnvelope};
-use crate::project::{Filters, PhraseId, Project, SongPlace, custom_instrument_of_slot};
+use crate::project::{
+    Filters, PhraseId, PhraseStep, Project, SongPlace, custom_instrument_of_slot,
+};
 use std::collections::BTreeSet;
 use std::fmt;
 
@@ -80,23 +82,29 @@ fn add_restart(parts: &mut Vec<LostPart>) {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LossPlace {
+    Song(SongPlace),
+    LoosePhrase(PhraseStep),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PicotronLoss {
     CustomInstrument {
         instrument: u8,
         name: Option<String>,
         lost: InstrumentLoss,
-        first_note: SongPlace,
+        first_note: LossPlace,
     },
     Filters {
         phrase: PhraseId,
         filters: Vec<&'static str>,
-        first_play: SongPlace,
+        first_play: LossPlace,
     },
 }
 
 impl PicotronLoss {
-    pub const fn place(&self) -> SongPlace {
+    pub const fn place(&self) -> LossPlace {
         match self {
             Self::CustomInstrument { first_note, .. } => *first_note,
             Self::Filters { first_play, .. } => *first_play,
@@ -210,7 +218,34 @@ pub(super) fn add_losses(
     carried_restarts: &BTreeSet<u8>,
     project: &Project,
 ) {
-    let instruments = rebuilt.iter().filter_map(|(&slot, rebuilt)| {
+    let first_note = |slot| first_note_on(song, slot).map(LossPlace::Song);
+    let found = instrument_losses(rebuilt, carried_restarts, project, first_note)
+        .chain(filter_losses(song, project))
+        .collect();
+    list_losses(losses, found);
+}
+
+pub(super) fn add_loose_phrase_losses(
+    losses: &mut Vec<PicotronLoss>,
+    loose: &CompiledLoosePhrases,
+    rebuilt: &RebuiltSfxInstruments,
+    carried_restarts: &BTreeSet<u8>,
+    project: &Project,
+) {
+    let first_note = |slot| first_loose_note_on(loose, slot, project).map(LossPlace::LoosePhrase);
+    let found = instrument_losses(rebuilt, carried_restarts, project, first_note)
+        .chain(loose_filter_losses(loose, project))
+        .collect();
+    list_losses(losses, found);
+}
+
+fn instrument_losses<'a>(
+    rebuilt: &'a RebuiltSfxInstruments,
+    carried_restarts: &'a BTreeSet<u8>,
+    project: &'a Project,
+    first_note: impl Fn(u8) -> Option<LossPlace> + 'a,
+) -> impl Iterator<Item = PicotronLoss> + 'a {
+    rebuilt.iter().filter_map(move |(&slot, rebuilt)| {
         let lost = match rebuilt {
             None => InstrumentLoss::Placeholder,
             Some(RebuiltSfxInstrument { lost, .. }) => {
@@ -229,10 +264,12 @@ pub(super) fn add_losses(
             instrument,
             name: custom_instrument_name(project, instrument).map(str::to_owned),
             lost,
-            first_note: first_note_on(song, slot)?,
+            first_note: first_note(slot)?,
         })
-    });
-    let found: Vec<PicotronLoss> = instruments.chain(filter_losses(song, project)).collect();
+    })
+}
+
+fn list_losses(losses: &mut Vec<PicotronLoss>, found: Vec<PicotronLoss>) {
     for loss in found {
         match loss.listed_in(losses) {
             None => losses.push(loss),
@@ -246,15 +283,31 @@ pub(super) fn add_losses(
 fn filter_losses(song: &CompiledSong, project: &Project) -> Vec<PicotronLoss> {
     first_plays(song.sfx.iter().flat_map(|sfx| &sfx.origins))
         .into_iter()
-        .filter_map(|origin| {
-            let filters = filter_names(project.phrase(origin.phrase).filters());
-            (!filters.is_empty()).then(|| PicotronLoss::Filters {
-                phrase: origin.phrase,
-                filters,
-                first_play: origin.place(0),
-            })
+        .filter_map(|origin| filter_loss(project, origin.phrase, LossPlace::Song(origin.place(0))))
+        .collect()
+}
+
+fn loose_filter_losses(loose: &CompiledLoosePhrases, project: &Project) -> Vec<PicotronLoss> {
+    loose
+        .sfx
+        .iter()
+        .filter_map(|&(phrase, _)| {
+            filter_loss(
+                project,
+                phrase,
+                LossPlace::LoosePhrase(PhraseStep::first(phrase)),
+            )
         })
         .collect()
+}
+
+fn filter_loss(project: &Project, phrase: PhraseId, first_play: LossPlace) -> Option<PicotronLoss> {
+    let filters = filter_names(project.phrase(phrase).filters());
+    (!filters.is_empty()).then_some(PicotronLoss::Filters {
+        phrase,
+        filters,
+        first_play,
+    })
 }
 
 pub(crate) fn filter_names(filters: Filters) -> Vec<&'static str> {
@@ -290,5 +343,30 @@ fn first_note_on(song: &CompiledSong, slot: u8) -> Option<SongPlace> {
             })
         })
         .min_by_key(|(silent, place)| (*silent, place.song_order()))
+        .map(|(_, place)| place)
+}
+
+fn first_loose_note_on(
+    loose: &CompiledLoosePhrases,
+    slot: u8,
+    project: &Project,
+) -> Option<PhraseStep> {
+    loose
+        .sfx
+        .iter()
+        .flat_map(|(phrase, bytes)| {
+            let notes = Sfx::new(bytes);
+            (0..project.phrase(*phrase).stored_length()).filter_map(move |step_index| {
+                let note = notes.note(step_index);
+                (note.custom && note.instrument == slot).then_some((
+                    note.volume == 0,
+                    PhraseStep {
+                        phrase: *phrase,
+                        step_index,
+                    },
+                ))
+            })
+        })
+        .min_by_key(|(silent, place)| (*silent, place.phrase.number(), place.step_index))
         .map(|(_, place)| place)
 }

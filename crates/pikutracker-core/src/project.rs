@@ -568,6 +568,21 @@ impl SongPlace {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PhraseStep {
+    pub phrase: PhraseId,
+    pub step_index: usize,
+}
+
+impl PhraseStep {
+    pub const fn first(phrase: PhraseId) -> Self {
+        Self {
+            phrase,
+            step_index: 0,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Project {
     phrases: Vec<Phrase>,

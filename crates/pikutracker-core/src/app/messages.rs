@@ -1,4 +1,4 @@
-use crate::project::SongPlace;
+use crate::project::{PhraseStep, SongPlace};
 use std::time::Duration;
 
 const INFO_LIFETIME: Duration = Duration::from_secs(3);
@@ -15,6 +15,7 @@ pub enum Severity {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Location {
     Step(SongPlace),
+    PhraseStep(PhraseStep),
     Instrument(u8),
     SongCell { song_row: usize, track: usize },
 }

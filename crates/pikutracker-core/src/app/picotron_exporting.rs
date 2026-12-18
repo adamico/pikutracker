@@ -9,9 +9,9 @@ use crate::cart::SLOTS;
 use crate::export::ExportFailure;
 use crate::picotron_cart::PicotronCart;
 use crate::picotron_export::{
-    self, NotOwnedFile, PicotronExportError, PicotronExported, PicotronLoss,
+    self, LossPlace, NotOwnedFile, PicotronExportError, PicotronExported, PicotronLoss, WrittenFor,
 };
-use crate::project::{OwnedFile, PicotronTarget};
+use crate::project::{OwnedFile, PhraseStep, PicotronTarget};
 use crate::wording::{counted, counted_irregular};
 use std::path::{Path, PathBuf};
 
@@ -34,12 +34,19 @@ fn not_owned_report(files: &[NotOwnedFile], hints: &ExportFailureHints) -> Repor
     let items = files
         .iter()
         .map(|file| {
-            LogItem::new(Severity::Failure, file.to_string())
-                .with_hint(&hints.go_to_song)
-                .in_place(Location::SongCell {
-                    song_row: file.tune_first_row,
-                    track: 0,
-                })
+            let item = LogItem::new(Severity::Failure, file.to_string());
+            match file.written_for {
+                WrittenFor::Tune { first_row, .. } => {
+                    item.with_hint(&hints.go_to_song)
+                        .in_place(Location::SongCell {
+                            song_row: first_row,
+                            track: 0,
+                        })
+                }
+                WrittenFor::LoosePhrases { first_phrase } => item
+                    .with_hint(&hints.go_to_phrase)
+                    .in_place(Location::PhraseStep(PhraseStep::first(first_phrase))),
+            }
         })
         .collect();
     Report::failure(failure_summary(files.len())).with_items(items)
@@ -74,7 +81,14 @@ fn loss_item(loss: &PicotronLoss, hints: &LossHints) -> LogItem {
     };
     LogItem::new(Severity::Warning, loss.to_string())
         .with_hint(hint)
-        .in_place(Location::Step(loss.place()))
+        .in_place(loss_location(loss.place()))
+}
+
+const fn loss_location(place: LossPlace) -> Location {
+    match place {
+        LossPlace::Song(place) => Location::Step(place),
+        LossPlace::LoosePhrase(step) => Location::PhraseStep(step),
+    }
 }
 
 impl App {
@@ -158,7 +172,7 @@ impl App {
         let written = format!(
             "EXPORTED TO {}: {}",
             shown_name(&path),
-            counted(exported.owned_files.len(), "FILE"),
+            counted(exported.files_written, "FILE"),
         );
         let report = if exported.losses.is_empty() {
             Report::info(format!("{written}."))

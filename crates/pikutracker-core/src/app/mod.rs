@@ -588,6 +588,12 @@ impl App {
                 self.show_song_place(step);
                 self.set_focus(Focus::Phrase);
             }
+            Some(Location::PhraseStep(step)) => {
+                self.stop_following();
+                self.shown.open_phrase(step.phrase);
+                self.phrase.jump_to(step.step_index);
+                self.set_focus(Focus::Phrase);
+            }
             Some(Location::SongCell { song_row, track }) => {
                 self.stop_following();
                 self.song.jump_to(song_row, track);
