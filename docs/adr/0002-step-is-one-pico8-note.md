@@ -7,6 +7,6 @@ We chose this over M8 semantics, where a blank note keeps the previous note soun
 ## Consequences
 
 - Cart Import and Export map notes one-to-one.
-- The editor shows a volume-0 Step as empty (`...`). Faster ways to enter held notes are an editor feature, not part of the model.
+- The editor shows a volume-0 Step as PICO-8's tracker does: empty (`...`) when its effect is 0, and otherwise dimmed with its pitch, instrument and effect and an empty volume, such as `C-0 6 . 1`. A Step cleared in the tracker keeps its pitch, instrument and effect, and PICO-8 shows the same ghost note once it is exported, so the editor shows it too. Faster ways to enter held notes are an editor feature, not part of the model.
 - M8-style effect commands that need compiling are left out of the MVP.
 - A `.ptrk` file writes a silent Step that holds any data in full, for example `C#2 08 0 3`, so that saving and reloading is exact. The token `--- -- - -` is written only for a Step whose pitch, Instrument, volume and effect are all 0, and it reads back as exactly that Step.
