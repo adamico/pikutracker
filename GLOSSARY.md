@@ -197,6 +197,12 @@ _Avoid_: Channel, Track (those are PICO-8's and ours)
 One of the songs a single C64 music file holds, started by number. Each Tune becomes one Subtune, in Song order.
 _Avoid_: Song, Tune (when meaning the C64 file's)
 
+### nekomata side
+
+**Nekomata song**:
+A song file for the nekomata game engine, which a nekomata game plays on its own. Nekomata Export writes one per Tune.
+_Avoid_: Song (that is the whole arrangement), song file
+
 ### Between them
 
 **Export**:
@@ -219,7 +225,7 @@ The one GoatTracker song file (`.sng`) a Project Exports into, if any. The Proje
 _Avoid_: SID file (it is not one)
 
 **Nekomata Export**:
-The Export into song files for the nekomata game engine, which a nekomata game plays. The engine is not changed to fit it.
+The Export of each Tune into its own Nekomata song, in a nekomata project folder picked at each Export, with Tracks kept in step as the tracker plays them. Like Picotron Export, it keeps the Project's structure where nekomata has an equivalent and lists what it lost, without promising the same sound. The engine is not changed to fit it.
 _Avoid_: nekomata import, conversion
 
 **Audio Export**:
@@ -227,7 +233,7 @@ The Export of each Tune and each Loose Phrase into its own audio file, sounding 
 _Avoid_: Render, bounce, Ogg Export
 
 **Loss**:
-Something a Picotron Export or a C64 Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
+Something a Picotron Export, a C64 Export or a Nekomata Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
 _Avoid_: Error, failure (those stop an Export)
 
 **Target Cart**:
