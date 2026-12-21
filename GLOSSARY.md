@@ -197,10 +197,16 @@ _Avoid_: Channel, Track (those are PICO-8's and ours)
 One of the songs a single C64 music file holds, started by number. Each Tune becomes one Subtune, in Song order.
 _Avoid_: Song, Tune (when meaning the C64 file's)
 
+### nekomata side
+
+**Nekomata song**:
+A song file for the nekomata game engine, which a nekomata game plays on its own. Nekomata Export writes one per Tune and one per Loose Phrase.
+_Avoid_: Song (that is the whole arrangement), song file
+
 ### Between them
 
 **Export**:
-Compiling a Project into something another program plays: a Cart (Cart Export), a Picotron Cart (Picotron Export), a C64 music file (C64 Export) or audio files (Audio Export). May lose information the destination cannot hold.
+Compiling a Project into something another program plays: a Cart (Cart Export), a Picotron Cart (Picotron Export), a C64 music file (C64 Export), audio files (Audio Export) or nekomata song files (Nekomata Export). May lose information the destination cannot hold.
 _Avoid_: Save (saving writes the Project)
 
 **Cart Export**:
@@ -218,12 +224,16 @@ _Avoid_: SID Export, conversion
 The one GoatTracker song file (`.sng`) a Project Exports into, if any. The Project owns the whole file. A C64 player file (`.sid`) is made from it in GoatTracker.
 _Avoid_: SID file (it is not one)
 
+**Nekomata Export**:
+The Export of each Tune and each Loose Phrase into its own Nekomata song, in a nekomata project folder picked at each Export, with Tracks kept in step as the tracker plays them. It refuses a folder that is not a nekomata project. Like Picotron Export, it keeps the Project's structure where nekomata has an equivalent and lists what it lost, without promising the same sound. The engine is not changed to fit it.
+_Avoid_: nekomata import, conversion
+
 **Audio Export**:
 The Export of each Tune and each Loose Phrase into its own audio file, sounding as the tracker plays it, with all 4 Tracks whatever is muted or soloed. It needs no Target Cart and no Claim, and refuses only pitches PICO-8 could not play.
 _Avoid_: Render, bounce, Ogg Export
 
 **Loss**:
-Something a Picotron Export or a C64 Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
+Something a Picotron Export, a C64 Export or a Nekomata Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
 _Avoid_: Error, failure (those stop an Export)
 
 **Target Cart**:
