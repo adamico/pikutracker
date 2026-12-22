@@ -44,5 +44,5 @@ The done message always gives the count, as `EXPORTED TO GAME: 0 LOSSES.`, so th
 ## Consequences
 
 - A game plays a looping Loose Phrase whose loop starts after Step 0 with its lead-in on every repeat, and the Log says so.
-- The arpeggio, vibrato and slide mappings are approximations, and nobody has checked them by ear in nekomata.
+- The arpeggio, vibrato and slide mappings are approximations. Checked by ear in nekomata for [#212](https://github.com/adamico/pikutracker/issues/212): they sound like the tracker's effects apart from small differences.
 - `state.ron` grows a `nekomata_folders` map, which is left out when it is empty, so older files still read and `STATE_VERSION` stays 1.
