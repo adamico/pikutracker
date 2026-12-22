@@ -10,10 +10,10 @@ pub(super) struct Tempo {
 }
 
 impl Tempo {
-    pub(super) fn for_speeds(speeds: impl IntoIterator<Item = u8>) -> Self {
+    pub(super) fn for_steps_played(played: impl IntoIterator<Item = (u8, usize)>) -> Self {
         let mut counts: BTreeMap<u8, usize> = BTreeMap::new();
-        for speed in speeds {
-            *counts.entry(speed).or_default() += 1;
+        for (speed, steps) in played {
+            *counts.entry(speed).or_default() += steps;
         }
         let common_speed = counts
             .iter()
