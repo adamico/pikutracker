@@ -5,6 +5,8 @@ const SONG_KEYS: [&str; 5] = ["bpm", "instruments", "phrases", "chains", "rows"]
 const PHRASE_KEYS: [&str; 3] = ["steps_per_beat", "instrument", "steps"];
 const STEP_KEYS: [&str; 6] = ["note", "volume", "cmd", "cmd2", "cmd3", "instrument"];
 const COMMAND_KEYS: [&str; 3] = ["cmd", "cmd2", "cmd3"];
+const NOTE_ONLY_COMMANDS: [&str; 4] = ["RET", "CHA", "PIT", "PSL"];
+const NOTE_OR_TIE_COMMANDS: [&str; 6] = ["ARP", "ARC", "OFF", "PBN", "PVB", "PVX"];
 const ENTRY_KEYS: [&str; 2] = ["phrase", "transpose"];
 const MARKER_KEYS: [&str; 3] = ["loop_start", "loop_back", "stop"];
 const MAX_NAME_LEN: usize = 8;
@@ -80,6 +82,7 @@ impl NekomataSong {
             .phrase_at(row, track)
             .unwrap_or_else(|| panic!("no phrase on row {row} track {track}"));
         let mut instrument = phrase.instrument.clone().unwrap_or_default();
+        let mut held_volume = 1.0;
         phrase
             .steps
             .iter()
@@ -87,9 +90,16 @@ impl NekomataSong {
                 if let Some(named) = &step.instrument {
                     instrument.clone_from(named);
                 }
+                let volume = match (step.note.as_str(), step.volume) {
+                    (TIE, None) => held_volume,
+                    (_, volume) => volume.unwrap_or(1.0),
+                };
+                if step.note != REST {
+                    held_volume = volume;
+                }
                 PlayedStep {
                     note: step.note.clone(),
-                    volume: step.volume.unwrap_or(1.0),
+                    volume,
                     instrument: instrument.clone(),
                 }
             })
@@ -311,13 +321,25 @@ fn step(value: &Value) -> Result<NekomataStep, String> {
         .iter()
         .filter_map(|key| table.get(key))
         .map(|value| command(text(value, "a command")?))
-        .collect::<Result<_, String>>()?;
+        .collect::<Result<Vec<String>, String>>()?;
+    if let Some(refused) = commands.iter().find(|command| !carries(&note, command)) {
+        return Err(format!("a `{note}` step cannot carry `{refused}`"));
+    }
     Ok(NekomataStep {
         note,
         volume,
         instrument,
         commands,
     })
+}
+
+fn carries(note: &str, command: &str) -> bool {
+    let kind = &command[..3];
+    match note {
+        REST => !NOTE_ONLY_COMMANDS.contains(&kind) && !NOTE_OR_TIE_COMMANDS.contains(&kind),
+        TIE => !NOTE_ONLY_COMMANDS.contains(&kind),
+        _ => true,
+    }
 }
 
 fn command(command: &str) -> Result<String, String> {
