@@ -3,6 +3,11 @@ use crate::project::{PhraseId, Project};
 
 const TUNE_LIST_SUFFIX: &str = "_tunes";
 const SAFE_STAND_IN: char = '_';
+const CUT_INFIX: &str = "_c";
+const TRANSPOSED_UP_INFIX: &str = "_p";
+const TRANSPOSED_DOWN_INFIX: &str = "_m";
+const FALLBACK_CHAIN_PREFIX: &str = "x";
+const MAX_NEKOMATA_NAME_LEN: usize = 8;
 
 pub fn file_prefix(project_stem: &str) -> String {
     project_stem
@@ -28,6 +33,27 @@ pub(super) fn instrument_file_name(prefix: &str, project: &Project, instrument: 
 
 pub(super) fn phrase_name(phrase: PhraseId) -> String {
     format!("p{:02x}", phrase.number())
+}
+
+pub(super) fn phrase_copy_name(phrase: PhraseId, cut: Option<usize>) -> String {
+    let name = phrase_name(phrase);
+    match cut {
+        Some(steps) => format!("{name}{CUT_INFIX}{steps}"),
+        None => name,
+    }
+}
+
+pub(super) fn chain_name(phrase: &str, transpose: i8) -> Option<String> {
+    let name = match transpose {
+        0 => phrase.to_owned(),
+        up if up > 0 => format!("{phrase}{TRANSPOSED_UP_INFIX}{up}"),
+        down => format!("{phrase}{TRANSPOSED_DOWN_INFIX}{}", down.unsigned_abs()),
+    };
+    (name.len() <= MAX_NEKOMATA_NAME_LEN).then_some(name)
+}
+
+pub(super) fn fallback_chain_name(number: usize) -> String {
+    format!("{FALLBACK_CHAIN_PREFIX}{number}")
 }
 
 pub(super) fn default_tune_name(number: usize) -> String {

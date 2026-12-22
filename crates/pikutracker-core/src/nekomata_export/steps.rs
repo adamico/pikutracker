@@ -80,9 +80,11 @@ fn step_table(token: Lua, extra: Vec<(&str, Option<Lua>)>) -> Lua {
     }
 }
 
-fn tie(sounding: Sounding, held: Sounding) -> Lua {
+type StepParts<'a> = (Lua, Vec<(&'a str, Option<Lua>)>);
+
+fn tie(sounding: Sounding, held: Sounding) -> StepParts<'static> {
     let changed = (sounding.volume != held.volume).then(|| volume(sounding.volume));
-    step_table(Lua::text(TIE), vec![("volume", changed)])
+    (Lua::text(TIE), vec![("volume", changed)])
 }
 
 fn starting_instrument(phrase: &Phrase) -> u8 {
@@ -93,35 +95,74 @@ fn starting_instrument(phrase: &Phrase) -> u8 {
         .instrument()
 }
 
-pub(super) fn phrase(phrase: &Phrase, steps_per_beat: f64) -> WrittenPhrase {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Ending {
+    HopTo(usize),
+    Silence,
+}
+
+impl Ending {
+    pub(super) fn of(phrase: &Phrase) -> Self {
+        phrase
+            .phrase_loop()
+            .map_or(Self::Silence, |steps| Self::HopTo(steps.start))
+    }
+
+    fn command(self) -> String {
+        let to = match self {
+            Self::HopTo(step) => step,
+            Self::Silence => HOP_STOP,
+        };
+        format!("{HOP}{to:02X}")
+    }
+}
+
+const HOP: &str = "HOP";
+const HOP_STOP: usize = 0xFF;
+const HOP_COLUMN: &str = "cmd3";
+
+pub(super) fn phrase(
+    phrase: &Phrase,
+    length: usize,
+    steps_per_beat: f64,
+    ending: Ending,
+) -> WrittenPhrase {
     let start = starting_instrument(phrase);
     let mut instruments = BTreeSet::from([start]);
     let mut playing = start;
     let mut held: Option<Sounding> = None;
-    let steps = (0..phrase.length())
+    let last = length - 1;
+    let steps = (0..length)
         .map(|index| {
             let step = phrase.step(index);
             let previous_step = index.checked_sub(1).map(|previous| phrase.step(previous));
             let previous = std::mem::replace(&mut held, Sounding::of(step, previous_step));
-            let Some(sounding) = held else {
-                return Lua::text(REST);
+            let (token, mut extra) = match held {
+                None => (Lua::text(REST), Vec::new()),
+                Some(sounding) => match previous.filter(|&previous| sounding.holds(previous)) {
+                    Some(previous) => tie(sounding, previous),
+                    None => {
+                        let changed = (sounding.instrument != playing).then(|| {
+                            playing = sounding.instrument;
+                            instruments.insert(playing);
+                            Lua::text(instruments::key(playing))
+                        });
+                        (
+                            Lua::text(note_name(sounding.pitch)),
+                            vec![
+                                ("volume", note_volume(sounding.volume)),
+                                ("instrument", changed),
+                                (EFFECT_COLUMN, sounding.effect_command()),
+                            ],
+                        )
+                    }
+                },
             };
-            if let Some(previous) = previous.filter(|&previous| sounding.holds(previous)) {
-                return tie(sounding, previous);
-            }
-            let changed = (sounding.instrument != playing).then(|| {
-                playing = sounding.instrument;
-                instruments.insert(playing);
-                Lua::text(instruments::key(playing))
-            });
-            step_table(
-                Lua::text(note_name(sounding.pitch)),
-                vec![
-                    ("volume", note_volume(sounding.volume)),
-                    ("instrument", changed),
-                    (EFFECT_COLUMN, sounding.effect_command()),
-                ],
-            )
+            extra.push((
+                HOP_COLUMN,
+                (index == last).then(|| Lua::text(ending.command())),
+            ));
+            step_table(token, extra)
         })
         .collect();
     let lua = Lua::fields([

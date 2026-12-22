@@ -15,6 +15,8 @@ const MAX_CHAIN_ENTRIES: usize = 16;
 const INSTRUMENT_MODULE: &str = "instruments.";
 pub const REST: &str = "-";
 pub const TIE: &str = "&";
+const HOP: &str = "HOP";
+const HOP_STOP: usize = 0xFF;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct NekomataSong {
@@ -104,6 +106,56 @@ impl NekomataSong {
                 }
             })
             .collect()
+    }
+}
+
+impl NekomataPhrase {
+    fn hop_from(&self, first: usize) -> Option<(usize, usize)> {
+        self.steps[first..]
+            .iter()
+            .enumerate()
+            .find_map(|(offset, step)| {
+                let to = step
+                    .commands
+                    .iter()
+                    .find_map(|command| command.strip_prefix(HOP))?;
+                Some((first + offset, usize::from_str_radix(to, 16).unwrap()))
+            })
+    }
+
+    fn first_pass_beats(&self) -> f64 {
+        let last = self
+            .hop_from(0)
+            .map_or(self.steps.len() - 1, |(index, _)| index);
+        (last + 1) as f64 / self.steps_per_beat
+    }
+}
+
+impl NekomataSong {
+    pub fn row_beats(&self, row: usize) -> f64 {
+        (0..self.rows[row].cells.len())
+            .filter_map(|track| self.phrase_at(row, track))
+            .map(|phrase| phrase.first_pass_beats())
+            .fold(0.0, f64::max)
+    }
+
+    pub fn notes_played_in_row(&self, row: usize, track: usize) -> Vec<String> {
+        let Some(phrase) = self.phrase_at(row, track) else {
+            return Vec::new();
+        };
+        let steps_in_row = (self.row_beats(row) * phrase.steps_per_beat - 1e-9).ceil() as usize;
+        let mut notes = Vec::new();
+        let mut index = 0;
+        while notes.len() < steps_in_row {
+            notes.push(phrase.steps[index].note.clone());
+            index = match phrase.hop_from(index).filter(|&(at, _)| at == index) {
+                Some((_, HOP_STOP)) => break,
+                Some((_, to)) => to,
+                None if index + 1 == phrase.steps.len() => 0,
+                None => index + 1,
+            };
+        }
+        notes
     }
 }
 

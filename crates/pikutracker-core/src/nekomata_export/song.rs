@@ -1,11 +1,11 @@
 use super::instruments;
 use super::lua::{Lua, plain_data_file};
-use super::names::{instrument_file_name, phrase_name};
+use super::names::{chain_name, fallback_chain_name, instrument_file_name, phrase_copy_name};
 use super::row_marks;
-use super::steps;
+use super::steps::{self, Ending};
 use super::timing::Tempo;
 use crate::project::{PhraseId, Project, SongRowMarks, TRACKS, Tune};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const HEADER: &str =
     "Song file written by pikutracker's Nekomata Export; the next Export replaces it.";
@@ -17,7 +17,57 @@ pub(super) struct WrittenSong {
     pub(super) instruments: BTreeSet<u8>,
 }
 
-type Cells = [Option<PhraseId>; TRACKS];
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct PhraseCopy {
+    phrase: PhraseId,
+    cut: Option<usize>,
+}
+
+impl PhraseCopy {
+    fn in_chain_row(project: &Project, phrase: PhraseId, row_ticks: u32) -> Self {
+        let played = project.phrase(phrase);
+        let cut = (played.loops() && played.ticks() > row_ticks).then(|| {
+            let steps = row_ticks / u32::from(played.speed());
+            (steps as usize).max(1)
+        });
+        Self { phrase, cut }
+    }
+
+    fn name(self) -> String {
+        phrase_copy_name(self.phrase, self.cut)
+    }
+
+    fn written(self, project: &Project, tempo: Tempo) -> steps::WrittenPhrase {
+        let phrase = project.phrase(self.phrase);
+        let (length, ending) = match self.cut {
+            Some(steps) => (steps, Ending::Silence),
+            None => (phrase.length(), Ending::of(phrase)),
+        };
+        steps::phrase(phrase, length, tempo.steps_per_beat(phrase.speed()), ending)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct Cell {
+    copy: PhraseCopy,
+    transpose: i8,
+}
+
+impl Cell {
+    fn chain_lua(self) -> Lua {
+        let phrase = Lua::text(self.copy.name());
+        let entry = match self.transpose {
+            0 => phrase,
+            semitones => Lua::fields([
+                ("phrase", phrase),
+                ("transpose", Lua::Number(f64::from(semitones))),
+            ]),
+        };
+        Lua::list(vec![entry])
+    }
+}
+
+type Cells = [Option<Cell>; TRACKS];
 
 struct NekomataRows {
     cells: Vec<Cells>,
@@ -39,10 +89,14 @@ fn nekomata_rows(project: &Project, tunes: &[Tune]) -> NekomataRows {
                 chain_rows.len(),
             ));
             for chain_row in chain_rows {
+                let row_ticks = project.chain_row_ticks(song_row, chain_row);
                 rows.push(std::array::from_fn(|track| {
                     project
                         .chain_row_entry(song_row, track, chain_row)
-                        .map(|entry| entry.phrase())
+                        .map(|entry| Cell {
+                            copy: PhraseCopy::in_chain_row(project, entry.phrase(), row_ticks),
+                            transpose: entry.transpose(),
+                        })
                 }));
             }
         }
@@ -54,11 +108,25 @@ fn nekomata_rows(project: &Project, tunes: &[Tune]) -> NekomataRows {
     }
 }
 
-fn row_lua(cells: &Cells, marks: SongRowMarks) -> Lua {
+fn chain_names(cells: impl Iterator<Item = Cell>) -> HashMap<Cell, String> {
+    let mut names = HashMap::new();
+    let mut fallbacks = 0;
+    for cell in cells {
+        names.entry(cell).or_insert_with(|| {
+            chain_name(&cell.copy.name(), cell.transpose).unwrap_or_else(|| {
+                fallbacks += 1;
+                fallback_chain_name(fallbacks)
+            })
+        });
+    }
+    names
+}
+
+fn row_lua(cells: &Cells, marks: SongRowMarks, chain_names: &HashMap<Cell, String>) -> Lua {
     Lua::list(
         cells
             .iter()
-            .map(|cell| cell.map_or(Lua::Bool(false), |phrase| Lua::text(phrase_name(phrase))))
+            .map(|cell| cell.map_or(Lua::Bool(false), |cell| Lua::text(&chain_names[&cell])))
             .collect(),
     )
     .with_fields(row_marks::lua_fields(marks))
@@ -72,25 +140,21 @@ pub(super) fn nekomata_song(project: &Project, tunes: &[Tune], prefix: &str) -> 
     } = nekomata_rows(project, tunes);
     let placed = || rows.iter().flatten().flatten().copied();
     let tempo = Tempo::for_song(project, tunes);
-    let used: Vec<PhraseId> = placed()
-        .map(PhraseId::number)
-        .collect::<BTreeSet<u8>>()
-        .into_iter()
-        .map(PhraseId::new)
-        .collect();
+    let copies: HashSet<PhraseCopy> = placed().map(|cell| cell.copy).collect();
     let mut instruments = BTreeSet::new();
-    let phrases: Vec<(String, Lua)> = used
-        .iter()
-        .map(|&id| {
-            let phrase = project.phrase(id);
-            let written = steps::phrase(phrase, tempo.steps_per_beat(phrase.speed()));
+    let phrases: BTreeMap<String, Lua> = copies
+        .into_iter()
+        .map(|copy| {
+            let written = copy.written(project, tempo);
             instruments.extend(written.instruments);
-            (phrase_name(id), written.lua)
+            (copy.name(), written.lua)
         })
         .collect();
-    let chains = used
+    let chain_names = chain_names(placed());
+    let chains: BTreeMap<&str, Lua> = chain_names
         .iter()
-        .map(|&id| (phrase_name(id), Lua::list(vec![Lua::text(phrase_name(id))])));
+        .map(|(cell, name)| (name.as_str(), cell.chain_lua()))
+        .collect();
     let instrument_links: BTreeMap<&str, Lua> = instruments
         .iter()
         .map(|&instrument| {
@@ -111,7 +175,7 @@ pub(super) fn nekomata_song(project: &Project, tunes: &[Tune], prefix: &str) -> 
             Lua::list(
                 rows.iter()
                     .zip(&marks)
-                    .map(|(cells, &marks)| row_lua(cells, marks))
+                    .map(|(cells, &marks)| row_lua(cells, marks, &chain_names))
                     .collect(),
             ),
         ),
