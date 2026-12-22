@@ -235,3 +235,43 @@ fn a_loose_phrase_arpeggio_that_does_not_fit_one_arp_is_a_loss_that_jumps_to_its
         .collect();
     assert_eq!(changed, [2]);
 }
+
+fn exported_in_app(project: &Project) -> pikutracker_core::app::App {
+    let mut disk = Disk::nekomata_project();
+    let mut app = opened(project, "song.ptrk", &mut disk);
+    nekomata_export_into(&mut app, &mut disk, GAME);
+    app
+}
+
+#[test]
+fn a_looping_loose_phrase_with_a_lead_in_replays_it_and_is_a_loss_that_jumps_to_the_phrase() {
+    let mut project = with_loose_phrase(Project::new(), 0x1A, &rising(6));
+    project.phrase_mut(PhraseId::new(0x1A)).set_loop(4, 6);
+    let mut app = exported_in_app(&project);
+
+    assert_eq!(
+        log_items(&mut app),
+        ["PHRASE 1A REPLAYS ITS LEAD-IN ENTER GO TO PHRASE"]
+    );
+    app.apply(Action::FocusNext);
+    app.apply(Action::Confirm);
+    assert_eq!(app.key_context(), KeyContext::PhrasePitch);
+    assert!(
+        pane_text(&app, layout::PHRASE, 0).starts_with("PHRASE 1A"),
+        "{}",
+        pane_text(&app, layout::PHRASE, 0)
+    );
+}
+
+#[test]
+fn a_looping_loose_phrase_whose_loop_starts_at_step_0_is_not_a_loss() {
+    let mut project = with_loose_phrase(Project::new(), 0x1A, &rising(6));
+    project.phrase_mut(PhraseId::new(0x1A)).set_loop(0, 6);
+    let app = exported_in_app(&project);
+
+    assert!(
+        status_line(&app).starts_with("EXPORTED TO GAME: 0 LOSSES."),
+        "{}",
+        status_line(&app)
+    );
+}

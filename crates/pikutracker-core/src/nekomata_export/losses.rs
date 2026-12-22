@@ -28,6 +28,10 @@ pub enum NekomataLoss {
         step: usize,
         first_play: LossPlace,
     },
+    LeadInReplayed {
+        phrase: PhraseId,
+        first_play: LossPlace,
+    },
     TuneSuffixed {
         tune: usize,
         first_row: usize,
@@ -50,6 +54,11 @@ impl fmt::Display for NekomataLoss {
             Self::ArpeggioOnRepeats { phrase, step, .. } => write!(
                 formatter,
                 "PHRASE {:02X} STEP {step:02X} LOSES ITS ARPEGGIO ON REPEATS",
+                phrase.number()
+            ),
+            Self::LeadInReplayed { phrase, .. } => write!(
+                formatter,
+                "PHRASE {:02X} REPLAYS ITS LEAD-IN",
                 phrase.number()
             ),
             Self::CustomInstrument {
@@ -152,9 +161,20 @@ pub(super) fn song_losses(project: &Project, tunes: &[Tune]) -> Vec<NekomataLoss
 }
 
 pub(super) fn loose_phrase_losses(project: &Project, phrase: PhraseId) -> Vec<NekomataLoss> {
-    phrase_losses(project, phrase, |step_index| {
+    let mut losses = phrase_losses(project, phrase, |step_index| {
         LossPlace::LoosePhrase(PhraseStep { phrase, step_index })
-    })
+    });
+    let has_a_lead_in = project
+        .phrase(phrase)
+        .phrase_loop()
+        .is_some_and(|repeats| repeats.start > 0);
+    if has_a_lead_in {
+        losses.push(NekomataLoss::LeadInReplayed {
+            phrase,
+            first_play: LossPlace::LoosePhrase(PhraseStep::first(phrase)),
+        });
+    }
+    losses
 }
 
 pub(super) fn stand_in_losses(project: &Project, instruments: &BTreeSet<u8>) -> Vec<NekomataLoss> {

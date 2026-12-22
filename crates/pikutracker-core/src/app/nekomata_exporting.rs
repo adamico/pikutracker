@@ -34,7 +34,8 @@ fn holds_a_file(entries: &[DirectoryEntry], name: &str) -> bool {
 
 fn loss_item(loss: &NekomataLoss, hints: &LossHints) -> LogItem {
     let (hint, location) = match loss {
-        NekomataLoss::Filter { first_play, .. } => {
+        NekomataLoss::Filter { first_play, .. }
+        | NekomataLoss::LeadInReplayed { first_play, .. } => {
             (&hints.go_to_phrase, loss_location(*first_play))
         }
         NekomataLoss::Arpeggio { first_play, .. }
