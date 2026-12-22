@@ -208,7 +208,7 @@ One step of a nekomata phrase. Each Step of ours becomes one nekomata step, writ
 _Avoid_: Step (that is ours), row
 
 **Tune list**:
-The file beside a Nekomata song that gives each Tune's name and its first row, for a game to start it by.
+The file written with a Nekomata song that gives each Tune's name and its first row, for a game to start it by.
 _Avoid_: Index, manifest, Tune map
 
 ### Between them

@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 pub const MAIN_FILE: &str = "main.lua";
 pub const INSTRUMENTS_FOLDER: &str = "instruments";
 const SONGS_FOLDER: &str = "songs";
+const TOP_FOLDER: &str = "";
 const LUA_EXTENSION: &str = "lua";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,6 +49,7 @@ impl NekomataFile {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NekomataExported {
     pub songs: Vec<NekomataFile>,
+    pub tune_list: Option<NekomataFile>,
     pub instruments: Vec<NekomataFile>,
     pub losses: Vec<NekomataLoss>,
 }
@@ -58,6 +60,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
         return Err(vec![ExportFailure::NothingToExport]);
     }
     let mut songs = Vec::new();
+    let mut tune_list_file = None;
     let mut played_instruments = BTreeSet::new();
     let mut losses = Vec::new();
     let mut tune_list_losses = Vec::new();
@@ -65,8 +68,8 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
         let written = song::nekomata_song(project, &tunes, prefix);
         let listed = tune_list::listed_tunes(project, &tunes);
         songs.push(NekomataFile::new(SONGS_FOLDER, prefix, written.contents));
-        songs.push(NekomataFile::new(
-            SONGS_FOLDER,
+        tune_list_file = Some(NekomataFile::new(
+            TOP_FOLDER,
             &names::tune_list_name(prefix),
             tune_list::tune_list(&listed, &written.tune_rows),
         ));
@@ -98,6 +101,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
         .collect();
     Ok(NekomataExported {
         songs,
+        tune_list: tune_list_file,
         instruments,
         losses,
     })

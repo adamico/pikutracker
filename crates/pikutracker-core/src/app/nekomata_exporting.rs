@@ -126,7 +126,10 @@ impl App {
             .instruments
             .into_iter()
             .filter(|file| !holds_a_file(existing_instruments, &file.file_name()));
-        let mut unwritten: Vec<NekomataFile> = missing_instruments.chain(exported.songs).collect();
+        let mut unwritten: Vec<NekomataFile> = missing_instruments
+            .chain(exported.songs)
+            .chain(exported.tune_list)
+            .collect();
         unwritten.reverse();
         self.write_next_nekomata_file(NekomataWrites {
             folder,

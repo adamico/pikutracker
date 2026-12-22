@@ -8,7 +8,7 @@ use pikutracker_core::app::{Action, App, layout};
 use pikutracker_core::project::{Project, SongRowMarks};
 use support::{pane_text, status_line};
 
-const TUNES: &str = "songs/song_tunes.lua";
+const TUNES: &str = "song_tunes.lua";
 
 const STOP: SongRowMarks = SongRowMarks {
     loop_start: false,

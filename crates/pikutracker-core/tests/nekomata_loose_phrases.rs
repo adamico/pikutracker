@@ -122,12 +122,34 @@ fn loose_phrases_are_left_out_of_the_tune_list_and_the_song() {
     let disk = exported(&project);
 
     assert_eq!(
-        disk.tune_list(&in_game("songs/song_tunes.lua")),
+        disk.tune_list(&in_game("song_tunes.lua")),
         BTreeMap::from([("tune01".to_owned(), 0)])
     );
     let song = disk.song(&in_game("songs/song.lua"));
     assert_eq!(song.phrases.keys().collect::<Vec<_>>(), ["p00"]);
     disk.song(&in_game("songs/song_p07.lua"));
+}
+
+#[test]
+fn every_file_written_into_songs_is_a_nekomata_song() {
+    let project = project_playing(&[(0, &[note(12, 0, 5)])], &[[Some(0), None, None, None]]);
+    let project = with_loose_phrase(project, 7, &[note(20, 0, 5)]);
+
+    let disk = exported(&project);
+
+    let songs_folder = in_game("songs");
+    let in_songs: Vec<&PathBuf> = disk
+        .written()
+        .iter()
+        .filter(|path| path.starts_with(&songs_folder))
+        .collect();
+    assert_eq!(
+        in_songs,
+        [&in_game("songs/song.lua"), &in_game("songs/song_p07.lua")]
+    );
+    for path in in_songs {
+        disk.song(path);
+    }
 }
 
 fn loose_phrase_with_reverb() -> Project {
