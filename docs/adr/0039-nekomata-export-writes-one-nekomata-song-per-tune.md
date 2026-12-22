@@ -1,4 +1,5 @@
 # Nekomata Export writes one Nekomata song per Tune, with Tracks kept in step
+_Superseded by [ADR 0040](0040-nekomata-export-writes-each-chain-row-as-a-nekomata-row.md): nekomata's rows now play in step and carry loop marks (nekomata ADR 0036), so each Chain row becomes one nekomata row, with no padding or unrolling, and the whole Song becomes one Nekomata song._
 
 Nekomata Export compiles the Project into Lua song files for the nekomata game engine (`songs/<name>.lua`, read by nekomata's `song.compile`), as a fifth kind of Export beside Cart, Picotron, C64 and Audio Export. Each Tune becomes one Nekomata song, and each Loose Phrase one Nekomata song of a single row that does not loop, so a game can play it as a sound effect. Like Picotron Export ([ADR 0034](0034-picotron-export-writes-one-file-per-tune.md)) and C64 Export ([ADR 0036](0036-c64-export-writes-a-goattracker-song.md)), it keeps the Project's structure (Song rows, Chains with their transposes, Phrases) wherever nekomata has an equivalent, lists what it could not carry over as Losses, and makes no promise about sound. nekomata is not changed to fit it.
 

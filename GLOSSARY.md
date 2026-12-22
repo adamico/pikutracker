@@ -200,7 +200,7 @@ _Avoid_: Song, Tune (when meaning the C64 file's)
 ### nekomata side
 
 **Nekomata song**:
-A song file for the nekomata game engine, which a nekomata game plays on its own. Nekomata Export writes one per Tune and one per Loose Phrase.
+A song file for the nekomata game engine, which a nekomata game plays. Like a Song it has rows that play in step and carry Loop start, Loop back and Stop marks, but each of its rows is one Chain row of ours. Nekomata Export writes one for the Song and one per Loose Phrase.
 _Avoid_: Song (that is the whole arrangement), song file
 
 ### Between them
@@ -225,7 +225,7 @@ The one GoatTracker song file (`.sng`) a Project Exports into, if any. The Proje
 _Avoid_: SID file (it is not one)
 
 **Nekomata Export**:
-The Export of each Tune and each Loose Phrase into its own Nekomata song, in a nekomata project folder picked at each Export, with Tracks kept in step as the tracker plays them. It refuses a folder that is not a nekomata project. Like Picotron Export, it keeps the Project's structure where nekomata has an equivalent and lists what it lost, without promising the same sound. The engine is not changed to fit it.
+The Export of the Song into one Nekomata song, in which a game starts each Tune at its own row, and of each Loose Phrase into a Nekomata song of its own. It writes into a nekomata project folder picked at each Export, and refuses a folder that is not a nekomata project. Like Picotron Export, it keeps the Project's structure where nekomata has an equivalent and lists what it lost, without promising the same sound. The engine is not changed to fit it.
 _Avoid_: nekomata import, conversion
 
 **Audio Export**:
