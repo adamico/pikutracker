@@ -84,7 +84,7 @@ fn loss_item(loss: &PicotronLoss, hints: &LossHints) -> LogItem {
         .in_place(loss_location(loss.place()))
 }
 
-const fn loss_location(place: LossPlace) -> Location {
+pub(super) const fn loss_location(place: LossPlace) -> Location {
     match place {
         LossPlace::Song(place) => Location::Step(place),
         LossPlace::LoosePhrase(step) => Location::PhraseStep(step),
