@@ -1,4 +1,5 @@
 mod instruments;
+mod losses;
 mod lua;
 mod names;
 mod song;
@@ -6,11 +7,11 @@ mod steps;
 mod timing;
 mod tune_list;
 
+pub use losses::NekomataLoss;
 pub use names::file_prefix;
 
 use crate::export::ExportFailure;
 use crate::project::Project;
-use std::fmt;
 use std::path::{Path, PathBuf};
 
 pub const MAIN_FILE: &str = "main.lua";
@@ -41,15 +42,6 @@ impl NekomataFile {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NekomataLoss {}
-
-impl fmt::Display for NekomataLoss {
-    fn fmt(&self, _: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {}
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NekomataExported {
     pub songs: Vec<NekomataFile>,
     pub instruments: Vec<NekomataFile>,
@@ -63,6 +55,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
     }
     let mut songs = Vec::new();
     let mut instruments = Vec::new();
+    let mut losses = Vec::new();
     if !tunes.is_empty() {
         let written = song::nekomata_song(project, &tunes, prefix);
         songs.push(NekomataFile::new(SONGS_FOLDER, prefix, written.contents));
@@ -78,10 +71,11 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
                 instruments::instrument_file(instrument),
             )
         }));
+        losses.extend(losses::song_losses(project, &tunes));
     }
     Ok(NekomataExported {
         songs,
         instruments,
-        losses: Vec::new(),
+        losses,
     })
 }
