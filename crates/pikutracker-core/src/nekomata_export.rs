@@ -21,7 +21,6 @@ use std::path::{Path, PathBuf};
 pub const MAIN_FILE: &str = "main.lua";
 pub const INSTRUMENTS_FOLDER: &str = "instruments";
 const SONGS_FOLDER: &str = "songs";
-const TOP_FOLDER: &str = "";
 const LUA_EXTENSION: &str = "lua";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +33,13 @@ impl NekomataFile {
     fn new(folder: &str, name: &str, contents: String) -> Self {
         Self {
             path: Path::new(folder).join(name).with_extension(LUA_EXTENSION),
+            contents,
+        }
+    }
+
+    fn in_top_folder(name: &str, contents: String) -> Self {
+        Self {
+            path: Path::new(name).with_extension(LUA_EXTENSION),
             contents,
         }
     }
@@ -60,7 +66,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
         return Err(vec![ExportFailure::NothingToExport]);
     }
     let mut songs = Vec::new();
-    let mut tune_list_file = None;
+    let mut tune_list = None;
     let mut played_instruments = BTreeSet::new();
     let mut losses = Vec::new();
     let mut tune_list_losses = Vec::new();
@@ -68,8 +74,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
         let written = song::nekomata_song(project, &tunes, prefix);
         let listed = tune_list::listed_tunes(project, &tunes);
         songs.push(NekomataFile::new(SONGS_FOLDER, prefix, written.contents));
-        tune_list_file = Some(NekomataFile::new(
-            TOP_FOLDER,
+        tune_list = Some(NekomataFile::in_top_folder(
             &names::tune_list_name(prefix),
             tune_list::tune_list(&listed, &written.tune_rows),
         ));
@@ -101,7 +106,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
         .collect();
     Ok(NekomataExported {
         songs,
-        tune_list: tune_list_file,
+        tune_list,
         instruments,
         losses,
     })
