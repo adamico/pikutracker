@@ -23,6 +23,7 @@ pub struct AppState {
     pub follow: bool,
     pub pen: Pen,
     pub midi_table: MidiTable,
+    nekomata_folders: BTreeMap<PathBuf, PathBuf>,
 }
 
 impl AppState {
@@ -38,6 +39,14 @@ impl AppState {
         self.recent_projects.retain(|recent| *recent != path);
         self.recent_projects.insert(0, path);
         self.recent_projects.truncate(MAX_RECENT_PROJECTS);
+    }
+
+    pub fn nekomata_folder(&self, project: &Path) -> Option<&Path> {
+        self.nekomata_folders.get(project).map(PathBuf::as_path)
+    }
+
+    pub fn remember_nekomata_folder(&mut self, project: PathBuf, folder: PathBuf) {
+        self.nekomata_folders.insert(project, folder);
     }
 }
 
@@ -89,6 +98,8 @@ struct StateFile {
     drum_kit: BTreeMap<usize, DrumHitFile>,
     #[serde(default)]
     recent_projects: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    nekomata_folders: BTreeMap<PathBuf, PathBuf>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -155,6 +166,7 @@ fn state_from(file: StateFile) -> Option<AppState> {
         follow: file.follow,
         pen,
         midi_table,
+        nekomata_folders: file.nekomata_folders,
     })
 }
 
@@ -193,6 +205,7 @@ pub fn write_state(state: &AppState) -> String {
         midi_programs,
         drum_kit,
         recent_projects: state.recent_projects.clone(),
+        nekomata_folders: state.nekomata_folders.clone(),
     };
     ron::ser::to_string_pretty(&file, ron::ser::PrettyConfig::default())
         .expect("the state is plain data that RON can always write")
