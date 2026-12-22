@@ -12,7 +12,9 @@ nekomata takes a row's length from the first pass of its longest chain, where we
 
 Tempo is kept exactly: the Nekomata song's `bpm` puts the Song's most common Speed at 4 steps per beat, and each other Phrase gets the exact, possibly fractional, `steps_per_beat` its Speed needs. Built-in Instruments become instrument files built on nekomata's Plaits models, and each Custom Instrument a stand-in named after it, built like its nearest Built-in Instrument and listed as a Loss. Instrument files are written only when missing, so an instrument tuned in nekomata's editor survives the next Export. Phrase filters are Losses. All 4 Tracks are written whatever is muted or soloed.
 
-Files are written into a nekomata project folder the user picks, which must hold a `main.lua`. Their names carry the Project's file name as a prefix, and the Export overwrites only its own song names; it owns no Target yet.
+A slide to volume 0 after a sounding Step sounds, as the synth plays it ([#194](https://github.com/adamico/pikutracker/issues/194)): it is written at the previous Step's volume with its `PSL` glide, since nekomata has no fade across one step.
+
+Files are written into a nekomata project folder the user picks, which must hold a `main.lua`. Their names carry the Project's file name as a prefix, and the Export overwrites only its own song names; it owns no Target yet. It has no key of its own, since the Export chords are taken: `NekomataExport` is an action with no default key, bound in `config.ron`, and the Export menu ([#185](https://github.com/adamico/pikutracker/issues/185)) lists it once that exists.
 
 ## Considered Options
 
@@ -23,6 +25,6 @@ Files are written into a nekomata project folder the user picks, which must hold
 
 ## Consequences
 
-- A Song row with 4 Chain rows becomes 4 nekomata rows, and nekomata's chains do not stand for our Chains. Rows are numbered differently in the two editors; the Tune list gives games the rows they need.
+- A Song row with 4 Chain rows becomes 4 nekomata rows, and nekomata's chains do not stand for our Chains. Rows are numbered differently in the two editors; the Tune list gives games the rows they need, so a game starts a Tune by name.
 - Re-exporting replaces the song files, so edits made to them in nekomata are lost; edits to instrument files are kept.
 - nekomata's ADR 0013 still lists "a nekomata export added to pikutracker" as rejected, and is to be amended in the nekomata repository.
