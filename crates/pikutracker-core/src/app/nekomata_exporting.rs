@@ -40,6 +40,13 @@ fn loss_item(loss: &NekomataLoss, hints: &LossHints) -> LogItem {
         NekomataLoss::CustomInstrument { instrument, .. } => {
             (&hints.go_to_instrument, Location::Instrument(*instrument))
         }
+        NekomataLoss::TuneSuffixed { first_row, .. } => (
+            &hints.go_to_song,
+            Location::SongCell {
+                song_row: *first_row,
+                track: 0,
+            },
+        ),
     };
     LogItem::new(Severity::Warning, loss.to_string())
         .with_hint(hint)

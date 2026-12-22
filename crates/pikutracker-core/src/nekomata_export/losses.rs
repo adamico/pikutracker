@@ -1,4 +1,5 @@
 use super::instruments::{is_custom, stand_in};
+use super::tune_list::ListedTune;
 use crate::picotron_export::{BUILT_IN_INSTRUMENTS, LossPlace, filter_names};
 use crate::project::{ChainRowPlace, PhraseId, PhraseStep, Project, SongPlace, TRACKS, Tune};
 use std::collections::BTreeSet;
@@ -15,6 +16,12 @@ pub enum NekomataLoss {
         instrument: u8,
         name: Option<String>,
         stand_in: u8,
+    },
+    TuneSuffixed {
+        tune: usize,
+        first_row: usize,
+        name: String,
+        key: String,
     },
 }
 
@@ -41,6 +48,14 @@ impl fmt::Display for NekomataLoss {
                         .to_uppercase()
                 )
             }
+            Self::TuneSuffixed {
+                tune, name, key, ..
+            } => write!(
+                formatter,
+                "TUNE {tune} IS LISTED AS {}, {} IS TAKEN",
+                key.to_uppercase(),
+                name.to_uppercase()
+            ),
         }
     }
 }
@@ -109,6 +124,19 @@ pub(super) fn stand_in_losses(project: &Project, instruments: &BTreeSet<u8>) -> 
                 .custom_instrument(instrument)
                 .and_then(|custom| custom.name.clone()),
             stand_in: stand_in(project, instrument),
+        })
+        .collect()
+}
+
+pub(super) fn tune_list_losses(listed: &[ListedTune]) -> Vec<NekomataLoss> {
+    listed
+        .iter()
+        .filter(|listed| listed.is_suffixed())
+        .map(|listed| NekomataLoss::TuneSuffixed {
+            tune: listed.tune.number(),
+            first_row: listed.tune.first_row(),
+            name: listed.name.clone(),
+            key: listed.key.clone(),
         })
         .collect()
 }

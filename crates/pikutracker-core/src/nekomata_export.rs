@@ -58,15 +58,18 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
     let mut songs = Vec::new();
     let mut played_instruments = BTreeSet::new();
     let mut losses = Vec::new();
+    let mut tune_list_losses = Vec::new();
     if !tunes.is_empty() {
         let written = song::nekomata_song(project, &tunes, prefix);
+        let listed = tune_list::listed_tunes(project, &tunes);
         songs.push(NekomataFile::new(SONGS_FOLDER, prefix, written.contents));
         songs.push(NekomataFile::new(
             SONGS_FOLDER,
             &names::tune_list_name(prefix),
-            tune_list::tune_list(project, &tunes, &written.tune_rows),
+            tune_list::tune_list(&listed, &written.tune_rows),
         ));
         losses.extend(losses::song_losses(project, &tunes));
+        tune_list_losses = losses::tune_list_losses(&listed);
         played_instruments.extend(written.instruments);
     }
     for phrase in project.loose_phrases() {
@@ -80,6 +83,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
         played_instruments.extend(written.instruments);
     }
     losses.extend(losses::stand_in_losses(project, &played_instruments));
+    losses.extend(tune_list_losses);
     let instruments = played_instruments
         .into_iter()
         .map(|instrument| {
