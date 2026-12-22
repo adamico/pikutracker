@@ -1,3 +1,4 @@
+use super::tune_list::ListedTune;
 use crate::picotron_export::{LossPlace, filter_names};
 use crate::project::{ChainRowPlace, PhraseId, Project, SongPlace, TRACKS, Tune};
 use std::collections::BTreeSet;
@@ -10,14 +11,12 @@ pub enum NekomataLoss {
         filter: &'static str,
         first_play: LossPlace,
     },
-}
-
-impl NekomataLoss {
-    pub const fn place(&self) -> LossPlace {
-        match self {
-            Self::Filter { first_play, .. } => *first_play,
-        }
-    }
+    TuneSuffixed {
+        tune: usize,
+        first_row: usize,
+        name: String,
+        key: String,
+    },
 }
 
 impl fmt::Display for NekomataLoss {
@@ -26,6 +25,14 @@ impl fmt::Display for NekomataLoss {
             Self::Filter { phrase, filter, .. } => {
                 write!(formatter, "PHRASE {:02X} LOSES {filter}", phrase.number())
             }
+            Self::TuneSuffixed {
+                tune, name, key, ..
+            } => write!(
+                formatter,
+                "TUNE {tune} IS LISTED AS {}, {} IS TAKEN",
+                key.to_uppercase(),
+                name.to_uppercase()
+            ),
         }
     }
 }
@@ -68,6 +75,19 @@ pub(super) fn song_losses(project: &Project, tunes: &[Tune]) -> Vec<NekomataLoss
                     filter,
                     first_play: LossPlace::Song(place),
                 })
+        })
+        .collect()
+}
+
+pub(super) fn tune_list_losses(listed: &[ListedTune]) -> Vec<NekomataLoss> {
+    listed
+        .iter()
+        .filter(|listed| listed.is_suffixed())
+        .map(|listed| NekomataLoss::TuneSuffixed {
+            tune: listed.tune.number(),
+            first_row: listed.tune.first_row(),
+            name: listed.name.clone(),
+            key: listed.key.clone(),
         })
         .collect()
 }

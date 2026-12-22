@@ -2,7 +2,7 @@ use super::App;
 use super::file_conversations::Asked;
 use super::files::{DirectoryEntry, FileRequest, cannot_use, shown_name};
 use super::key_hints::{LossHints, export_failure_hints, loss_hints};
-use super::messages::{LogItem, Report, Severity};
+use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
 use super::picotron_exporting::{loss_location, refusal_report};
 use crate::nekomata_export::{
@@ -33,12 +33,19 @@ fn holds_a_file(entries: &[DirectoryEntry], name: &str) -> bool {
 }
 
 fn loss_item(loss: &NekomataLoss, hints: &LossHints) -> LogItem {
-    let hint = match loss {
-        NekomataLoss::Filter { .. } => &hints.go_to_phrase,
+    let (hint, location) = match *loss {
+        NekomataLoss::Filter { first_play, .. } => (&hints.go_to_phrase, loss_location(first_play)),
+        NekomataLoss::TuneSuffixed { first_row, .. } => (
+            &hints.go_to_song,
+            Location::SongCell {
+                song_row: first_row,
+                track: 0,
+            },
+        ),
     };
     LogItem::new(Severity::Warning, loss.to_string())
         .with_hint(hint)
-        .in_place(loss_location(loss.place()))
+        .in_place(location)
 }
 
 impl App {
