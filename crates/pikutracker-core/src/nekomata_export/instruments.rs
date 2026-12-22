@@ -1,8 +1,8 @@
 use super::lua::{Lua, plain_data_file};
 use super::names::file_prefix;
 use crate::project::{
-    CustomInstrument, FIRST_CUSTOM_INSTRUMENT, InstrumentSound, Project, SfxInstrument,
-    WAVEFORM_SAMPLES, WaveformInstrument, slot_of_custom_instrument,
+    CustomInstrument, InstrumentSound, Project, SfxInstrument, WAVEFORM_SAMPLES,
+    WaveformInstrument, slot_of_custom_instrument,
 };
 use crate::synth::{FixedShape, INST_TRIANGLE};
 
@@ -88,11 +88,10 @@ pub(super) fn key(instrument: u8) -> &'static str {
 }
 
 pub(super) fn file_key(project: &Project, instrument: u8) -> String {
-    let name = project
-        .custom_instrument(instrument)
-        .and_then(|custom| custom.name.as_deref())
-        .filter(|_| is_custom(instrument));
-    match name {
+    match project
+        .custom_instrument_name(instrument)
+        .filter(|_| is_custom(instrument))
+    {
         Some(name) => format!("{}_{}", key(instrument), file_prefix(name)),
         None => key(instrument).to_owned(),
     }
@@ -129,7 +128,7 @@ fn first_note_instrument(sfx: &SfxInstrument) -> u8 {
         .iter()
         .find(|step| !step.is_silent())
         .map(|step| step.instrument())
-        .filter(|&instrument| instrument < FIRST_CUSTOM_INSTRUMENT)
+        .filter(|&instrument| !is_custom(instrument))
         .unwrap_or(INST_TRIANGLE)
 }
 

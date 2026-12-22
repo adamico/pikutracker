@@ -728,7 +728,7 @@ fn sfx_instrument_sound(sfx: &SfxInstrument) -> Sound {
     }
 }
 
-fn built_in_note(step: Step) -> Note {
+pub(crate) fn built_in_note(step: Step) -> Note {
     Note {
         pitch: i16::from(step.pitch()),
         instrument: step.instrument(),

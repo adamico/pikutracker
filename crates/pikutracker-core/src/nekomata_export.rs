@@ -3,6 +3,7 @@ mod instruments;
 mod losses;
 mod lua;
 mod names;
+mod played;
 mod row_marks;
 mod song;
 mod steps;

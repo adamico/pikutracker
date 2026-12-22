@@ -1,4 +1,5 @@
-use crate::project::{Project, TRACKS, Tune};
+use super::played::played_entries;
+use crate::project::{Project, Tune};
 use crate::synth::{SAMPLE_RATE, SAMPLES_PER_TICK};
 use std::collections::BTreeMap;
 
@@ -57,25 +58,14 @@ fn steps_played<'a>(
     project: &'a Project,
     tunes: &'a [Tune],
 ) -> impl Iterator<Item = (u8, usize)> + 'a {
-    tunes
-        .iter()
-        .flat_map(|tune| tune.rows())
-        .flat_map(move |song_row| {
-            project
-                .played_chain_rows(song_row)
-                .flat_map(move |chain_row| {
-                    let row_ticks = project.chain_row_ticks(song_row, chain_row);
-                    (0..TRACKS).filter_map(move |track| {
-                        let entry = project.chain_row_entry(song_row, track, chain_row)?;
-                        let phrase = project.phrase(entry.phrase());
-                        let speed = phrase.speed();
-                        let steps = if phrase.loops() {
-                            steps_started(row_ticks, speed)
-                        } else {
-                            phrase.length()
-                        };
-                        Some((speed, steps))
-                    })
-                })
-        })
+    played_entries(project, tunes).map(|played| {
+        let phrase = project.phrase(played.phrase);
+        let speed = phrase.speed();
+        let steps = if phrase.loops() {
+            steps_started(played.row_ticks, speed)
+        } else {
+            phrase.length()
+        };
+        (speed, steps)
+    })
 }

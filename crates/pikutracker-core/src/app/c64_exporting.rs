@@ -5,12 +5,11 @@ use super::files::{Accepted, EXISTS, FileRequest, OVERWRITE, cannot_use, shown_n
 use super::key_hints::{LossHints, export_failure_hints, loss_hints};
 use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
-use super::picotron_exporting::refusal_report;
+use super::picotron_exporting::{counted_losses, refusal_report};
 use crate::c64_export::{
     self, C64ExportError, C64Exported, C64Loss, C64Overflow, c64_target_hash, is_goattracker_song,
 };
 use crate::project::C64Target;
-use crate::wording::counted_irregular;
 use std::path::{Path, PathBuf};
 
 const NOT_A_GOATTRACKER_SONG: &str = "NOT A GOATTRACKER SONG";
@@ -150,20 +149,12 @@ impl App {
 
     fn c64_export_report(&self, path: &Path, exported: &C64Exported) -> Report {
         let written = format!("EXPORTED TO {}", shown_name(path));
-        if exported.losses.is_empty() {
-            return Report::info(format!("{written}."));
-        }
-        let hints = loss_hints(self.keyboard.keymap());
-        let items = exported
-            .losses
-            .iter()
-            .map(|loss| loss_item(loss, &hints))
-            .collect();
-        Report::warning(format!(
-            "{written}: {}.",
-            counted_irregular(exported.losses.len(), "LOSS", "LOSSES")
-        ))
-        .with_items(items)
+        let text = if exported.losses.is_empty() {
+            format!("{written}.")
+        } else {
+            format!("{written}: {}.", counted_losses(exported.losses.len()))
+        };
+        self.losses_report(text, &exported.losses, loss_item)
     }
 
     fn goat_song_name(&self) -> String {

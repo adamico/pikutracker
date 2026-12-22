@@ -5,7 +5,7 @@ use crate::synth::{
     arpeggio_ticks_per_pitch,
 };
 
-const TICKS_PER_STEP: u8 = 6;
+const TICKS_PER_NEKOMATA_STEP: u8 = 6;
 const LARGEST_DIGIT: u8 = 0xF;
 const BEND_UNITS_PER_SEMITONE: i32 = 16;
 const VIBRATO_DEPTH_UNITS_PER_SEMITONE: f32 = 8.0;
@@ -60,11 +60,11 @@ impl Effect {
 }
 
 fn glide() -> String {
-    format!("PSL{TICKS_PER_STEP:02X}")
+    format!("PSL{TICKS_PER_NEKOMATA_STEP:02X}")
 }
 
 fn drop() -> String {
-    let ticks_to_halfway = i32::from(TICKS_PER_STEP / 2);
+    let ticks_to_halfway = i32::from(TICKS_PER_NEKOMATA_STEP / 2);
     let bend = -SEMITONES_PER_OCTAVE * BEND_UNITS_PER_SEMITONE / ticks_to_halfway;
     format!("PBN{:02X}", bend as i8 as u8)
 }
@@ -76,7 +76,7 @@ fn digit(value: f64) -> u8 {
 fn vibrato(speed: u8) -> String {
     let cycle_ticks = VIBRATO_STEPS * VIBRATO_TICKS_PER_STEP;
     let cycle_steps = cycle_ticks / f64::from(speed);
-    let rate = digit(VIBRATO_CYCLE_UNITS / (cycle_steps * f64::from(TICKS_PER_STEP)));
+    let rate = digit(VIBRATO_CYCLE_UNITS / (cycle_steps * f64::from(TICKS_PER_NEKOMATA_STEP)));
     let depth = digit(f64::from(
         VIBRATO_SEMITONES * VIBRATO_DEPTH_UNITS_PER_SEMITONE,
     ));
@@ -123,7 +123,7 @@ fn arpeggio_start(phrase: &Phrase, index: usize, key: ArpeggioKey) -> Option<Arp
         return None;
     }
     let (up, top) = (above(up)?, above(top)?);
-    let ticks = (usize::from(TICKS_PER_STEP) * ticks_per_pitch) as f64 / speed as f64;
+    let ticks = (usize::from(TICKS_PER_NEKOMATA_STEP) * ticks_per_pitch) as f64 / speed as f64;
     Some(ArpeggioStart {
         pitch: base,
         arp: (up << 4) | top,
@@ -215,8 +215,8 @@ pub(super) fn arpeggio_lost_on_repeats(phrase: &Phrase) -> Option<usize> {
 fn repeats_in_phase(phrase: &Phrase, key: ArpeggioKey, loop_steps: usize) -> bool {
     let speed = usize::from(phrase.speed().max(1));
     let ticks_per_pitch = arpeggio_ticks_per_pitch(key.effect, i32::from(phrase.speed()).max(1));
-    let nekomata_ticks_per_pitch = usize::from(TICKS_PER_STEP) * ticks_per_pitch;
-    let exact_rate = nekomata_ticks_per_pitch % speed == 0
+    let nekomata_ticks_per_pitch = usize::from(TICKS_PER_NEKOMATA_STEP) * ticks_per_pitch;
+    let exact_rate = nekomata_ticks_per_pitch.is_multiple_of(speed)
         && nekomata_ticks_per_pitch / speed <= usize::from(LARGEST_DIGIT);
-    exact_rate && (loop_steps * speed) % (ARPEGGIO_GROUP * ticks_per_pitch) == 0
+    exact_rate && (loop_steps * speed).is_multiple_of(ARPEGGIO_GROUP * ticks_per_pitch)
 }

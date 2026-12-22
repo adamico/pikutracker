@@ -1,14 +1,13 @@
 use super::App;
 use super::file_conversations::Asked;
 use super::files::{DirectoryEntry, FileRequest, cannot_use, shown_name};
-use super::key_hints::{LossHints, export_failure_hints, loss_hints};
+use super::key_hints::{LossHints, export_failure_hints};
 use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
-use super::picotron_exporting::{loss_location, refusal_report};
+use super::picotron_exporting::{counted_losses, loss_location, refusal_report};
 use crate::nekomata_export::{
     self, INSTRUMENTS_FOLDER, MAIN_FILE, NekomataExported, NekomataFile, NekomataLoss, file_prefix,
 };
-use crate::wording::counted_irregular;
 use std::path::{Path, PathBuf};
 
 const NOT_A_NEKOMATA_PROJECT: &str = "NOT A NEKOMATA PROJECT, IT HAS NO MAIN.LUA";
@@ -140,14 +139,9 @@ impl App {
         let text = format!(
             "EXPORTED TO {}: {}.",
             shown_name(folder),
-            counted_irregular(losses.len(), "LOSS", "LOSSES")
+            counted_losses(losses.len())
         );
-        if losses.is_empty() {
-            return Report::info(text);
-        }
-        let hints = loss_hints(self.keyboard.keymap());
-        let items = losses.iter().map(|loss| loss_item(loss, &hints)).collect();
-        Report::warning(text).with_items(items)
+        self.losses_report(text, losses, loss_item)
     }
 
     pub(super) fn write_next_nekomata_file(&mut self, mut writes: NekomataWrites) {

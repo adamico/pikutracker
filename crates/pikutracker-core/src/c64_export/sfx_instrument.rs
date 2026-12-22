@@ -56,8 +56,8 @@ pub(super) fn custom_sounds(project: &Project, songs: &[CompiledSong]) -> Custom
             let sfx = Sfx::new(bytes);
             let sound = CustomSound {
                 name: project
-                    .custom_instrument(instrument)
-                    .and_then(|custom| custom.name.clone()),
+                    .custom_instrument_name(instrument)
+                    .map(str::to_owned),
                 rebuilt: (!sfx.is_waveform_instrument()).then(|| rebuilt(sfx)),
             };
             (instrument, sound)

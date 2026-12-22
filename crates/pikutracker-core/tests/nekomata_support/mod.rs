@@ -15,6 +15,7 @@ use song::{NekomataSong, read_song, read_tune_list};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
+pub const PICO8_TICKS_PER_SECOND: f64 = 22_050.0 / 183.0;
 pub const GAME: &str = "game";
 pub const USE_THIS_FOLDER: &str = "USE THIS FOLDER";
 const MAIN_LUA: &str = "main.lua";

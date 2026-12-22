@@ -3,13 +3,11 @@ mod picotron_support;
 mod support;
 
 use nekomata_support::song::NekomataSong;
-use nekomata_support::{exported, in_game};
+use nekomata_support::{PICO8_TICKS_PER_SECOND, exported, in_game};
 use picotron_support::{note, project_playing};
 use pikutracker_core::project::{PhraseId, Project};
 
 const SONG: &str = "songs/song.lua";
-
-const PICO8_TICKS_PER_SECOND: f64 = 22_050.0 / 183.0;
 
 fn bpm_at_4_steps_per_beat(speed: u8) -> f64 {
     60.0 * PICO8_TICKS_PER_SECOND / (4.0 * f64::from(speed))

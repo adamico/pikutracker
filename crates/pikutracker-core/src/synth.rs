@@ -885,7 +885,7 @@ fn is_whole_tick(ticks: f64) -> bool {
     ticks - (ticks + TICK_FLOOR_TOLERANCE).floor() < TICK_FLOOR_TOLERANCE
 }
 
-fn slides_down_to_silence(note: Note, previous_volume: f32) -> bool {
+pub(crate) fn slides_down_to_silence(note: Note, previous_volume: f32) -> bool {
     note.volume == 0 && note.effect == FX_SLIDE && previous_volume > 0.0
 }
 

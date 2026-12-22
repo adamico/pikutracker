@@ -1,14 +1,15 @@
 use super::instruments;
 use super::lua::{Lua, plain_data_file};
 use super::names::{chain_name, fallback_chain_name, instrument_file_name, phrase_copy_name};
+use super::played::{chain_rows, entry_on};
 use super::row_marks;
 use super::steps::{self, Ending};
 use super::timing::{Tempo, whole_steps};
-use crate::project::{PhraseId, Project, SongRowMarks, TRACKS, Tune};
+use crate::project::{ChainRowPlace, PhraseId, Project, SongRowMarks, TRACKS, Tune};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const HEADER: &str =
-    "Song file written by pikutracker's Nekomata Export; the next Export replaces it.";
+    "Nekomata song written by pikutracker's Nekomata Export; the next Export replaces it.";
 const INSTRUMENT_MODULE: &str = "instruments";
 
 pub(super) struct WrittenSong {
@@ -32,11 +33,12 @@ struct PhraseCopy {
 impl PhraseCopy {
     fn in_chain_row(project: &Project, phrase: PhraseId, row_ticks: u32) -> Self {
         let played = project.phrase(phrase);
-        let cut = (played.loops() && played.ticks() > row_ticks)
-            .then(|| match whole_steps(row_ticks, played.speed()) {
+        let cut = (played.loops() && played.ticks() > row_ticks).then(|| {
+            match whole_steps(row_ticks, played.speed()) {
                 0 => Cut::ToTicks(row_ticks),
                 steps => Cut::ToSteps(steps),
-            });
+            }
+        });
         Self { phrase, cut }
     }
 
@@ -91,21 +93,18 @@ fn nekomata_rows(project: &Project, tunes: &[Tune]) -> NekomataRows {
     for tune in tunes {
         tune_rows.push(rows.len());
         for song_row in tune.rows() {
-            let chain_rows: Vec<usize> = project.played_chain_rows(song_row).collect();
+            let chain_rows: Vec<ChainRowPlace> = chain_rows(project, song_row).collect();
             marks.extend(row_marks::of_chain_rows(
                 project,
                 song_row,
                 chain_rows.len(),
             ));
             for chain_row in chain_rows {
-                let row_ticks = project.chain_row_ticks(song_row, chain_row);
                 rows.push(std::array::from_fn(|track| {
-                    project
-                        .chain_row_entry(song_row, track, chain_row)
-                        .map(|entry| Cell {
-                            copy: PhraseCopy::in_chain_row(project, entry.phrase(), row_ticks),
-                            transpose: entry.transpose(),
-                        })
+                    entry_on(project, chain_row, track).map(|played| Cell {
+                        copy: PhraseCopy::in_chain_row(project, played.phrase, played.row_ticks),
+                        transpose: played.transpose,
+                    })
                 }));
             }
         }
@@ -147,7 +146,7 @@ pub(super) fn nekomata_song(project: &Project, tunes: &[Tune], prefix: &str) -> 
         marks,
         tune_rows,
     } = nekomata_rows(project, tunes);
-    let (contents, instruments) = song_file(
+    let (contents, instruments) = song_of_rows(
         project,
         prefix,
         Tempo::for_song(project, tunes),
@@ -172,7 +171,7 @@ pub(super) fn loose_phrase_song(project: &Project, phrase: PhraseId, prefix: &st
         loop_back: played.loops(),
         ..SongRowMarks::default()
     };
-    let (contents, instruments) = song_file(
+    let (contents, instruments) = song_of_rows(
         project,
         prefix,
         Tempo::for_phrase(played.speed()),
@@ -186,7 +185,7 @@ pub(super) fn loose_phrase_song(project: &Project, phrase: PhraseId, prefix: &st
     }
 }
 
-fn song_file(
+fn song_of_rows(
     project: &Project,
     prefix: &str,
     tempo: Tempo,

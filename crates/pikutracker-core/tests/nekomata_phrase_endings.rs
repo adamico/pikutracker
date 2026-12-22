@@ -2,7 +2,9 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
-use nekomata_support::{Disk, GAME, exported, in_game, nekomata_export_into, opened};
+use nekomata_support::{
+    Disk, GAME, PICO8_TICKS_PER_SECOND, exported, in_game, nekomata_export_into, opened,
+};
 use picotron_support::{note, project_playing};
 use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, Step};
 use support::status_line;
@@ -206,7 +208,7 @@ fn a_looping_phrase_whose_first_step_outlasts_its_chain_row_never_lengthens_the_
     let song = exported(&project).song(&in_game(SONG));
 
     let seconds_of_row_0 = song.row_beats(0) * 60.0 / song.bpm;
-    let six_ticks = 6.0 / (22_050.0 / 183.0);
+    let six_ticks = 6.0 / PICO8_TICKS_PER_SECOND;
     assert!(
         (seconds_of_row_0 - six_ticks).abs() < 1e-9,
         "{seconds_of_row_0} != {six_ticks}"

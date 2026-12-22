@@ -2,8 +2,9 @@ use super::effects::{self, Effect};
 use super::instruments;
 use super::lua::Lua;
 use crate::midi_import::MIDI_KEY_OF_PITCH_0;
+use crate::player::built_in_note;
 use crate::project::{MAX_VOLUME, NOTE_NAMES, Phrase, SEMITONES_PER_OCTAVE, Step};
-use crate::synth::{FX_FADE_IN, FX_FADE_OUT, FX_SLIDE};
+use crate::synth::{FX_FADE_IN, FX_FADE_OUT, slides_down_to_silence};
 use std::collections::BTreeSet;
 
 const REST: &str = "-";
@@ -55,9 +56,7 @@ struct Sounding {
 impl Sounding {
     fn of(step: Step, previous: Option<Step>, effect: Effect) -> Option<Self> {
         let previous_volume = previous.map_or(0, Step::volume);
-        let slides_down_to_silence =
-            step.is_silent() && step.effect() == FX_SLIDE && previous_volume > 0;
-        let level = if slides_down_to_silence {
+        let level = if slides_down_to_silence(built_in_note(step), f32::from(previous_volume)) {
             previous_volume * LEVELS_PER_VOLUME
         } else {
             level(step)
@@ -80,7 +79,7 @@ impl Sounding {
     }
 }
 
-fn step_table(token: Lua, extra: Vec<(&str, Option<Lua>)>) -> Lua {
+fn nekomata_step(token: Lua, extra: Vec<(&str, Option<Lua>)>) -> Lua {
     let extra: Vec<(&str, Lua)> = extra
         .into_iter()
         .filter_map(|(key, value)| Some((key, value?)))
@@ -92,9 +91,9 @@ fn step_table(token: Lua, extra: Vec<(&str, Option<Lua>)>) -> Lua {
     }
 }
 
-type StepParts<'a> = (Lua, Vec<(&'a str, Option<Lua>)>);
+type NekomataStepParts<'a> = (Lua, Vec<(&'a str, Option<Lua>)>);
 
-fn tie(sounding: Sounding, held: Sounding, speed: u8) -> StepParts<'static> {
+fn tie(sounding: Sounding, held: Sounding, speed: u8) -> NekomataStepParts<'static> {
     let changed = (sounding.level != held.level).then(|| volume(sounding.level));
     (
         Lua::text(TIE),
@@ -191,7 +190,7 @@ pub(super) fn phrase(
                 HOP_COLUMN,
                 (index == last).then(|| Lua::text(ending.command())),
             ));
-            step_table(token, extra)
+            nekomata_step(token, extra)
         })
         .collect();
     let lua = Lua::fields([

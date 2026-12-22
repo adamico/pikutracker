@@ -91,6 +91,26 @@ pub(super) const fn loss_location(place: LossPlace) -> Location {
     }
 }
 
+pub(super) fn counted_losses(count: usize) -> String {
+    counted_irregular(count, "LOSS", "LOSSES")
+}
+
+impl App {
+    pub(super) fn losses_report<Loss>(
+        &self,
+        text: String,
+        losses: &[Loss],
+        loss_item: fn(&Loss, &LossHints) -> LogItem,
+    ) -> Report {
+        if losses.is_empty() {
+            return Report::info(text);
+        }
+        let hints = loss_hints(self.keyboard.keymap());
+        let items = losses.iter().map(|loss| loss_item(loss, &hints)).collect();
+        Report::warning(text).with_items(items)
+    }
+}
+
 impl App {
     pub(super) fn picotron_export(&mut self) {
         let Some(target) = self.project.picotron_target() else {
@@ -174,21 +194,12 @@ impl App {
             shown_name(&path),
             counted(exported.files_written, "FILE"),
         );
-        let report = if exported.losses.is_empty() {
-            Report::info(format!("{written}."))
+        let text = if exported.losses.is_empty() {
+            format!("{written}.")
         } else {
-            let hints = loss_hints(self.keyboard.keymap());
-            let items = exported
-                .losses
-                .iter()
-                .map(|loss| loss_item(loss, &hints))
-                .collect();
-            Report::warning(format!(
-                "{written}, {}.",
-                counted_irregular(exported.losses.len(), "LOSS", "LOSSES")
-            ))
-            .with_items(items)
+            format!("{written}, {}.", counted_losses(exported.losses.len()))
         };
+        let report = self.losses_report(text, &exported.losses, loss_item);
         self.files.ask(
             FileRequest::WriteBytes {
                 path,

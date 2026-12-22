@@ -1,8 +1,10 @@
 use super::effects::{arpeggio_lost_on_repeats, lost_arpeggios};
 use super::instruments::{is_custom, stand_in};
+use super::played::{PlayedEntry, played_entries};
 use super::tune_list::ListedTune;
+use crate::export::first_in_song_order;
 use crate::picotron_export::{BUILT_IN_INSTRUMENTS, LossPlace, filter_names};
-use crate::project::{ChainRowPlace, PhraseId, PhraseStep, Project, SongPlace, TRACKS, Tune};
+use crate::project::{PhraseId, PhraseStep, Project, SongPlace, Tune};
 use std::collections::BTreeSet;
 use std::fmt;
 
@@ -90,31 +92,12 @@ impl fmt::Display for NekomataLoss {
     }
 }
 
-fn first_plays(project: &Project, tunes: &[Tune]) -> Vec<(PhraseId, SongPlace)> {
-    let mut seen = BTreeSet::new();
-    let mut plays = Vec::new();
-    for song_row in tunes.iter().copied().flat_map(Tune::rows) {
-        for entry in project.played_chain_rows(song_row) {
-            for track in 0..TRACKS {
-                let Some(chain_entry) = project.chain_row_entry(song_row, track, entry) else {
-                    continue;
-                };
-                let phrase = chain_entry.phrase();
-                if seen.insert(phrase.number()) {
-                    let chain_row = ChainRowPlace { song_row, entry };
-                    plays.push((
-                        phrase,
-                        SongPlace {
-                            chain_row,
-                            track,
-                            step_index: 0,
-                        },
-                    ));
-                }
-            }
-        }
-    }
-    plays
+fn first_plays(project: &Project, tunes: &[Tune]) -> Vec<PlayedEntry> {
+    first_in_song_order(
+        played_entries(project, tunes),
+        |played| played.place,
+        |played| played.phrase,
+    )
 }
 
 fn phrase_losses(
@@ -149,11 +132,11 @@ fn phrase_losses(
 pub(super) fn song_losses(project: &Project, tunes: &[Tune]) -> Vec<NekomataLoss> {
     first_plays(project, tunes)
         .into_iter()
-        .flat_map(|(phrase, place)| {
-            phrase_losses(project, phrase, |step_index| {
+        .flat_map(|played| {
+            phrase_losses(project, played.phrase, |step_index| {
                 LossPlace::Song(SongPlace {
                     step_index,
-                    ..place
+                    ..played.place
                 })
             })
         })
@@ -185,8 +168,8 @@ pub(super) fn stand_in_losses(project: &Project, instruments: &BTreeSet<u8>) -> 
         .map(|instrument| NekomataLoss::CustomInstrument {
             instrument,
             name: project
-                .custom_instrument(instrument)
-                .and_then(|custom| custom.name.clone()),
+                .custom_instrument_name(instrument)
+                .map(str::to_owned),
             stand_in: stand_in(project, instrument),
         })
         .collect()

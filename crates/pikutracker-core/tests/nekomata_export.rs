@@ -4,14 +4,13 @@ mod support;
 
 use nekomata_support::song::{NekomataEntry, REST, TIE};
 use nekomata_support::{
-    Disk, GAME, USE_THIS_FOLDER, exported, in_game, log_items, nekomata_export_into, opened,
-    right_slot_lines,
+    Disk, GAME, PICO8_TICKS_PER_SECOND, USE_THIS_FOLDER, exported, in_game, log_items,
+    nekomata_export_into, opened, right_slot_lines,
 };
 use picotron_support::{note, project_playing};
 use pikutracker_core::app::{Action, App, KeyContext};
 use pikutracker_core::keymap::{KeyHint, Keymap, Preset};
 use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, Step};
-use pikutracker_core::synth::{SAMPLE_RATE, SAMPLES_PER_TICK};
 use std::collections::BTreeMap;
 use support::status_line;
 
@@ -20,10 +19,6 @@ const TUNES: &str = "songs/song_tunes.lua";
 
 fn one_note_project() -> Project {
     project_playing(&[(0, &[note(12, 2, 5)])], &[[Some(0), None, None, None]])
-}
-
-fn ticks_per_second() -> f64 {
-    f64::from(SAMPLE_RATE) / f64::from(SAMPLES_PER_TICK)
 }
 
 #[test]
@@ -214,7 +209,7 @@ fn the_tempo_puts_the_speed_at_4_steps_per_beat() {
 
     let song = exported(&project).song(&in_game(SONG));
 
-    let bpm = 60.0 * ticks_per_second() / (4.0 * 12.0);
+    let bpm = 60.0 * PICO8_TICKS_PER_SECOND / (4.0 * 12.0);
     assert!((song.bpm - bpm).abs() < 1e-6, "{} {bpm}", song.bpm);
     assert_eq!(song.phrase_at(0, 0).unwrap().steps_per_beat, 4.0);
 }
@@ -307,24 +302,19 @@ fn the_done_message_names_the_folder_and_the_number_of_losses() {
 }
 
 #[test]
-fn a_failed_write_is_shown_in_the_log_with_its_path_and_reason() {
+fn a_failed_write_is_shown_in_the_log_with_its_file_name_and_reason() {
     let mut disk = Disk::nekomata_project().failing_to_write(&in_game(SONG), "permission denied");
     let mut app = opened(&one_note_project(), "song.ptrk", &mut disk);
 
     nekomata_export_into(&mut app, &mut disk, GAME);
 
-    let path = in_game(SONG).display().to_string();
-    let failure = format!("CANNOT EXPORT TO {path}: PERMISSION DENIED");
+    let failure = "CANNOT EXPORT TO SONG.LUA: PERMISSION DENIED";
     assert!(
         status_line(&app).starts_with(&format!("! {failure}")),
         "{}",
         status_line(&app)
     );
-    let unwrapped: Vec<String> = log_items(&mut app)
-        .iter()
-        .map(|item| item.replace(' ', ""))
-        .collect();
-    assert_eq!(unwrapped, [failure.replace(' ', "")]);
+    assert_eq!(log_items(&mut app), [failure]);
 }
 
 fn one_phrase_project(steps: &[Step]) -> Project {

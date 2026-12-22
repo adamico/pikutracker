@@ -275,15 +275,14 @@ impl App {
             | Asked::PicotronWriting(_)
             | Asked::C64Reading
             | Asked::C64Writing(_)
-            | Asked::C64Adopting(_) => {
+            | Asked::C64Adopting(_)
+            | Asked::NekomataInstruments(_)
+            | Asked::NekomataWriting(_) => {
                 format!("CANNOT EXPORT TO {name}: {reason}")
             }
             Asked::NekomataChecking => {
                 self.overlays.close_file_list();
                 cannot_use(path, &reason)
-            }
-            Asked::NekomataInstruments(_) | Asked::NekomataWriting(_) => {
-                format!("CANNOT EXPORT TO {}: {reason}", path.display())
             }
             Asked::CartViewReading => {
                 self.show_unreadable_cart_in_view(reason);

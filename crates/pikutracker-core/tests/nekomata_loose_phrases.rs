@@ -2,7 +2,9 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
-use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export_into, opened};
+use nekomata_support::{
+    Disk, GAME, PICO8_TICKS_PER_SECOND, exported, in_game, log_items, nekomata_export_into, opened,
+};
 use picotron_support::{note, project_playing};
 use pikutracker_core::app::{Action, KeyContext, layout};
 use pikutracker_core::project::{
@@ -109,8 +111,7 @@ fn a_loose_phrase_keeps_its_speed_at_4_steps_per_beat() {
     let song = exported(&project).song(&in_game("songs/song_p04.lua"));
 
     assert_eq!(song.phrases["p04"].steps_per_beat, 4.0);
-    let ticks_per_second = 22_050.0 / 183.0;
-    assert!((song.bpm - 60.0 * ticks_per_second / (4.0 * 9.0)).abs() < 1e-9);
+    assert!((song.bpm - 60.0 * PICO8_TICKS_PER_SECOND / (4.0 * 9.0)).abs() < 1e-9);
 }
 
 #[test]
