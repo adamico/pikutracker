@@ -85,3 +85,18 @@ fn the_reader_reads_an_instrument_on_a_synth_model_and_refuses_unknown_keys() {
         Some(&Value::Number(-31.0))
     );
 }
+
+#[test]
+fn the_reader_refuses_a_command_on_a_kind_of_step_that_cannot_carry_it() {
+    for step in [
+        r#"{ note = "&", cmd = "PSL06" }"#,
+        r#"{ note = "-", cmd2 = "PSL06" }"#,
+        r#"{ note = "-", cmd = "PVB44" }"#,
+    ] {
+        let text = SONG.replace(r#""&" },"#, &format!("{step} }},"));
+        assert!(text.contains(step), "{text}");
+        assert!(read_song(&text).is_err(), "{step}");
+    }
+    let held = SONG.replace(r#""&" },"#, r#"{ note = "&", cmd = "PVB44" }, "C3" },"#);
+    read_song(&held).unwrap();
+}
