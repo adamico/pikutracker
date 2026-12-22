@@ -38,10 +38,11 @@ fn press(keymap: &Keymap, binding: Binding) -> Vec<Action> {
 
 fn left_unbound(preset: Preset) -> Vec<Action> {
     match preset {
-        Preset::PcTracker => vec![Action::StartSelection],
+        Preset::PcTracker => vec![Action::StartSelection, Action::NekomataExport],
         Preset::M8Style => vec![
             Action::SelectJump(Direction::Up),
             Action::SelectJump(Direction::Down),
+            Action::NekomataExport,
         ],
     }
 }

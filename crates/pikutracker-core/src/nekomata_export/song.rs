@@ -1,0 +1,93 @@
+use super::instruments;
+use super::lua::{Lua, plain_data_file};
+use super::names::{instrument_file_name, phrase_name};
+use super::steps;
+use super::timing::Tempo;
+use crate::project::{PhraseId, Project, TRACKS, Tune};
+use std::collections::{BTreeMap, BTreeSet};
+
+const HEADER: &str =
+    "Song file written by pikutracker's Nekomata Export; the next Export replaces it.";
+const INSTRUMENT_MODULE: &str = "instruments";
+
+pub(super) struct WrittenSong {
+    pub(super) contents: String,
+    pub(super) tune_rows: Vec<usize>,
+    pub(super) instruments: BTreeSet<u8>,
+}
+
+type Cells = [Option<PhraseId>; TRACKS];
+
+fn nekomata_rows(project: &Project, tunes: &[Tune]) -> (Vec<Cells>, Vec<usize>) {
+    let mut rows = Vec::new();
+    let mut tune_rows = Vec::new();
+    for tune in tunes {
+        tune_rows.push(rows.len());
+        for song_row in tune.rows() {
+            for chain_row in project.played_chain_rows(song_row) {
+                rows.push(std::array::from_fn(|track| {
+                    project
+                        .chain_row_entry(song_row, track, chain_row)
+                        .map(|entry| entry.phrase())
+                }));
+            }
+        }
+    }
+    (rows, tune_rows)
+}
+
+fn row_lua(cells: &Cells) -> Lua {
+    Lua::list(
+        cells
+            .iter()
+            .map(|cell| cell.map_or(Lua::Bool(false), |phrase| Lua::text(phrase_name(phrase))))
+            .collect(),
+    )
+}
+
+pub(super) fn nekomata_song(project: &Project, tunes: &[Tune], prefix: &str) -> WrittenSong {
+    let (rows, tune_rows) = nekomata_rows(project, tunes);
+    let placed = || rows.iter().flatten().flatten().copied();
+    let tempo = Tempo::for_speeds(placed().map(|phrase| project.phrase(phrase).speed()));
+    let used: Vec<PhraseId> = placed()
+        .map(PhraseId::number)
+        .collect::<BTreeSet<u8>>()
+        .into_iter()
+        .map(PhraseId::new)
+        .collect();
+    let mut instruments = BTreeSet::new();
+    let phrases: Vec<(String, Lua)> = used
+        .iter()
+        .map(|&id| {
+            let phrase = project.phrase(id);
+            let written = steps::phrase(phrase, tempo.steps_per_beat(phrase.speed()));
+            instruments.extend(written.instruments);
+            (phrase_name(id), written.lua)
+        })
+        .collect();
+    let chains = used
+        .iter()
+        .map(|&id| (phrase_name(id), Lua::list(vec![Lua::text(phrase_name(id))])));
+    let instrument_links: BTreeMap<&str, Lua> = instruments
+        .iter()
+        .map(|&instrument| {
+            let module = format!(
+                "{INSTRUMENT_MODULE}.{}",
+                instrument_file_name(prefix, instrument)
+            );
+            (instruments::key(instrument), Lua::Require(module))
+        })
+        .collect();
+    let song = Lua::fields([
+        ("bpm", Lua::Number(tempo.bpm())),
+        ("instruments", Lua::fields(instrument_links)),
+        ("phrases", Lua::fields(phrases)),
+        ("chains", Lua::fields(chains)),
+        ("rows", Lua::list(rows.iter().map(row_lua).collect())),
+    ]);
+    WrittenSong {
+        contents: plain_data_file(HEADER, &song),
+        tune_rows,
+        instruments,
+    }
+}

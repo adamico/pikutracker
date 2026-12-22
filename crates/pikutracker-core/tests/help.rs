@@ -418,6 +418,33 @@ fn help_shows_a_picotron_export_key_rebound_in_config_ron() {
 }
 
 #[test]
+fn help_shows_a_nekomata_export_key_bound_in_config_ron() {
+    for (in_the_pane, area) in PANES {
+        let mut app = in_the_pane(r#"(version: 1, keys: {"NekomataExport": "Ctrl+Alt+N"})"#);
+
+        app.apply(Action::ToggleHelp);
+
+        let entries = help_entries(&app, area);
+        let nekomata_export: Vec<&String> = entries
+            .iter()
+            .filter(|(name, _)| name == "NEKOMATA EXPORT")
+            .map(|(_, keys)| keys)
+            .collect();
+        assert_eq!(nekomata_export, ["^ALT+N"], "{entries:#?}");
+    }
+}
+
+#[test]
+fn help_leaves_out_nekomata_export_while_it_has_no_key() {
+    with_help_on_each_pane(|config, entries| {
+        assert!(
+            entries.iter().all(|(name, _)| name != "NEKOMATA EXPORT"),
+            "{config} {entries:#?}"
+        );
+    });
+}
+
+#[test]
 fn help_lists_an_anywhere_key_even_where_the_pane_binds_the_same_key() {
     let mut app = in_the_cart_view(r#"(version: 1, keys: {"SuggestClaim": "Ctrl+S"})"#);
 

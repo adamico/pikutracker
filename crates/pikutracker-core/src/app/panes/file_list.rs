@@ -4,6 +4,7 @@ use crate::app::files::DirectoryEntry;
 use crate::app::importing::{ImportKind, PNG_CART_EXTENSION, TEXT_CART_EXTENSION, import_kind};
 use crate::app::layout::Area;
 use crate::c64_export::GOATTRACKER_SONG_EXTENSION;
+use crate::nekomata_export::MAIN_FILE;
 use crate::picotron_export::PICOTRON_CART_EXTENSION;
 use crate::screen::grid::{Grid, Style};
 use crate::screen::palette::Colour;
@@ -16,6 +17,7 @@ const MAX_NAME: usize = 32;
 const SLOT_WIDTH: usize = 22;
 const NAME_LABEL: &str = "NAME ";
 const RECENT_HEADING: &str = "RECENT";
+const USE_THIS_FOLDER: &str = "USE THIS FOLDER";
 
 const FOLDER: Style = Style::fg(Colour::Blue);
 const POINTER: Style = Style::fg(Colour::Yellow);
@@ -30,6 +32,7 @@ pub enum Purpose {
     PicotronTarget,
     LocatePicotronCart,
     C64Target,
+    NekomataFolder,
 }
 
 impl Purpose {
@@ -40,6 +43,10 @@ impl Purpose {
         )
     }
 
+    const fn picks_a_folder(self) -> bool {
+        matches!(self, Self::NekomataFolder)
+    }
+
     fn lists(self, name: &str) -> bool {
         match self {
             Self::Open | Self::SaveAs => is_project_file(name),
@@ -47,6 +54,7 @@ impl Purpose {
             Self::TargetCart | Self::LocateCart => import_kind(name) == Some(ImportKind::Cart),
             Self::PicotronTarget | Self::LocatePicotronCart => is_picotron_cart(name),
             Self::C64Target => name.to_lowercase().ends_with(GOATTRACKER_SONG_EXTENSION),
+            Self::NekomataFolder => name == MAIN_FILE,
         }
     }
 }
@@ -67,6 +75,7 @@ pub enum Choice {
     RefusedPicotronCart,
     C64Target(PathBuf),
     NewC64Target(PathBuf),
+    NekomataFolder(PathBuf),
     Save { path: PathBuf, exists: bool },
 }
 
@@ -132,12 +141,12 @@ impl FileList {
         self.listed = true;
     }
 
-    fn name_rows(&self) -> usize {
-        usize::from(self.purpose.takes_a_name())
+    fn head_rows(&self) -> usize {
+        usize::from(self.purpose.takes_a_name() || self.purpose.picks_a_folder())
     }
 
     fn top_rows(&self) -> usize {
-        self.name_rows() + self.recent_projects.len()
+        self.head_rows() + self.recent_projects.len()
     }
 
     pub fn move_cursor(&mut self, direction: Direction) {
@@ -159,11 +168,12 @@ impl FileList {
     }
 
     pub fn choose(&mut self) -> Choice {
-        let Some(index) = self.picked.checked_sub(self.name_rows()) else {
+        let Some(index) = self.picked.checked_sub(self.head_rows()) else {
             return match self.purpose {
                 Purpose::TargetCart => self.new_cart_choice(),
                 Purpose::PicotronTarget => self.new_picotron_cart_choice(),
                 Purpose::C64Target => self.new_c64_target_choice(),
+                Purpose::NekomataFolder => self.folder_choice(),
                 _ => self.save_choice(),
             };
         };
@@ -186,12 +196,21 @@ impl FileList {
                     Choice::LocatedPicotronCart(self.directory.join(&row.name))
                 }
                 Purpose::C64Target => Choice::C64Target(self.directory.join(&row.name)),
+                Purpose::NekomataFolder => self.folder_choice(),
                 Purpose::SaveAs => {
                     self.name.clone_from(&row.name);
                     self.picked = 0;
                     Choice::Stay
                 }
             }
+        }
+    }
+
+    fn folder_choice(&self) -> Choice {
+        if self.listed {
+            Choice::NekomataFolder(self.directory.clone())
+        } else {
+            Choice::Stay
         }
     }
 
@@ -278,6 +297,7 @@ impl FileList {
             Purpose::PicotronTarget => "PICOTRON TARGET",
             Purpose::LocatePicotronCart => "LOCATE PICOTRON CART",
             Purpose::C64Target => "C64 TARGET",
+            Purpose::NekomataFolder => "NEKOMATA FOLDER",
         };
         draw_title(grid, area.column, 0, title, true);
         let mut row = 1;
@@ -285,7 +305,7 @@ impl FileList {
             grid.put(area.column, row, RECENT_HEADING, HEADING);
             row += 1;
             for (index, path) in self.recent_projects.iter().enumerate() {
-                self.draw_pointer(grid, area, row, self.name_rows() + index);
+                self.draw_pointer(grid, area, row, self.head_rows() + index);
                 let name = path.file_name().unwrap_or(path.as_os_str());
                 grid.put(area.column + 1, row, &name.to_string_lossy(), VALUE);
                 row += 1;
@@ -299,6 +319,12 @@ impl FileList {
             self.draw_pointer(grid, area, row, 0);
             let name = format!("{NAME_LABEL}{}_", self.name);
             grid.put(area.column + 1, row, tail(&name, SLOT_WIDTH), VALUE);
+            row += 1;
+        }
+
+        if self.purpose.picks_a_folder() {
+            self.draw_pointer(grid, area, row, 0);
+            grid.put(area.column + 1, row, USE_THIS_FOLDER, VALUE);
             row += 1;
         }
 

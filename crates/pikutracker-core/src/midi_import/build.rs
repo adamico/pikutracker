@@ -7,7 +7,7 @@ use crate::project::{
 };
 use crate::wording::counted;
 
-const MIDI_KEY_OF_PITCH_0: i16 = 36;
+pub(crate) const MIDI_KEY_OF_PITCH_0: i16 = 36;
 const SPEED_FACTOR: f64 = 7230.0;
 const MICROS_PER_MINUTE: f64 = 60_000_000.0;
 const MAX_VELOCITY: u32 = 127;

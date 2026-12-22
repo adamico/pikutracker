@@ -1,6 +1,7 @@
 use super::c64_exporting::FinishedC64Export;
 use super::exporting::FinishedExport;
 use super::files::{FileRequest, FileResponse};
+use super::nekomata_exporting::{NekomataWrites, PendingNekomataExport};
 use super::picotron_exporting::FinishedPicotronExport;
 use crate::project::Project;
 use std::path::PathBuf;
@@ -25,6 +26,9 @@ pub(super) enum Asked {
     C64Adopting(FinishedC64Export),
     PickingC64Target,
     MakingC64Target(FinishedC64Export),
+    NekomataChecking,
+    NekomataInstruments(Box<PendingNekomataExport>),
+    NekomataWriting(Box<NekomataWrites>),
     SettingAsideState { state_file: PathBuf },
     SettingAsideConfig,
 }

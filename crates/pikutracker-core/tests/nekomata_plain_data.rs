@@ -1,0 +1,87 @@
+mod nekomata_support;
+mod support;
+
+use nekomata_support::instrument::read_instrument;
+use nekomata_support::plain_data::{Value, read};
+use nekomata_support::song::read_song;
+
+const SONG: &str = r#"
+-- a comment
+return {
+  bpm = 112.5,
+  instruments = { lead = require("instruments.lead") },
+  phrases = {
+    ["01"] = {
+      steps_per_beat = 4,
+      instrument = "lead",
+      steps = { "A2", "-", { note = "C3", volume = 0.5 }, "&" },
+    },
+  },
+  chains = { verse = { "01", { phrase = "01", transpose = -5 } } },
+  rows = { { "verse", false, loop_start = true } },
+}
+"#;
+
+#[test]
+fn the_reader_reads_a_song_the_nekomata_editor_writes() {
+    let song = read_song(SONG).unwrap();
+
+    assert_eq!(song.bpm, 112.5);
+    assert_eq!(song.instruments["lead"], "lead");
+    assert_eq!(song.phrases["01"].steps.len(), 4);
+    assert_eq!(song.chains["verse"][1].transpose, -5);
+    assert!(song.rows[0].loop_start);
+    assert_eq!(song.cell(0, 1), None);
+}
+
+#[test]
+fn the_reader_refuses_what_is_not_plain_data() {
+    for text in [
+        "return { bpm = 1 + 2 }",
+        "return { bpm = nil }",
+        "local t = {} return t",
+        "return { bpm = 1, bpm = 2 }",
+        "return { bpm = math.huge }",
+        "return { model = synth.SAWTOOTH }",
+        "return { x = require(\"songs.other\") }",
+        "return { x = \"a\" .. \"b\" }",
+        "return 4",
+    ] {
+        assert!(read(text).is_err(), "{text}");
+    }
+}
+
+#[test]
+fn the_reader_refuses_a_loop_field_anywhere() {
+    assert!(read("return { loop = true }").is_err());
+    assert!(read("return { rows = { { \"a\", loop = 1 } } }").is_err());
+}
+
+#[test]
+fn the_reader_refuses_a_song_the_nekomata_editor_would_open_read_only() {
+    for text in [
+        "return { tempo = 120, rows = {} }",
+        "return { phrases = { TooLongName = { instrument = \"x\", steps = { \"C4\" } } } }",
+        "return { instruments = { x = require(\"instruments.x\") }, phrases = { a = { instrument = \"x\", steps = { { note = \"C4\", slide = 1 } } } }, chains = { c = { \"a\" } }, rows = { { \"c\" } } }",
+        "return { instruments = { x = require(\"instruments.x\") }, phrases = { a = { instrument = \"x\", steps = { \"C4\" } } }, chains = { c = { \"a\" } }, rows = { { \"nope\" } } }",
+        "return { instruments = { x = require(\"instruments.x\") }, phrases = { a = { steps = { \"C4\" } } }, chains = { c = { \"a\" } }, rows = { { \"c\" } } }",
+        "return { rows = {} }",
+    ] {
+        assert!(read_song(text).is_err(), "{text}");
+    }
+}
+
+#[test]
+fn the_reader_reads_an_instrument_on_a_synth_model_and_refuses_unknown_keys() {
+    assert_eq!(
+        read_instrument("return { model = synth.FM2, timbre = 0 }")
+            .unwrap()
+            .models,
+        ["FM2"]
+    );
+    assert!(read_instrument("return { model = synth.VA, wobble = 1 }").is_err());
+    assert_eq!(
+        read("return { x = -0x1F }").unwrap().get("x"),
+        Some(&Value::Number(-31.0))
+    );
+}

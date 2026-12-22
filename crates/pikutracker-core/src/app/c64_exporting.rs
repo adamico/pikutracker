@@ -1,7 +1,7 @@
 use super::App;
 use super::exporting::failure_summary;
 use super::file_conversations::Asked;
-use super::files::{Accepted, EXISTS, FileRequest, OVERWRITE, UNTITLED, cannot_use, shown_name};
+use super::files::{Accepted, EXISTS, FileRequest, OVERWRITE, cannot_use, shown_name};
 use super::key_hints::{LossHints, export_failure_hints, loss_hints};
 use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
@@ -167,7 +167,7 @@ impl App {
     }
 
     fn goat_song_name(&self) -> String {
-        self.project_stem().unwrap_or_else(|| UNTITLED.to_owned())
+        self.project_stem_or_untitled()
     }
 
     pub(super) fn finish_writing_c64_target(&mut self, finished: FinishedC64Export) {
