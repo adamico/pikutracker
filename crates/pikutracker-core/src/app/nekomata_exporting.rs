@@ -34,6 +34,16 @@ fn holds_a_file(entries: &[DirectoryEntry], name: &str) -> bool {
 
 impl App {
     pub(super) fn nekomata_export(&mut self) {
+        if self.exported_nekomata_files().is_none() {
+            return;
+        }
+        match self.remembered_nekomata_folder() {
+            Some(folder) => self.check_nekomata_folder(folder),
+            None => self.browse(Purpose::NekomataFolder),
+        }
+    }
+
+    pub(super) fn nekomata_export_to(&mut self) {
         if self.exported_nekomata_files().is_some() {
             self.browse(Purpose::NekomataFolder);
         }
@@ -69,6 +79,7 @@ impl App {
             self.report(Report::failure(cannot_use(&folder, NOT_A_NEKOMATA_PROJECT)));
             return;
         }
+        self.remember_nekomata_folder(&folder);
         let Some(exported) = self.exported_nekomata_files() else {
             return;
         };
