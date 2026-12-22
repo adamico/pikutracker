@@ -48,10 +48,7 @@ fn row_lua(cells: &Cells) -> Lua {
 pub(super) fn nekomata_song(project: &Project, tunes: &[Tune], prefix: &str) -> WrittenSong {
     let (rows, tune_rows) = nekomata_rows(project, tunes);
     let placed = || rows.iter().flatten().flatten().copied();
-    let tempo = Tempo::for_steps_played(placed().map(|phrase| {
-        let phrase = project.phrase(phrase);
-        (phrase.speed(), phrase.length())
-    }));
+    let tempo = Tempo::for_song(project, tunes);
     let used: Vec<PhraseId> = placed()
         .map(PhraseId::number)
         .collect::<BTreeSet<u8>>()

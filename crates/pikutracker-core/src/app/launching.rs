@@ -209,6 +209,25 @@ impl App {
         self.write_state();
     }
 
+    pub(super) fn remembered_nekomata_folder(&self) -> Option<PathBuf> {
+        let project = self.project_path.as_deref()?;
+        self.app_state
+            .nekomata_folder(project)
+            .map(Path::to_path_buf)
+    }
+
+    pub(super) fn remember_nekomata_folder(&mut self, folder: &Path) {
+        let Some(project) = self.project_path.clone() else {
+            return;
+        };
+        if self.state_file.is_none() || self.app_state.nekomata_folder(&project) == Some(folder) {
+            return;
+        }
+        self.app_state
+            .remember_nekomata_folder(project, folder.to_path_buf());
+        self.write_state();
+    }
+
     fn write_state(&mut self) {
         let Some(state_file) = self.state_file.clone() else {
             return;

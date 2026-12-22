@@ -229,7 +229,7 @@ The one GoatTracker song file (`.sng`) a Project Exports into, if any. The Proje
 _Avoid_: SID file (it is not one)
 
 **Nekomata Export**:
-The Export of the Song into one Nekomata song, in which a game starts each Tune at its own row, and of each Loose Phrase into a Nekomata song of its own. It writes into a nekomata project folder picked at each Export, and refuses a folder that is not a nekomata project. Like Picotron Export, it keeps the Project's structure where nekomata has an equivalent and lists what it lost, without promising the same sound. The engine is not changed to fit it.
+The Export of the Song into one Nekomata song, in which a game starts each Tune at its own row, and of each Loose Phrase into a Nekomata song of its own. It writes into a nekomata project folder picked at its first Export and remembered for the Project in `state.ron` (Nekomata Export To picks another), and refuses a folder that is not a nekomata project. Like Picotron Export, it keeps the Project's structure where nekomata has an equivalent and lists what it lost, without promising the same sound. The engine is not changed to fit it.
 _Avoid_: nekomata import, conversion
 
 **Audio Export**:

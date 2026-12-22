@@ -1,15 +1,15 @@
 use super::App;
 use super::file_conversations::Asked;
 use super::files::{DirectoryEntry, FileRequest, cannot_use, shown_name};
-use super::key_hints::export_failure_hints;
-use super::messages::Report;
+use super::key_hints::{LossHints, export_failure_hints, loss_hints};
+use super::messages::{LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
-use super::picotron_exporting::refusal_report;
+use super::picotron_exporting::{loss_location, refusal_report};
 use crate::nekomata_export::{
-    self, INSTRUMENTS_FOLDER, MAIN_FILE, NekomataExported, NekomataFile, file_prefix,
+    self, INSTRUMENTS_FOLDER, MAIN_FILE, NekomataExported, NekomataFile, NekomataLoss, file_prefix,
 };
 use crate::wording::counted_irregular;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const NOT_A_NEKOMATA_PROJECT: &str = "NOT A NEKOMATA PROJECT, IT HAS NO MAIN.LUA";
 
@@ -32,8 +32,27 @@ fn holds_a_file(entries: &[DirectoryEntry], name: &str) -> bool {
         .any(|entry| !entry.is_directory && entry.name == name)
 }
 
+fn loss_item(loss: &NekomataLoss, hints: &LossHints) -> LogItem {
+    let hint = match loss {
+        NekomataLoss::Filter { .. } => &hints.go_to_phrase,
+    };
+    LogItem::new(Severity::Warning, loss.to_string())
+        .with_hint(hint)
+        .in_place(loss_location(loss.place()))
+}
+
 impl App {
     pub(super) fn nekomata_export(&mut self) {
+        if self.exported_nekomata_files().is_none() {
+            return;
+        }
+        match self.remembered_nekomata_folder() {
+            Some(folder) => self.check_nekomata_folder(folder),
+            None => self.browse(Purpose::NekomataFolder),
+        }
+    }
+
+    pub(super) fn nekomata_export_to(&mut self) {
         if self.exported_nekomata_files().is_some() {
             self.browse(Purpose::NekomataFolder);
         }
@@ -69,6 +88,7 @@ impl App {
             self.report(Report::failure(cannot_use(&folder, NOT_A_NEKOMATA_PROJECT)));
             return;
         }
+        self.remember_nekomata_folder(&folder);
         let Some(exported) = self.exported_nekomata_files() else {
             return;
         };
@@ -85,11 +105,7 @@ impl App {
         existing_instruments: &[DirectoryEntry],
     ) {
         let PendingNekomataExport { folder, exported } = pending;
-        let report = Report::info(format!(
-            "EXPORTED TO {}: {}.",
-            shown_name(&folder),
-            counted_irregular(exported.losses.len(), "LOSS", "LOSSES")
-        ));
+        let report = self.nekomata_export_report(&folder, &exported.losses);
         let missing_instruments = exported
             .instruments
             .into_iter()
@@ -101,6 +117,20 @@ impl App {
             unwritten,
             report,
         });
+    }
+
+    fn nekomata_export_report(&self, folder: &Path, losses: &[NekomataLoss]) -> Report {
+        let text = format!(
+            "EXPORTED TO {}: {}.",
+            shown_name(folder),
+            counted_irregular(losses.len(), "LOSS", "LOSSES")
+        );
+        if losses.is_empty() {
+            return Report::info(text);
+        }
+        let hints = loss_hints(self.keyboard.keymap());
+        let items = losses.iter().map(|loss| loss_item(loss, &hints)).collect();
+        Report::warning(text).with_items(items)
     }
 
     pub(super) fn write_next_nekomata_file(&mut self, mut writes: NekomataWrites) {
