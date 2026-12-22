@@ -719,6 +719,11 @@ impl Project {
         self.custom_instruments.get(&id)
     }
 
+    pub fn custom_instrument_name(&self, id: u8) -> Option<&str> {
+        self.custom_instrument(id)
+            .and_then(|custom| custom.name.as_deref())
+    }
+
     pub fn set_custom_instrument(&mut self, id: u8, instrument: Option<CustomInstrument>) {
         if slot_of_custom_instrument(id).is_none() {
             return;

@@ -3,6 +3,7 @@ mod read;
 mod table;
 mod voices;
 
+pub(crate) use build::MIDI_KEY_OF_PITCH_0;
 pub use build::{GridOption, Imported, Warning, build, compare_grids};
 pub use table::{DRUM_ROWS, DrumHit, MidiTable, PROGRAMS, family_name};
 

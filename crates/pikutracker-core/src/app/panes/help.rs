@@ -200,6 +200,8 @@ const ANYWHERE_KEYS: &[Entry] = &[
     Entry::named(Keys::Of(&[Action::Export])),
     Entry::named(Keys::Of(&[Action::PicotronExport])),
     Entry::named(Keys::Of(&[Action::C64Export])),
+    Entry::named(Keys::Of(&[Action::NekomataExport])),
+    Entry::named(Keys::Of(&[Action::NekomataExportTo])),
     Entry::named(Keys::Of(&[Action::PurgeUnused])),
     Entry::named(Keys::Of(&[Action::Quit])),
     Entry::named(Keys::Of(&[Action::ToggleCart])),

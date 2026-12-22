@@ -200,8 +200,12 @@ _Avoid_: Song, Tune (when meaning the C64 file's)
 ### nekomata side
 
 **Nekomata song**:
-A song file for the nekomata game engine, which a nekomata game plays. Like a Song it has rows that play in step and carry Loop start, Loop back and Stop marks, but each of its rows is one Chain row of ours. Nekomata Export writes one for the Song and one per Loose Phrase.
+The Lua data for the nekomata game engine that a nekomata game plays, under `songs/`. Like a Song it has rows that play in step and carry Loop start, Loop back and Stop marks, but each of its rows is one Chain row of ours. Nekomata Export writes one for the Song and one per Loose Phrase.
 _Avoid_: Song (that is the whole arrangement), song file
+
+**Nekomata step**:
+One step of a nekomata phrase. Each Step of ours becomes one nekomata step, written at the steps per beat its Speed needs, so a nekomata step lasts as long as the Step it stands for. nekomata counts 6 of its own ticks in every nekomata step, whatever the tempo, where a Step lasts Speed Ticks.
+_Avoid_: Step (that is ours), row
 
 **Tune list**:
 The file beside a Nekomata song that gives each Tune's name and its first row, for a game to start it by.
@@ -210,7 +214,7 @@ _Avoid_: Index, manifest, Tune map
 ### Between them
 
 **Export**:
-Compiling a Project into something another program plays: a Cart (Cart Export), a Picotron Cart (Picotron Export), a C64 music file (C64 Export), audio files (Audio Export) or nekomata song files (Nekomata Export). May lose information the destination cannot hold.
+Compiling a Project into something another program plays: a Cart (Cart Export), a Picotron Cart (Picotron Export), a C64 music file (C64 Export), audio files (Audio Export) or Nekomata songs (Nekomata Export). May lose information the destination cannot hold.
 _Avoid_: Save (saving writes the Project)
 
 **Cart Export**:
@@ -229,7 +233,7 @@ The one GoatTracker song file (`.sng`) a Project Exports into, if any. The Proje
 _Avoid_: SID file (it is not one)
 
 **Nekomata Export**:
-The Export of the Song into one Nekomata song, in which a game starts each Tune at its own row, and of each Loose Phrase into a Nekomata song of its own. It writes into a nekomata project folder picked at each Export, and refuses a folder that is not a nekomata project. Like Picotron Export, it keeps the Project's structure where nekomata has an equivalent and lists what it lost, without promising the same sound. The engine is not changed to fit it.
+The Export of the Song into one Nekomata song, in which a game starts each Tune at its own row, and of each Loose Phrase into a Nekomata song of its own. It writes into a nekomata project folder picked at its first Export and remembered for the Project in `state.ron` (Nekomata Export To picks another), and refuses a folder that is not a nekomata project. Like Picotron Export, it keeps the Project's structure where nekomata has an equivalent and lists what it lost, without promising the same sound. The engine is not changed to fit it.
 _Avoid_: nekomata import, conversion
 
 **Audio Export**:
@@ -237,7 +241,7 @@ The Export of each Tune and each Loose Phrase into its own audio file, sounding 
 _Avoid_: Render, bounce, Ogg Export
 
 **Loss**:
-Something a Picotron Export, a C64 Export or a Nekomata Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
+Something a Picotron Export, a C64 Export or a Nekomata Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. A Nekomata Export lists each filter as a Loss of its own, and also: a Custom Instrument written as a stand-in built like its nearest Built-in Instrument; an arpeggio that no one `ARP` can play, or whose repeats in a Phrase loop start out of phase; a Tune listed under a suffixed name because its Tune name is taken; and a looping Loose Phrase that replays its lead-in on every repeat. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
 _Avoid_: Error, failure (those stop an Export)
 
 **Target Cart**:

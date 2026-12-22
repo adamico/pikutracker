@@ -202,7 +202,11 @@ pub(super) fn place_custom_instruments(
             || built_in_instrument(&PLACEHOLDER),
             |rebuilt| rebuilt.instrument.clone(),
         );
-        written.set_name(custom_instrument_name(project, instrument).unwrap_or_default());
+        written.set_name(
+            project
+                .custom_instrument_name(instrument)
+                .unwrap_or_default(),
+        );
         image.set_instrument(usize::from(instrument), &written);
         let copy = restart_copy_of(instrument);
         if image.plays_instrument(copy) {
@@ -262,7 +266,9 @@ fn instrument_losses<'a>(
         let instrument = custom_instrument_of_slot(slot);
         Some(PicotronLoss::CustomInstrument {
             instrument,
-            name: custom_instrument_name(project, instrument).map(str::to_owned),
+            name: project
+                .custom_instrument_name(instrument)
+                .map(str::to_owned),
             lost,
             first_note: first_note(slot)?,
         })
@@ -321,12 +327,6 @@ pub(crate) fn filter_names(filters: Filters) -> Vec<&'static str> {
     .into_iter()
     .filter_map(|(name, on)| on.then_some(name))
     .collect()
-}
-
-fn custom_instrument_name(project: &Project, instrument: u8) -> Option<&str> {
-    project
-        .custom_instrument(instrument)
-        .and_then(|custom| custom.name.as_deref())
 }
 
 fn first_note_on(song: &CompiledSong, slot: u8) -> Option<SongPlace> {

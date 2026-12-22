@@ -20,9 +20,9 @@ const NO_INSTRUMENT: u8 = 0xff;
 const NO_KEY: i16 = i16::MAX;
 const CROSSFADE_SAMPLES: f32 = 64.0;
 const TICK_FLOOR_TOLERANCE: f64 = 1e-9;
-const VIBRATO_STEPS: f64 = 8.0;
-const VIBRATO_TICKS_PER_STEP: f64 = 2.0;
-const VIBRATO_SEMITONES: f32 = 0.27;
+pub(crate) const VIBRATO_STEPS: f64 = 8.0;
+pub(crate) const VIBRATO_TICKS_PER_STEP: f64 = 2.0;
+pub(crate) const VIBRATO_SEMITONES: f32 = 0.27;
 const SAW_LEVEL: f32 = 2.0 / 3.0;
 const OUTPUT_GAIN: f32 = 0.9841;
 const NOISE_LEVEL: f32 = 0.844;
@@ -885,7 +885,7 @@ fn is_whole_tick(ticks: f64) -> bool {
     ticks - (ticks + TICK_FLOOR_TOLERANCE).floor() < TICK_FLOOR_TOLERANCE
 }
 
-fn slides_down_to_silence(note: Note, previous_volume: f32) -> bool {
+pub(crate) fn slides_down_to_silence(note: Note, previous_volume: f32) -> bool {
     note.volume == 0 && note.effect == FX_SLIDE && previous_volume > 0.0
 }
 

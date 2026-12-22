@@ -111,6 +111,7 @@ pub(super) fn export_failure_hints(keymap: &Keymap) -> ExportFailureHints {
 
 pub(super) struct LossHints {
     pub go_to_note: String,
+    pub go_to_song: String,
     pub go_to_phrase: String,
     pub go_to_instrument: String,
 }
@@ -124,6 +125,7 @@ pub(super) fn loss_hints(keymap: &Keymap) -> LossHints {
     };
     LossHints {
         go_to_note: confirm(GO_TO_NOTE),
+        go_to_song: confirm(GO_TO_SONG),
         go_to_phrase: confirm(GO_TO_PHRASE),
         go_to_instrument: confirm(GO_TO_INSTRUMENT),
     }

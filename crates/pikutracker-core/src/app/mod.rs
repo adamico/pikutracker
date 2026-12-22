@@ -15,6 +15,7 @@ mod key_hints;
 mod launching;
 pub mod layout;
 mod messages;
+mod nekomata_exporting;
 mod overlays;
 mod panes;
 mod paths;
@@ -476,6 +477,8 @@ impl App {
             Action::Export => self.export(),
             Action::PicotronExport => self.picotron_export(),
             Action::C64Export => self.c64_export(),
+            Action::NekomataExport => self.nekomata_export(),
+            Action::NekomataExportTo => self.nekomata_export_to(),
             Action::ToggleLog => self.toggle_log(),
             Action::ToggleCart => self.toggle_cart(),
             Action::Undo => self.undo(),

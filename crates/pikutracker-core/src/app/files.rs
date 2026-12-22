@@ -178,6 +178,15 @@ impl App {
                     list.show(directory, entries);
                 }
             }
+            (FileResponse::Listed { directory, entries }, Asked::NekomataChecking) => {
+                self.finish_checking_nekomata_folder(directory, &entries);
+            }
+            (FileResponse::Listed { entries, .. }, Asked::NekomataInstruments(pending)) => {
+                self.write_nekomata_files(*pending, &entries);
+            }
+            (FileResponse::Missing { .. }, Asked::NekomataInstruments(pending)) => {
+                self.write_nekomata_files(*pending, &[]);
+            }
             (FileResponse::Read { path, contents }, Asked::Opening) => {
                 self.finish_opening(path, &contents);
             }
@@ -202,6 +211,7 @@ impl App {
                 Asked::MakingC64Target(finished) | Asked::C64Adopting(finished) => {
                     self.finish_adopting_c64_target(&path, finished);
                 }
+                Asked::NekomataWriting(writes) => self.write_next_nekomata_file(*writes),
                 _ => {}
             },
             (FileResponse::Renamed { .. }, Asked::SettingAsideState { state_file }) => {
@@ -265,8 +275,14 @@ impl App {
             | Asked::PicotronWriting(_)
             | Asked::C64Reading
             | Asked::C64Writing(_)
-            | Asked::C64Adopting(_) => {
+            | Asked::C64Adopting(_)
+            | Asked::NekomataInstruments(_)
+            | Asked::NekomataWriting(_) => {
                 format!("CANNOT EXPORT TO {name}: {reason}")
+            }
+            Asked::NekomataChecking => {
+                self.overlays.close_file_list();
+                cannot_use(path, &reason)
             }
             Asked::CartViewReading => {
                 self.show_unreadable_cart_in_view(reason);
@@ -391,7 +407,8 @@ impl App {
             | Purpose::LocateCart
             | Purpose::PicotronTarget
             | Purpose::LocatePicotronCart
-            | Purpose::C64Target => self.target_cart_folder().to_path_buf(),
+            | Purpose::C64Target
+            | Purpose::NekomataFolder => self.target_cart_folder().to_path_buf(),
             Purpose::Open | Purpose::SaveAs | Purpose::Import => self.directory.clone(),
         };
         let recent = match purpose {
@@ -408,7 +425,8 @@ impl App {
             | Purpose::LocateCart
             | Purpose::PicotronTarget
             | Purpose::LocatePicotronCart
-            | Purpose::C64Target => Vec::new(),
+            | Purpose::C64Target
+            | Purpose::NekomataFolder => Vec::new(),
         };
         let list = FileList::new(purpose, directory.clone(), name).with_recent(recent);
         self.overlays.open(Overlay::FileList(list));
@@ -551,6 +569,7 @@ impl App {
             Choice::RefusedPicotronCart => self.remark = Some(ONLY_TEXT_PICOTRON_CARTS.into()),
             Choice::C64Target(path) => self.pick_c64_target(path),
             Choice::NewC64Target(path) => self.make_new_c64_target(path),
+            Choice::NekomataFolder(folder) => self.check_nekomata_folder(folder),
             Choice::Save { path, exists: true } => {
                 let text = format!("{} {EXISTS}", shown_name(&path));
                 self.ask(text, OVERWRITE, Accepted::SaveOver(path));
@@ -567,6 +586,10 @@ impl App {
             .as_deref()
             .and_then(Path::file_stem)
             .map(|stem| stem.to_string_lossy().into_owned())
+    }
+
+    pub(super) fn project_stem_or_untitled(&self) -> String {
+        self.project_stem().unwrap_or_else(|| UNTITLED.to_owned())
     }
 
     fn new_file_name(&self, extension: &str) -> String {

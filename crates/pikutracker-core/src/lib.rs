@@ -6,6 +6,7 @@ pub mod export;
 pub mod keymap;
 pub mod midi_import;
 pub mod multitrack;
+pub mod nekomata_export;
 pub mod pen;
 pub mod picotron_cart;
 pub mod picotron_export;
