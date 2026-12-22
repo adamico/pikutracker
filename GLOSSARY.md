@@ -203,6 +203,10 @@ _Avoid_: Song, Tune (when meaning the C64 file's)
 A song file for the nekomata game engine, which a nekomata game plays. Like a Song it has rows that play in step and carry Loop start, Loop back and Stop marks, but each of its rows is one Chain row of ours. Nekomata Export writes one for the Song and one per Loose Phrase.
 _Avoid_: Song (that is the whole arrangement), song file
 
+**Tune list**:
+The file beside a Nekomata song that gives each Tune's name and its first row, for a game to start it by.
+_Avoid_: Index, manifest, Tune map
+
 ### Between them
 
 **Export**:
