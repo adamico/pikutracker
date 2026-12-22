@@ -15,6 +15,12 @@ impl Tempo {
         Self::for_steps_played(steps_played(project, tunes))
     }
 
+    pub(super) fn for_phrase(speed: u8) -> Self {
+        Self {
+            common_speed: speed,
+        }
+    }
+
     fn for_steps_played(played: impl IntoIterator<Item = (u8, usize)>) -> Self {
         let mut counts: BTreeMap<u8, usize> = BTreeMap::new();
         for (speed, steps) in played {

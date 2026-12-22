@@ -1,6 +1,6 @@
 use super::instruments::{is_custom, stand_in};
 use crate::picotron_export::{BUILT_IN_INSTRUMENTS, LossPlace, filter_names};
-use crate::project::{ChainRowPlace, PhraseId, Project, SongPlace, TRACKS, Tune};
+use crate::project::{ChainRowPlace, PhraseId, PhraseStep, Project, SongPlace, TRACKS, Tune};
 use std::collections::BTreeSet;
 use std::fmt;
 
@@ -72,19 +72,30 @@ fn first_plays(project: &Project, tunes: &[Tune]) -> Vec<(PhraseId, SongPlace)> 
     plays
 }
 
+fn filter_losses(project: &Project, phrase: PhraseId, first_play: LossPlace) -> Vec<NekomataLoss> {
+    filter_names(project.phrase(phrase).filters())
+        .into_iter()
+        .map(|filter| NekomataLoss::Filter {
+            phrase,
+            filter,
+            first_play,
+        })
+        .collect()
+}
+
 pub(super) fn song_losses(project: &Project, tunes: &[Tune]) -> Vec<NekomataLoss> {
     first_plays(project, tunes)
         .into_iter()
-        .flat_map(|(phrase, place)| {
-            filter_names(project.phrase(phrase).filters())
-                .into_iter()
-                .map(move |filter| NekomataLoss::Filter {
-                    phrase,
-                    filter,
-                    first_play: LossPlace::Song(place),
-                })
-        })
+        .flat_map(|(phrase, place)| filter_losses(project, phrase, LossPlace::Song(place)))
         .collect()
+}
+
+pub(super) fn loose_phrase_losses(project: &Project, phrase: PhraseId) -> Vec<NekomataLoss> {
+    filter_losses(
+        project,
+        phrase,
+        LossPlace::LoosePhrase(PhraseStep::first(phrase)),
+    )
 }
 
 pub(super) fn stand_in_losses(project: &Project, instruments: &BTreeSet<u8>) -> Vec<NekomataLoss> {

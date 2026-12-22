@@ -13,6 +13,7 @@ pub use names::file_prefix;
 
 use crate::export::ExportFailure;
 use crate::project::Project;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 pub const MAIN_FILE: &str = "main.lua";
@@ -55,7 +56,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
         return Err(vec![ExportFailure::NothingToExport]);
     }
     let mut songs = Vec::new();
-    let mut instruments = Vec::new();
+    let mut played_instruments = BTreeSet::new();
     let mut losses = Vec::new();
     if !tunes.is_empty() {
         let written = song::nekomata_song(project, &tunes, prefix);
@@ -66,15 +67,29 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
             tune_list::tune_list(project, &tunes, &written.tune_rows),
         ));
         losses.extend(losses::song_losses(project, &tunes));
-        losses.extend(losses::stand_in_losses(project, &written.instruments));
-        instruments.extend(written.instruments.into_iter().map(|instrument| {
+        played_instruments.extend(written.instruments);
+    }
+    for phrase in project.loose_phrases() {
+        let written = song::loose_phrase_song(project, phrase, prefix);
+        songs.push(NekomataFile::new(
+            SONGS_FOLDER,
+            &names::loose_phrase_song_name(prefix, phrase),
+            written.contents,
+        ));
+        losses.extend(losses::loose_phrase_losses(project, phrase));
+        played_instruments.extend(written.instruments);
+    }
+    losses.extend(losses::stand_in_losses(project, &played_instruments));
+    let instruments = played_instruments
+        .into_iter()
+        .map(|instrument| {
             NekomataFile::new(
                 INSTRUMENTS_FOLDER,
                 &names::instrument_file_name(prefix, project, instrument),
                 instruments::instrument_file(project, instrument),
             )
-        }));
-    }
+        })
+        .collect();
     Ok(NekomataExported {
         songs,
         instruments,

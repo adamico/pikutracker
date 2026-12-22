@@ -134,12 +134,57 @@ fn row_lua(cells: &Cells, marks: SongRowMarks, chain_names: &HashMap<Cell, Strin
 
 pub(super) fn nekomata_song(project: &Project, tunes: &[Tune], prefix: &str) -> WrittenSong {
     let NekomataRows {
-        cells: rows,
+        cells,
         marks,
         tune_rows,
     } = nekomata_rows(project, tunes);
+    let (contents, instruments) = song_file(
+        project,
+        prefix,
+        Tempo::for_song(project, tunes),
+        &cells,
+        &marks,
+    );
+    WrittenSong {
+        contents,
+        tune_rows,
+        instruments,
+    }
+}
+
+pub(super) fn loose_phrase_song(project: &Project, phrase: PhraseId, prefix: &str) -> WrittenSong {
+    let played = project.phrase(phrase);
+    let mut cells: Cells = [None; TRACKS];
+    cells[0] = Some(Cell {
+        copy: PhraseCopy { phrase, cut: None },
+        transpose: 0,
+    });
+    let marks = SongRowMarks {
+        loop_back: played.loops(),
+        ..SongRowMarks::default()
+    };
+    let (contents, instruments) = song_file(
+        project,
+        prefix,
+        Tempo::for_phrase(played.speed()),
+        &[cells],
+        &[marks],
+    );
+    WrittenSong {
+        contents,
+        tune_rows: Vec::new(),
+        instruments,
+    }
+}
+
+fn song_file(
+    project: &Project,
+    prefix: &str,
+    tempo: Tempo,
+    rows: &[Cells],
+    marks: &[SongRowMarks],
+) -> (String, BTreeSet<u8>) {
     let placed = || rows.iter().flatten().flatten().copied();
-    let tempo = Tempo::for_song(project, tunes);
     let copies: HashSet<PhraseCopy> = placed().map(|cell| cell.copy).collect();
     let mut instruments = BTreeSet::new();
     let phrases: BTreeMap<String, Lua> = copies
@@ -174,15 +219,11 @@ pub(super) fn nekomata_song(project: &Project, tunes: &[Tune], prefix: &str) -> 
             "rows",
             Lua::list(
                 rows.iter()
-                    .zip(&marks)
+                    .zip(marks)
                     .map(|(cells, &marks)| row_lua(cells, marks, &chain_names))
                     .collect(),
             ),
         ),
     ]);
-    WrittenSong {
-        contents: plain_data_file(HEADER, &song),
-        tune_rows,
-        instruments,
-    }
+    (plain_data_file(HEADER, &song), instruments)
 }

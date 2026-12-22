@@ -27,6 +27,10 @@ pub(super) fn tune_list_name(prefix: &str) -> String {
     format!("{prefix}{TUNE_LIST_SUFFIX}")
 }
 
+pub(super) fn loose_phrase_song_name(prefix: &str, phrase: PhraseId) -> String {
+    format!("{prefix}_{}", phrase_name(phrase))
+}
+
 pub(super) fn instrument_file_name(prefix: &str, project: &Project, instrument: u8) -> String {
     format!("{prefix}_{}", instruments::file_key(project, instrument))
 }
