@@ -34,15 +34,57 @@ fn starting_instrument(phrase: &Phrase) -> u8 {
         .instrument()
 }
 
-pub(super) fn phrase(phrase: &Phrase, steps_per_beat: f64) -> WrittenPhrase {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Ending {
+    HopTo(usize),
+    Silence,
+}
+
+impl Ending {
+    pub(super) fn of(phrase: &Phrase) -> Self {
+        phrase
+            .phrase_loop()
+            .map_or(Self::Silence, |steps| Self::HopTo(steps.start))
+    }
+
+    fn command(self) -> String {
+        let to = match self {
+            Self::HopTo(step) => step,
+            Self::Silence => HOP_STOP,
+        };
+        format!("{HOP}{to:02X}")
+    }
+}
+
+const HOP: &str = "HOP";
+const HOP_STOP: usize = 0xFF;
+const HOP_COLUMN: &str = "cmd3";
+
+fn step_lua(note: Lua, fields: Vec<(&str, Lua)>) -> Lua {
+    if fields.is_empty() {
+        note
+    } else {
+        Lua::fields([("note", note)]).with_fields(fields)
+    }
+}
+
+pub(super) fn phrase(
+    phrase: &Phrase,
+    length: usize,
+    steps_per_beat: f64,
+    ending: Ending,
+) -> WrittenPhrase {
     let start = starting_instrument(phrase);
     let mut instruments = BTreeSet::from([start]);
     let mut playing = start;
-    let steps = (0..phrase.length())
+    let last = length - 1;
+    let steps = (0..length)
         .map(|index| {
             let step = phrase.step(index);
+            let hop = (index == last).then(|| Lua::text(ending.command()));
             if step.is_silent() {
-                return Lua::text(REST);
+                let fields = hop.map(|hop| (HOP_COLUMN, hop)).into_iter().collect();
+                return step_lua(Lua::text(REST), fields);
             }
             let changed = (step.instrument() != playing).then(|| {
                 playing = step.instrument();
@@ -50,15 +92,15 @@ pub(super) fn phrase(phrase: &Phrase, steps_per_beat: f64) -> WrittenPhrase {
                 Lua::text(instruments::key(playing))
             });
             let note = Lua::text(note_name(step.pitch()));
-            let extra: Vec<(&str, Lua)> = [("volume", step_volume(step)), ("instrument", changed)]
-                .into_iter()
-                .filter_map(|(key, value)| Some((key, value?)))
-                .collect();
-            if extra.is_empty() {
-                note
-            } else {
-                Lua::fields([("note", note)]).with_fields(extra)
-            }
+            let fields: Vec<(&str, Lua)> = [
+                ("volume", step_volume(step)),
+                ("instrument", changed),
+                (HOP_COLUMN, hop),
+            ]
+            .into_iter()
+            .filter_map(|(key, value)| Some((key, value?)))
+            .collect();
+            step_lua(note, fields)
         })
         .collect();
     let lua = Lua::fields([
