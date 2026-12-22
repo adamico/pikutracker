@@ -1,14 +1,15 @@
+use super::effects::{self, Effect};
 use super::instruments;
 use super::lua::Lua;
 use crate::midi_import::MIDI_KEY_OF_PITCH_0;
 use crate::project::{MAX_VOLUME, NOTE_NAMES, Phrase, SEMITONES_PER_OCTAVE, Step};
-use crate::synth::FX_SLIDE;
+use crate::synth::{FX_FADE_IN, FX_FADE_OUT, FX_SLIDE};
 use std::collections::BTreeSet;
 
 const REST: &str = "-";
 const TIE: &str = "&";
 const EFFECT_COLUMN: &str = "cmd";
-const WHOLE_STEP_GLIDE: &str = "PSL06";
+const SHAPE_COLUMN: &str = "cmd2";
 const NOTE_NAME_PADDING: char = '-';
 const OCTAVE_OF_MIDI_KEY_0: i32 = -1;
 
@@ -25,46 +26,57 @@ fn note_name(pitch: u8) -> String {
     format!("{name}{octave}")
 }
 
-fn volume(volume: u8) -> Lua {
-    Lua::Number(f64::from(volume) / f64::from(MAX_VOLUME))
+const LEVELS_PER_VOLUME: u8 = 2;
+const FULL_LEVEL: u8 = MAX_VOLUME as u8 * LEVELS_PER_VOLUME;
+
+fn volume(level: u8) -> Lua {
+    Lua::Number(f64::from(level) / f64::from(FULL_LEVEL))
 }
 
-fn note_volume(volume: u8) -> Option<Lua> {
-    (i32::from(volume) != MAX_VOLUME).then(|| self::volume(volume))
+fn note_volume(level: u8) -> Option<Lua> {
+    (level != FULL_LEVEL).then(|| volume(level))
+}
+
+fn level(step: Step) -> u8 {
+    match step.effect() {
+        FX_FADE_IN | FX_FADE_OUT => step.volume(),
+        _ => step.volume() * LEVELS_PER_VOLUME,
+    }
 }
 
 #[derive(Clone, Copy)]
 struct Sounding {
     pitch: u8,
     instrument: u8,
-    volume: u8,
-    glides: bool,
+    level: u8,
+    effect: Effect,
 }
 
 impl Sounding {
-    fn of(step: Step, previous: Option<Step>) -> Option<Self> {
+    fn of(step: Step, previous: Option<Step>, effect: Effect) -> Option<Self> {
         let previous_volume = previous.map_or(0, Step::volume);
         let slides_down_to_silence =
             step.is_silent() && step.effect() == FX_SLIDE && previous_volume > 0;
-        let volume = if slides_down_to_silence {
-            previous_volume
+        let level = if slides_down_to_silence {
+            previous_volume * LEVELS_PER_VOLUME
         } else {
-            step.volume()
+            level(step)
         };
-        (volume > 0).then_some(Self {
-            pitch: step.pitch(),
+        let pitch = match effect {
+            Effect::StartsArpeggio(start) => start.pitch,
+            _ => step.pitch(),
+        };
+        (level > 0).then_some(Self {
+            pitch,
             instrument: step.instrument(),
-            volume,
-            glides: slides_down_to_silence,
+            level,
+            effect,
         })
     }
 
-    fn effect_command(self) -> Option<Lua> {
-        self.glides.then(|| Lua::text(WHOLE_STEP_GLIDE))
-    }
-
-    const fn holds(self, held: Self) -> bool {
-        self.pitch == held.pitch && self.instrument == held.instrument
+    fn holds(self, held: Self) -> bool {
+        let same_note = self.pitch == held.pitch && self.instrument == held.instrument;
+        held.effect.lets_hold(self.effect) && (same_note || self.effect == Effect::ArpeggioGoesOn)
     }
 }
 
@@ -82,9 +94,18 @@ fn step_table(token: Lua, extra: Vec<(&str, Option<Lua>)>) -> Lua {
 
 type StepParts<'a> = (Lua, Vec<(&'a str, Option<Lua>)>);
 
-fn tie(sounding: Sounding, held: Sounding) -> StepParts<'static> {
-    let changed = (sounding.volume != held.volume).then(|| volume(sounding.volume));
-    (Lua::text(TIE), vec![("volume", changed)])
+fn tie(sounding: Sounding, held: Sounding, speed: u8) -> StepParts<'static> {
+    let changed = (sounding.level != held.level).then(|| volume(sounding.level));
+    (
+        Lua::text(TIE),
+        vec![
+            ("volume", changed),
+            (
+                EFFECT_COLUMN,
+                sounding.effect.tie_command(speed).map(Lua::text),
+            ),
+        ],
+    )
 }
 
 fn starting_instrument(phrase: &Phrase) -> u8 {
@@ -132,27 +153,35 @@ pub(super) fn phrase(
     let mut playing = start;
     let mut held: Option<Sounding> = None;
     let last = length - 1;
+    let speed = phrase.speed();
+    let effects = effects::effects(phrase, length);
     let steps = (0..length)
         .map(|index| {
             let step = phrase.step(index);
             let previous_step = index.checked_sub(1).map(|previous| phrase.step(previous));
-            let previous = std::mem::replace(&mut held, Sounding::of(step, previous_step));
+            let previous =
+                std::mem::replace(&mut held, Sounding::of(step, previous_step, effects[index]));
             let (token, mut extra) = match held {
                 None => (Lua::text(REST), Vec::new()),
                 Some(sounding) => match previous.filter(|&previous| sounding.holds(previous)) {
-                    Some(previous) => tie(sounding, previous),
+                    Some(previous) => tie(sounding, previous, speed),
                     None => {
                         let changed = (sounding.instrument != playing).then(|| {
                             playing = sounding.instrument;
                             instruments.insert(playing);
                             Lua::text(instruments::key(playing))
                         });
+                        let [effect, shape] = sounding
+                            .effect
+                            .note_commands(speed)
+                            .map(|command| command.map(Lua::text));
                         (
                             Lua::text(note_name(sounding.pitch)),
                             vec![
-                                ("volume", note_volume(sounding.volume)),
+                                ("volume", note_volume(sounding.level)),
                                 ("instrument", changed),
-                                (EFFECT_COLUMN, sounding.effect_command()),
+                                (EFFECT_COLUMN, effect),
+                                (SHAPE_COLUMN, shape),
                             ],
                         )
                     }

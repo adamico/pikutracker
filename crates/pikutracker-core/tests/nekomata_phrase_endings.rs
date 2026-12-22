@@ -189,4 +189,10 @@ fn a_last_step_with_an_effect_still_ends_the_phrase() {
     let last = song.phrase_at(0, 0).unwrap().steps.last().unwrap();
     assert_eq!(last.note, "C3");
     assert!(last.commands.contains(&"HOPFF".to_owned()), "{last:?}");
+    assert!(
+        last.commands
+            .iter()
+            .any(|command| command.starts_with("PVB")),
+        "{last:?}"
+    );
 }

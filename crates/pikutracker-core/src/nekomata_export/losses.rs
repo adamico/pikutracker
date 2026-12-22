@@ -1,3 +1,4 @@
+use super::effects::lost_arpeggios;
 use super::instruments::{is_custom, stand_in};
 use crate::picotron_export::{BUILT_IN_INSTRUMENTS, LossPlace, filter_names};
 use crate::project::{ChainRowPlace, PhraseId, Project, SongPlace, TRACKS, Tune};
@@ -16,6 +17,11 @@ pub enum NekomataLoss {
         name: Option<String>,
         stand_in: u8,
     },
+    Arpeggio {
+        phrase: PhraseId,
+        step: usize,
+        first_play: SongPlace,
+    },
 }
 
 impl fmt::Display for NekomataLoss {
@@ -24,6 +30,11 @@ impl fmt::Display for NekomataLoss {
             Self::Filter { phrase, filter, .. } => {
                 write!(formatter, "PHRASE {:02X} LOSES {filter}", phrase.number())
             }
+            Self::Arpeggio { phrase, step, .. } => write!(
+                formatter,
+                "PHRASE {:02X} STEP {step:02X} LOSES ITS ARPEGGIO",
+                phrase.number()
+            ),
             Self::CustomInstrument {
                 instrument,
                 name,
@@ -76,13 +87,24 @@ pub(super) fn song_losses(project: &Project, tunes: &[Tune]) -> Vec<NekomataLoss
     first_plays(project, tunes)
         .into_iter()
         .flat_map(|(phrase, place)| {
-            filter_names(project.phrase(phrase).filters())
+            let filters = filter_names(project.phrase(phrase).filters())
                 .into_iter()
                 .map(move |filter| NekomataLoss::Filter {
                     phrase,
                     filter,
                     first_play: LossPlace::Song(place),
-                })
+                });
+            let arpeggios = lost_arpeggios(project.phrase(phrase))
+                .into_iter()
+                .map(move |step| NekomataLoss::Arpeggio {
+                    phrase,
+                    step,
+                    first_play: SongPlace {
+                        step_index: step,
+                        ..place
+                    },
+                });
+            filters.chain(arpeggios)
         })
         .collect()
 }
