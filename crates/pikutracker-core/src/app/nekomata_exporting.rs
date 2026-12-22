@@ -37,7 +37,8 @@ fn loss_item(loss: &NekomataLoss, hints: &LossHints) -> LogItem {
         NekomataLoss::Filter { first_play, .. } => {
             (&hints.go_to_phrase, loss_location(*first_play))
         }
-        NekomataLoss::Arpeggio { first_play, .. } => {
+        NekomataLoss::Arpeggio { first_play, .. }
+        | NekomataLoss::ArpeggioOnRepeats { first_play, .. } => {
             (&hints.go_to_note, loss_location(*first_play))
         }
         NekomataLoss::CustomInstrument { instrument, .. } => {

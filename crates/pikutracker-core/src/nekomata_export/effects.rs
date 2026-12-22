@@ -200,3 +200,23 @@ pub(super) fn effects(phrase: &Phrase, length: usize) -> Vec<Effect> {
 pub(super) fn lost_arpeggios(phrase: &Phrase) -> Vec<usize> {
     plan(phrase, phrase.length()).lost_arpeggios
 }
+
+pub(super) fn arpeggio_lost_on_repeats(phrase: &Phrase) -> Option<usize> {
+    let repeats = phrase.phrase_loop()?;
+    let effects = plan(phrase, repeats.end).effects;
+    let carried_over = effects[repeats.clone()]
+        .iter()
+        .all(|&effect| effect == Effect::ArpeggioGoesOn);
+    let key = arpeggio_key(phrase, repeats.start)?;
+    let in_phase = carried_over && repeats_in_phase(phrase, key, repeats.len());
+    (effects[repeats.start] == Effect::ArpeggioGoesOn && !in_phase).then_some(repeats.start)
+}
+
+fn repeats_in_phase(phrase: &Phrase, key: ArpeggioKey, loop_steps: usize) -> bool {
+    let speed = usize::from(phrase.speed().max(1));
+    let ticks_per_pitch = arpeggio_ticks_per_pitch(key.effect, i32::from(phrase.speed()).max(1));
+    let nekomata_ticks_per_pitch = usize::from(TICKS_PER_STEP) * ticks_per_pitch;
+    let exact_rate = nekomata_ticks_per_pitch % speed == 0
+        && nekomata_ticks_per_pitch / speed <= usize::from(LARGEST_DIGIT);
+    exact_rate && (loop_steps * speed) % (ARPEGGIO_GROUP * ticks_per_pitch) == 0
+}

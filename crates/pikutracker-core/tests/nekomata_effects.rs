@@ -259,3 +259,37 @@ fn an_arpeggio_on_the_last_step_keeps_its_commands_beside_the_phrase_ending() {
 
     assert_eq!(steps[0].commands, ["ARP47", "ARC22", "HOPFF"]);
 }
+
+fn looping_arpeggio(loop_start: i32) -> Project {
+    let mut steps = arpeggio(ARP_FAST, [12, 16, 19, 16]).to_vec();
+    steps.extend(arpeggio(ARP_FAST, [12, 16, 19, 16]));
+    let mut project = at_speed(2, &steps);
+    project.phrase_mut(PhraseId::new(0)).set_loop(loop_start, 8);
+    project
+}
+
+#[test]
+fn an_arpeggio_whose_repeats_start_out_of_phase_is_a_loss_at_the_loop_start() {
+    let mut app = exported_in_app(&looping_arpeggio(2));
+
+    assert!(
+        status_line(&app).starts_with("! EXPORTED TO GAME: 1 LOSS."),
+        "{}",
+        status_line(&app)
+    );
+    assert_eq!(
+        log_items(&mut app),
+        ["PHRASE 00 STEP 02 LOSES ITS ARPEGGIO ON REPEATS ENTER GO TO NOTE"]
+    );
+}
+
+#[test]
+fn an_arpeggio_whose_repeats_start_in_phase_is_not_a_loss() {
+    let app = exported_in_app(&looping_arpeggio(4));
+
+    assert!(
+        status_line(&app).starts_with("EXPORTED TO GAME: 0 LOSSES."),
+        "{}",
+        status_line(&app)
+    );
+}

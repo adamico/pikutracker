@@ -1,4 +1,4 @@
-use super::effects::lost_arpeggios;
+use super::effects::{arpeggio_lost_on_repeats, lost_arpeggios};
 use super::instruments::{is_custom, stand_in};
 use super::tune_list::ListedTune;
 use crate::picotron_export::{BUILT_IN_INSTRUMENTS, LossPlace, filter_names};
@@ -23,6 +23,11 @@ pub enum NekomataLoss {
         step: usize,
         first_play: LossPlace,
     },
+    ArpeggioOnRepeats {
+        phrase: PhraseId,
+        step: usize,
+        first_play: LossPlace,
+    },
     TuneSuffixed {
         tune: usize,
         first_row: usize,
@@ -40,6 +45,11 @@ impl fmt::Display for NekomataLoss {
             Self::Arpeggio { phrase, step, .. } => write!(
                 formatter,
                 "PHRASE {:02X} STEP {step:02X} LOSES ITS ARPEGGIO",
+                phrase.number()
+            ),
+            Self::ArpeggioOnRepeats { phrase, step, .. } => write!(
+                formatter,
+                "PHRASE {:02X} STEP {step:02X} LOSES ITS ARPEGGIO ON REPEATS",
                 phrase.number()
             ),
             Self::CustomInstrument {
@@ -117,7 +127,14 @@ fn phrase_losses(
             step,
             first_play: at_step(step),
         });
-    filters.chain(arpeggios).collect()
+    let repeats = arpeggio_lost_on_repeats(project.phrase(phrase)).map(|step| {
+        NekomataLoss::ArpeggioOnRepeats {
+            phrase,
+            step,
+            first_play: at_step(step),
+        }
+    });
+    filters.chain(arpeggios).chain(repeats).collect()
 }
 
 pub(super) fn song_losses(project: &Project, tunes: &[Tune]) -> Vec<NekomataLoss> {
