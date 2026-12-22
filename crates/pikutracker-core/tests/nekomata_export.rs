@@ -2,7 +2,7 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
-use nekomata_support::song::{NekomataEntry, REST};
+use nekomata_support::song::{NekomataEntry, REST, TIE};
 use nekomata_support::{
     Disk, GAME, USE_THIS_FOLDER, exported, in_game, log_items, nekomata_export_into, opened,
     right_slot_lines,
@@ -325,4 +325,106 @@ fn a_failed_write_is_shown_in_the_log_with_its_path_and_reason() {
         .map(|item| item.replace(' ', ""))
         .collect();
     assert_eq!(unwrapped, [failure.replace(' ', "")]);
+}
+
+fn one_phrase_project(steps: &[Step]) -> Project {
+    project_playing(&[(0, steps)], &[[Some(0), None, None, None]])
+}
+
+fn slide(pitch: u8, instrument: u8, volume: u8) -> Step {
+    Step::new(pitch, instrument, volume, 1).unwrap()
+}
+
+#[test]
+fn a_step_repeating_the_previous_pitch_and_instrument_is_a_tie() {
+    let project = one_phrase_project(&[note(12, 2, 5), note(12, 2, 5)]);
+
+    let song = exported(&project).song(&in_game(SONG));
+
+    let steps = &song.phrase_at(0, 0).unwrap().steps;
+    assert_eq!(steps[0].note, "C3");
+    assert_eq!(steps[1].note, TIE);
+    assert_eq!(song.played_steps(0, 0)[1].volume, 5.0 / 7.0);
+}
+
+#[test]
+fn a_tie_carries_its_volume_when_the_volume_changes() {
+    let project = one_phrase_project(&[note(12, 2, 5), note(12, 2, 3), note(12, 2, 7)]);
+
+    let song = exported(&project).song(&in_game(SONG));
+
+    let played: Vec<(String, f64)> = song.played_steps(0, 0)[..3]
+        .iter()
+        .map(|step| (step.note.clone(), step.volume))
+        .collect();
+    assert_eq!(
+        played,
+        [
+            ("C3".to_owned(), 5.0 / 7.0),
+            (TIE.to_owned(), 3.0 / 7.0),
+            (TIE.to_owned(), 1.0),
+        ]
+    );
+}
+
+#[test]
+fn a_repeat_after_a_rest_or_on_another_instrument_is_struck_again() {
+    let project = one_phrase_project(&[
+        note(12, 2, 5),
+        Step::default(),
+        note(12, 2, 5),
+        note(12, 3, 5),
+    ]);
+
+    let song = exported(&project).song(&in_game(SONG));
+
+    let notes: Vec<String> = song.played_steps(0, 0)[..4]
+        .iter()
+        .map(|step| step.note.clone())
+        .collect();
+    assert_eq!(notes, ["C3", REST, "C3", "C3"]);
+}
+
+#[test]
+fn a_slide_to_volume_0_after_a_sounding_step_glides_at_the_previous_volume() {
+    let project = one_phrase_project(&[note(12, 2, 5), slide(19, 2, 0)]);
+
+    let song = exported(&project).song(&in_game(SONG));
+
+    let step = &song.phrase_at(0, 0).unwrap().steps[1];
+    assert_eq!(step.note, "G3");
+    assert_eq!(step.commands, ["PSL06"]);
+    assert_eq!(song.played_steps(0, 0)[1].volume, 5.0 / 7.0);
+}
+
+#[test]
+fn a_slide_to_volume_0_after_a_silent_step_stays_a_rest() {
+    let project = one_phrase_project(&[
+        note(12, 2, 5),
+        Step::default(),
+        slide(19, 2, 0),
+        note(12, 2, 5),
+        slide(19, 2, 0),
+        slide(21, 2, 0),
+    ]);
+
+    let song = exported(&project).song(&in_game(SONG));
+
+    let notes: Vec<String> = song.played_steps(0, 0)[..6]
+        .iter()
+        .map(|step| step.note.clone())
+        .collect();
+    assert_eq!(notes, ["C3", REST, REST, "C3", "G3", REST]);
+}
+
+#[test]
+fn a_slide_to_volume_0_on_the_held_pitch_is_a_tie_at_the_previous_volume() {
+    let project = one_phrase_project(&[note(12, 2, 5), slide(12, 2, 0)]);
+
+    let song = exported(&project).song(&in_game(SONG));
+
+    let step = &song.phrase_at(0, 0).unwrap().steps[1];
+    assert_eq!(step.note, TIE);
+    assert_eq!(step.commands, Vec::<String>::new());
+    assert_eq!(song.played_steps(0, 0)[1].volume, 5.0 / 7.0);
 }

@@ -66,15 +66,16 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
             &names::tune_list_name(prefix),
             tune_list::tune_list(&listed, &written.tune_rows),
         ));
+        losses.extend(losses::song_losses(project, &tunes));
+        losses.extend(losses::stand_in_losses(project, &written.instruments));
+        losses.extend(losses::tune_list_losses(&listed));
         instruments.extend(written.instruments.into_iter().map(|instrument| {
             NekomataFile::new(
                 INSTRUMENTS_FOLDER,
-                &names::instrument_file_name(prefix, instrument),
-                instruments::instrument_file(instrument),
+                &names::instrument_file_name(prefix, project, instrument),
+                instruments::instrument_file(project, instrument),
             )
         }));
-        losses.extend(losses::song_losses(project, &tunes));
-        losses.extend(losses::tune_list_losses(&listed));
     }
     Ok(NekomataExported {
         songs,
