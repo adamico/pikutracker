@@ -60,14 +60,16 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
     let mut losses = Vec::new();
     if !tunes.is_empty() {
         let written = song::nekomata_song(project, &tunes, prefix);
+        let listed = tune_list::listed_tunes(project, &tunes);
         songs.push(NekomataFile::new(SONGS_FOLDER, prefix, written.contents));
         songs.push(NekomataFile::new(
             SONGS_FOLDER,
             &names::tune_list_name(prefix),
-            tune_list::tune_list(project, &tunes, &written.tune_rows),
+            tune_list::tune_list(&listed, &written.tune_rows),
         ));
         losses.extend(losses::song_losses(project, &tunes));
         losses.extend(losses::stand_in_losses(project, &written.instruments));
+        losses.extend(losses::tune_list_losses(&listed));
         instruments.extend(written.instruments.into_iter().map(|instrument| {
             NekomataFile::new(
                 INSTRUMENTS_FOLDER,
