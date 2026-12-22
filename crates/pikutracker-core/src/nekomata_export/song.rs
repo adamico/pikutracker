@@ -1,9 +1,10 @@
 use super::instruments;
 use super::lua::{Lua, plain_data_file};
 use super::names::{instrument_file_name, phrase_name};
+use super::row_marks;
 use super::steps;
 use super::timing::Tempo;
-use crate::project::{PhraseId, Project, TRACKS, Tune};
+use crate::project::{PhraseId, Project, SongRowMarks, TRACKS, Tune};
 use std::collections::{BTreeMap, BTreeSet};
 
 const HEADER: &str =
@@ -18,13 +19,26 @@ pub(super) struct WrittenSong {
 
 type Cells = [Option<PhraseId>; TRACKS];
 
-fn nekomata_rows(project: &Project, tunes: &[Tune]) -> (Vec<Cells>, Vec<usize>) {
+struct NekomataRows {
+    cells: Vec<Cells>,
+    marks: Vec<SongRowMarks>,
+    tune_rows: Vec<usize>,
+}
+
+fn nekomata_rows(project: &Project, tunes: &[Tune]) -> NekomataRows {
     let mut rows = Vec::new();
+    let mut marks = Vec::new();
     let mut tune_rows = Vec::new();
     for tune in tunes {
         tune_rows.push(rows.len());
         for song_row in tune.rows() {
-            for chain_row in project.played_chain_rows(song_row) {
+            let chain_rows: Vec<usize> = project.played_chain_rows(song_row).collect();
+            marks.extend(row_marks::of_chain_rows(
+                project,
+                song_row,
+                chain_rows.len(),
+            ));
+            for chain_row in chain_rows {
                 rows.push(std::array::from_fn(|track| {
                     project
                         .chain_row_entry(song_row, track, chain_row)
@@ -33,20 +47,29 @@ fn nekomata_rows(project: &Project, tunes: &[Tune]) -> (Vec<Cells>, Vec<usize>) 
             }
         }
     }
-    (rows, tune_rows)
+    NekomataRows {
+        cells: rows,
+        marks,
+        tune_rows,
+    }
 }
 
-fn row_lua(cells: &Cells) -> Lua {
+fn row_lua(cells: &Cells, marks: SongRowMarks) -> Lua {
     Lua::list(
         cells
             .iter()
             .map(|cell| cell.map_or(Lua::Bool(false), |phrase| Lua::text(phrase_name(phrase))))
             .collect(),
     )
+    .with_fields(row_marks::lua_fields(marks))
 }
 
 pub(super) fn nekomata_song(project: &Project, tunes: &[Tune], prefix: &str) -> WrittenSong {
-    let (rows, tune_rows) = nekomata_rows(project, tunes);
+    let NekomataRows {
+        cells: rows,
+        marks,
+        tune_rows,
+    } = nekomata_rows(project, tunes);
     let placed = || rows.iter().flatten().flatten().copied();
     let tempo = Tempo::for_steps_played(placed().map(|phrase| {
         let phrase = project.phrase(phrase);
@@ -86,7 +109,15 @@ pub(super) fn nekomata_song(project: &Project, tunes: &[Tune], prefix: &str) -> 
         ("instruments", Lua::fields(instrument_links)),
         ("phrases", Lua::fields(phrases)),
         ("chains", Lua::fields(chains)),
-        ("rows", Lua::list(rows.iter().map(row_lua).collect())),
+        (
+            "rows",
+            Lua::list(
+                rows.iter()
+                    .zip(&marks)
+                    .map(|(cells, &marks)| row_lua(cells, marks))
+                    .collect(),
+            ),
+        ),
     ]);
     WrittenSong {
         contents: plain_data_file(HEADER, &song),

@@ -1,6 +1,7 @@
 mod instruments;
 mod lua;
 mod names;
+mod row_marks;
 mod song;
 mod steps;
 mod timing;
