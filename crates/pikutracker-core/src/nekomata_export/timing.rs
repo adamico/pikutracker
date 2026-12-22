@@ -39,9 +39,18 @@ impl Tempo {
             / (STEPS_PER_BEAT_AT_THE_COMMON_SPEED * f64::from(self.common_speed))
     }
 
-    pub(super) fn steps_per_beat(self, speed: u8) -> f64 {
-        STEPS_PER_BEAT_AT_THE_COMMON_SPEED * f64::from(self.common_speed) / f64::from(speed)
+    pub(super) fn steps_per_beat(self, ticks_per_step: u32) -> f64 {
+        STEPS_PER_BEAT_AT_THE_COMMON_SPEED * f64::from(self.common_speed)
+            / f64::from(ticks_per_step)
     }
+}
+
+pub(super) fn whole_steps(ticks: u32, speed: u8) -> usize {
+    (ticks / u32::from(speed)) as usize
+}
+
+pub(super) fn steps_started(ticks: u32, speed: u8) -> usize {
+    ticks.div_ceil(u32::from(speed)) as usize
 }
 
 fn steps_played<'a>(
@@ -61,7 +70,7 @@ fn steps_played<'a>(
                         let phrase = project.phrase(entry.phrase());
                         let speed = phrase.speed();
                         let steps = if phrase.loops() {
-                            row_ticks.div_ceil(u32::from(speed)) as usize
+                            steps_started(row_ticks, speed)
                         } else {
                             phrase.length()
                         };

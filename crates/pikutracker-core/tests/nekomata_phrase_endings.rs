@@ -196,3 +196,20 @@ fn a_last_step_with_an_effect_still_ends_the_phrase() {
         "{last:?}"
     );
 }
+
+#[test]
+fn a_looping_phrase_whose_first_step_outlasts_its_chain_row_never_lengthens_the_row() {
+    let mut project = project_playing(&[(0, &[]), (1, &[])], &[[Some(0), Some(1), None, None]]);
+    row_of_a_looping_phrase_beside(&mut project, 16);
+    project.phrase_mut(PhraseId::new(1)).set_speed(1);
+
+    let song = exported(&project).song(&in_game(SONG));
+
+    let seconds_of_row_0 = song.row_beats(0) * 60.0 / song.bpm;
+    let six_ticks = 6.0 / (22_050.0 / 183.0);
+    assert!(
+        (seconds_of_row_0 - six_ticks).abs() < 1e-9,
+        "{seconds_of_row_0} != {six_ticks}"
+    );
+    assert_eq!(song.notes_played_in_row(0, 0), ["C3"]);
+}

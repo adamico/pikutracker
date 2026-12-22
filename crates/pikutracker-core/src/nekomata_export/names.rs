@@ -1,9 +1,11 @@
 use super::instruments;
+use super::song::Cut;
 use crate::project::{PhraseId, Project};
 
 const TUNE_LIST_SUFFIX: &str = "_tunes";
 const SAFE_STAND_IN: char = '_';
-const CUT_INFIX: &str = "_c";
+const CUT_TO_STEPS_INFIX: &str = "_c";
+const CUT_TO_TICKS_INFIX: &str = "_t";
 const TRANSPOSED_UP_INFIX: &str = "_p";
 const TRANSPOSED_DOWN_INFIX: &str = "_m";
 const FALLBACK_CHAIN_PREFIX: &str = "x";
@@ -39,10 +41,11 @@ pub(super) fn phrase_name(phrase: PhraseId) -> String {
     format!("p{:02x}", phrase.number())
 }
 
-pub(super) fn phrase_copy_name(phrase: PhraseId, cut: Option<usize>) -> String {
+pub(super) fn phrase_copy_name(phrase: PhraseId, cut: Option<Cut>) -> String {
     let name = phrase_name(phrase);
     match cut {
-        Some(steps) => format!("{name}{CUT_INFIX}{steps}"),
+        Some(Cut::ToSteps(steps)) => format!("{name}{CUT_TO_STEPS_INFIX}{steps}"),
+        Some(Cut::ToTicks(ticks)) => format!("{name}{CUT_TO_TICKS_INFIX}{ticks}"),
         None => name,
     }
 }

@@ -3,7 +3,7 @@ use super::lua::{Lua, plain_data_file};
 use super::names::{chain_name, fallback_chain_name, instrument_file_name, phrase_copy_name};
 use super::row_marks;
 use super::steps::{self, Ending};
-use super::timing::Tempo;
+use super::timing::{Tempo, whole_steps};
 use crate::project::{PhraseId, Project, SongRowMarks, TRACKS, Tune};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -18,18 +18,25 @@ pub(super) struct WrittenSong {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Cut {
+    ToSteps(usize),
+    ToTicks(u32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct PhraseCopy {
     phrase: PhraseId,
-    cut: Option<usize>,
+    cut: Option<Cut>,
 }
 
 impl PhraseCopy {
     fn in_chain_row(project: &Project, phrase: PhraseId, row_ticks: u32) -> Self {
         let played = project.phrase(phrase);
-        let cut = (played.loops() && played.ticks() > row_ticks).then(|| {
-            let steps = row_ticks / u32::from(played.speed());
-            (steps as usize).max(1)
-        });
+        let cut = (played.loops() && played.ticks() > row_ticks)
+            .then(|| match whole_steps(row_ticks, played.speed()) {
+                0 => Cut::ToTicks(row_ticks),
+                steps => Cut::ToSteps(steps),
+            });
         Self { phrase, cut }
     }
 
@@ -39,11 +46,13 @@ impl PhraseCopy {
 
     fn written(self, project: &Project, tempo: Tempo) -> steps::WrittenPhrase {
         let phrase = project.phrase(self.phrase);
-        let (length, ending) = match self.cut {
-            Some(steps) => (steps, Ending::Silence),
-            None => (phrase.length(), Ending::of(phrase)),
+        let steps_per_beat = tempo.steps_per_beat(u32::from(phrase.speed()));
+        let (length, steps_per_beat, ending) = match self.cut {
+            Some(Cut::ToSteps(steps)) => (steps, steps_per_beat, Ending::Silence),
+            Some(Cut::ToTicks(ticks)) => (1, tempo.steps_per_beat(ticks), Ending::Silence),
+            None => (phrase.length(), steps_per_beat, Ending::of(phrase)),
         };
-        steps::phrase(phrase, length, tempo.steps_per_beat(phrase.speed()), ending)
+        steps::phrase(phrase, length, steps_per_beat, ending)
     }
 }
 
