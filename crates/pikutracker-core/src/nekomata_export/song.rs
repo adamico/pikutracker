@@ -76,7 +76,7 @@ pub(super) fn nekomata_song(project: &Project, tunes: &[Tune], prefix: &str) -> 
         .map(|&instrument| {
             let module = format!(
                 "{INSTRUMENT_MODULE}.{}",
-                instrument_file_name(prefix, instrument)
+                instrument_file_name(prefix, project, instrument)
             );
             (instruments::key(instrument), Lua::Require(module))
         })

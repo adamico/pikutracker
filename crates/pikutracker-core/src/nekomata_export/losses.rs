@@ -1,4 +1,5 @@
-use crate::picotron_export::{LossPlace, filter_names};
+use super::instruments::{is_custom, stand_in};
+use crate::picotron_export::{BUILT_IN_INSTRUMENTS, LossPlace, filter_names};
 use crate::project::{ChainRowPlace, PhraseId, Project, SongPlace, TRACKS, Tune};
 use std::collections::BTreeSet;
 use std::fmt;
@@ -10,14 +11,11 @@ pub enum NekomataLoss {
         filter: &'static str,
         first_play: LossPlace,
     },
-}
-
-impl NekomataLoss {
-    pub const fn place(&self) -> LossPlace {
-        match self {
-            Self::Filter { first_play, .. } => *first_play,
-        }
-    }
+    CustomInstrument {
+        instrument: u8,
+        name: Option<String>,
+        stand_in: u8,
+    },
 }
 
 impl fmt::Display for NekomataLoss {
@@ -25,6 +23,23 @@ impl fmt::Display for NekomataLoss {
         match self {
             Self::Filter { phrase, filter, .. } => {
                 write!(formatter, "PHRASE {:02X} LOSES {filter}", phrase.number())
+            }
+            Self::CustomInstrument {
+                instrument,
+                name,
+                stand_in,
+            } => {
+                write!(formatter, "INSTRUMENT {instrument:X} ")?;
+                if let Some(name) = name {
+                    write!(formatter, "{name} ")?;
+                }
+                write!(
+                    formatter,
+                    "IS A {} STAND-IN",
+                    BUILT_IN_INSTRUMENTS[usize::from(*stand_in)]
+                        .name
+                        .to_uppercase()
+                )
             }
         }
     }
@@ -68,6 +83,21 @@ pub(super) fn song_losses(project: &Project, tunes: &[Tune]) -> Vec<NekomataLoss
                     filter,
                     first_play: LossPlace::Song(place),
                 })
+        })
+        .collect()
+}
+
+pub(super) fn stand_in_losses(project: &Project, instruments: &BTreeSet<u8>) -> Vec<NekomataLoss> {
+    instruments
+        .iter()
+        .copied()
+        .filter(|&instrument| is_custom(instrument))
+        .map(|instrument| NekomataLoss::CustomInstrument {
+            instrument,
+            name: project
+                .custom_instrument(instrument)
+                .and_then(|custom| custom.name.clone()),
+            stand_in: stand_in(project, instrument),
         })
         .collect()
 }

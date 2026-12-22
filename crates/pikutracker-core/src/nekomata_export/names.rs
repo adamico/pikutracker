@@ -1,5 +1,5 @@
 use super::instruments;
-use crate::project::PhraseId;
+use crate::project::{PhraseId, Project};
 
 const TUNE_LIST_SUFFIX: &str = "_tunes";
 const SAFE_STAND_IN: char = '_';
@@ -22,8 +22,8 @@ pub(super) fn tune_list_name(prefix: &str) -> String {
     format!("{prefix}{TUNE_LIST_SUFFIX}")
 }
 
-pub(super) fn instrument_file_name(prefix: &str, instrument: u8) -> String {
-    format!("{prefix}_{}", instruments::key(instrument))
+pub(super) fn instrument_file_name(prefix: &str, project: &Project, instrument: u8) -> String {
+    format!("{prefix}_{}", instruments::file_key(project, instrument))
 }
 
 pub(super) fn phrase_name(phrase: PhraseId) -> String {
