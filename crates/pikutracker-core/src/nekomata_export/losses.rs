@@ -1,3 +1,4 @@
+use super::effects::lost_arpeggios;
 use super::instruments::{is_custom, stand_in};
 use super::tune_list::ListedTune;
 use crate::picotron_export::{BUILT_IN_INSTRUMENTS, LossPlace, filter_names};
@@ -17,6 +18,11 @@ pub enum NekomataLoss {
         name: Option<String>,
         stand_in: u8,
     },
+    Arpeggio {
+        phrase: PhraseId,
+        step: usize,
+        first_play: LossPlace,
+    },
     TuneSuffixed {
         tune: usize,
         first_row: usize,
@@ -31,6 +37,11 @@ impl fmt::Display for NekomataLoss {
             Self::Filter { phrase, filter, .. } => {
                 write!(formatter, "PHRASE {:02X} LOSES {filter}", phrase.number())
             }
+            Self::Arpeggio { phrase, step, .. } => write!(
+                formatter,
+                "PHRASE {:02X} STEP {step:02X} LOSES ITS ARPEGGIO",
+                phrase.number()
+            ),
             Self::CustomInstrument {
                 instrument,
                 name,
@@ -87,30 +98,46 @@ fn first_plays(project: &Project, tunes: &[Tune]) -> Vec<(PhraseId, SongPlace)> 
     plays
 }
 
-fn filter_losses(project: &Project, phrase: PhraseId, first_play: LossPlace) -> Vec<NekomataLoss> {
-    filter_names(project.phrase(phrase).filters())
+fn phrase_losses(
+    project: &Project,
+    phrase: PhraseId,
+    at_step: impl Fn(usize) -> LossPlace,
+) -> Vec<NekomataLoss> {
+    let filters = filter_names(project.phrase(phrase).filters())
         .into_iter()
         .map(|filter| NekomataLoss::Filter {
             phrase,
             filter,
-            first_play,
-        })
-        .collect()
+            first_play: at_step(0),
+        });
+    let arpeggios = lost_arpeggios(project.phrase(phrase))
+        .into_iter()
+        .map(|step| NekomataLoss::Arpeggio {
+            phrase,
+            step,
+            first_play: at_step(step),
+        });
+    filters.chain(arpeggios).collect()
 }
 
 pub(super) fn song_losses(project: &Project, tunes: &[Tune]) -> Vec<NekomataLoss> {
     first_plays(project, tunes)
         .into_iter()
-        .flat_map(|(phrase, place)| filter_losses(project, phrase, LossPlace::Song(place)))
+        .flat_map(|(phrase, place)| {
+            phrase_losses(project, phrase, |step_index| {
+                LossPlace::Song(SongPlace {
+                    step_index,
+                    ..place
+                })
+            })
+        })
         .collect()
 }
 
 pub(super) fn loose_phrase_losses(project: &Project, phrase: PhraseId) -> Vec<NekomataLoss> {
-    filter_losses(
-        project,
-        phrase,
-        LossPlace::LoosePhrase(PhraseStep::first(phrase)),
-    )
+    phrase_losses(project, phrase, |step_index| {
+        LossPlace::LoosePhrase(PhraseStep { phrase, step_index })
+    })
 }
 
 pub(super) fn stand_in_losses(project: &Project, instruments: &BTreeSet<u8>) -> Vec<NekomataLoss> {

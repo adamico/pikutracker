@@ -204,3 +204,34 @@ fn a_custom_instrument_only_a_loose_phrase_plays_is_still_a_loss() {
     );
     disk.instrument(&in_game("instruments/song_inst9_bass.lua"));
 }
+
+const ARP_FAST: u8 = 6;
+
+#[test]
+fn a_loose_phrase_arpeggio_that_does_not_fit_one_arp_is_a_loss_that_jumps_to_its_note() {
+    let mut steps = rising(2);
+    steps.extend([12, 16, 19, 24].map(|pitch| Step::new(pitch, 0, 5, ARP_FAST).unwrap()));
+    let project = with_loose_phrase(Project::new(), 7, &steps);
+    let mut disk = Disk::nekomata_project();
+    let mut app = opened(&project, "song.ptrk", &mut disk);
+    nekomata_export_into(&mut app, &mut disk, GAME);
+
+    assert_eq!(
+        log_items(&mut app),
+        ["PHRASE 07 STEP 02 LOSES ITS ARPEGGIO ENTER GO TO NOTE"]
+    );
+    app.apply(Action::FocusNext);
+    app.apply(Action::Confirm);
+    assert_eq!(app.key_context(), KeyContext::PhrasePitch);
+    assert!(
+        pane_text(&app, layout::PHRASE, 0).starts_with("PHRASE 07"),
+        "{}",
+        pane_text(&app, layout::PHRASE, 0)
+    );
+    app.apply(Action::PianoKey(0));
+    let phrase = app.project().phrase(PhraseId::new(7));
+    let changed: Vec<usize> = (0..steps.len())
+        .filter(|&index| phrase.step(index) != steps[index])
+        .collect();
+    assert_eq!(changed, [2]);
+}

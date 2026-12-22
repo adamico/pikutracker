@@ -1,3 +1,4 @@
+mod effects;
 mod instruments;
 mod losses;
 mod lua;
