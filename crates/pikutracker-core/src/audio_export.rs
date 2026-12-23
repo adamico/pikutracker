@@ -1,6 +1,6 @@
 mod ogg;
 
-use crate::player::{AudioRequest, PlayId, PlayTarget, Player};
+use crate::player::{AudioRequest, PlayId, PlayTarget, Player, step_samples};
 use crate::project::{Phrase, PhraseId, Project, SONG_ROWS, SongRowMarks, TRACKS, Tune};
 use crate::synth::SAMPLES_PER_TICK;
 use std::ops::Range;
@@ -83,13 +83,13 @@ fn played_straight_through(project: &Project, tune: Tune) -> Project {
 }
 
 fn tune_loop_samples(project: &Project, tune: Tune) -> Option<Range<usize>> {
-    let loop_row = project.song_row_after(tune.last_row())?;
-    let start = rows_samples(project, tune.first_row()..loop_row);
+    let row_looped_to = project.song_row_after(tune.last_row())?;
+    let start = rows_samples(project, tune.first_row()..row_looped_to);
     Some(start..rows_samples(project, tune.rows()))
 }
 
 fn phrase_loop_samples(phrase: &Phrase) -> Option<Range<usize>> {
-    let step_samples = ticks_samples(u32::from(phrase.speed()));
+    let step_samples = step_samples(phrase);
     let steps = phrase.phrase_loop()?;
     Some(steps.start * step_samples..steps.end * step_samples)
 }

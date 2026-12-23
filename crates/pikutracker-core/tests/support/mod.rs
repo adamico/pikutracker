@@ -299,11 +299,15 @@ pub fn play_along(app: &mut App, player: &mut Player, samples: usize) -> Vec<f32
 }
 
 pub fn render_song(project: Project, samples: usize) -> Vec<f32> {
+    render_play(project, PlayTarget::Song { from_row: 0 }, samples)
+}
+
+pub fn render_play(project: Project, target: PlayTarget, samples: usize) -> Vec<f32> {
     let mut player = Player::new();
     player.handle(AudioRequest::Play {
         play: PlayId::FIRST,
         project: Arc::new(project),
-        target: PlayTarget::Song { from_row: 0 },
+        target,
     });
     player.render(samples)
 }

@@ -5,27 +5,11 @@ mod support;
 use nekomata_support::plain_data::{self, Value};
 use nekomata_support::song::NekomataSong;
 use nekomata_support::{Disk, exported, in_game};
-use picotron_support::{mark, note};
-use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, SongRowMarks};
+use picotron_support::{LOOP_BACK, LOOP_START, STOP, mark, note};
+use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project};
 
 const SONG: &str = "songs/song.lua";
 const TUNES: &str = "song_tunes.lua";
-
-const LOOP_START: SongRowMarks = SongRowMarks {
-    loop_start: true,
-    loop_back: false,
-    stop: false,
-};
-const LOOP_BACK: SongRowMarks = SongRowMarks {
-    loop_start: false,
-    loop_back: true,
-    stop: false,
-};
-const STOP: SongRowMarks = SongRowMarks {
-    loop_start: false,
-    loop_back: false,
-    stop: true,
-};
 
 fn song_rows_of_two_chain_rows(playing: &[bool]) -> Project {
     let mut project = Project::new();

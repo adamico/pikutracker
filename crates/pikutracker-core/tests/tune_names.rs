@@ -2,19 +2,14 @@ mod picotron_support;
 mod support;
 
 use picotron_support::{
-    CART_NAME, mark, music_files, new_picotron_cart, note, picotron_export, project_playing,
+    CART_NAME, STOP, mark, music_files, new_picotron_cart, note, picotron_export, project_playing,
     with_target,
 };
 use pikutracker_core::app::{Action, App, Direction, layout};
-use pikutracker_core::project::{ChainId, Project, SongRowMarks};
+use pikutracker_core::project::{ChainId, Project};
 use support::{apply, status_line};
 
 const DOWN: Action = Action::Move(Direction::Down);
-const STOP: SongRowMarks = SongRowMarks {
-    loop_start: false,
-    loop_back: false,
-    stop: true,
-};
 
 fn two_tunes() -> Project {
     let mut project = project_playing(

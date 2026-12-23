@@ -6,9 +6,9 @@ use c64_support::{
     KEYOFF, REST, SONG_NAME, TEMPO, THIS_VOICE_ONLY, VOICES, c64_export_requests, exported_in_app,
     exported_song, log_items, row, with_c64_target,
 };
-use picotron_support::{mark, note, project_playing};
+use picotron_support::{LOOP_BACK, LOOP_START, STOP, mark, note, project_playing};
 use pikutracker_core::app::App;
-use pikutracker_core::project::{PhraseId, Project, SongRowMarks};
+use pikutracker_core::project::{PhraseId, Project};
 use support::status_line;
 
 fn refused(project: Project) -> App {
@@ -138,22 +138,6 @@ fn restarts(song: &c64_support::GoatSong, subtune: usize) -> Vec<u8> {
         .map(|orderlist| orderlist.restart)
         .collect()
 }
-
-const LOOP_START: SongRowMarks = SongRowMarks {
-    loop_start: true,
-    loop_back: false,
-    stop: false,
-};
-const LOOP_BACK: SongRowMarks = SongRowMarks {
-    loop_start: false,
-    loop_back: true,
-    stop: false,
-};
-const STOP: SongRowMarks = SongRowMarks {
-    loop_start: false,
-    loop_back: false,
-    stop: true,
-};
 
 #[test]
 fn each_tune_is_one_subtune_in_song_order() {

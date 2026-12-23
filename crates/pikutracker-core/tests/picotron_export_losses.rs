@@ -2,15 +2,15 @@ mod picotron_support;
 mod support;
 
 use picotron_support::{
-    CART_NAME, MUSIC_FILE, exported, in_folder, music_image, new_picotron_cart, note,
-    picotron_export, picotron_export_requests, project_playing, with_target,
+    CART_NAME, LOOP_BACK, MUSIC_FILE, STOP, exported, in_folder, music_image, new_picotron_cart,
+    note, picotron_export, picotron_export_requests, project_playing, with_target,
 };
 use pikutracker_core::app::{
     Action, App, Direction, FileRequest, FileResponse, KeyContext, layout,
 };
 use pikutracker_core::project::{
     ChainId, Claim, CustomInstrument, Filters, InstrumentSound, PhraseId, Project, SfxInstrument,
-    SongRowMarks, Step, TargetCart, WaveformInstrument,
+    Step, TargetCart, WaveformInstrument,
 };
 use support::{HEADER, M8_STYLE, launched, pane_text, status_line};
 
@@ -543,13 +543,7 @@ fn a_loss_in_several_tunes_is_listed_once_with_instruments_first() {
         &[(0, &[note(12, 0, 5)]), (1, &[note(14, 9, 5)])],
         &[[Some(0), None, None, None], [Some(0), Some(1), None, None]],
     );
-    project.set_song_row_marks(
-        0,
-        SongRowMarks {
-            stop: true,
-            ..SongRowMarks::default()
-        },
-    );
+    project.set_song_row_marks(0, STOP);
     project.set_custom_instrument(9, named("BASS"));
     project
         .phrase_mut(PhraseId::new(0))
@@ -584,13 +578,7 @@ fn two_tunes_needing_65_sfx_and_patterns() -> Project {
         .collect();
     let song: Vec<[Option<u8>; 4]> = (0..65u8).map(|row| [Some(row), None, None, None]).collect();
     let mut project = project_playing(&phrases, &song);
-    project.set_song_row_marks(
-        31,
-        SongRowMarks {
-            stop: true,
-            ..SongRowMarks::default()
-        },
-    );
+    project.set_song_row_marks(31, STOP);
     project
 }
 
@@ -774,13 +762,7 @@ fn a_new_pitch_or_the_end_of_the_tune_after_a_chain_row_loses_nothing() {
 fn a_note_held_across_a_loop_back_loses_restart() {
     let held = [bass(24), bass(24)];
     let mut project = playing_plain_bass(&[(0, &held)], &[[Some(0), None, None, None]]);
-    project.set_song_row_marks(
-        0,
-        SongRowMarks {
-            loop_back: true,
-            ..SongRowMarks::default()
-        },
-    );
+    project.set_song_row_marks(0, LOOP_BACK);
 
     let app = exported_in_app(project);
 
@@ -879,13 +861,7 @@ fn restart_lost_in_a_later_tune_joins_the_instruments_one_loss() {
             [Some(0), None, None, None],
         ],
     );
-    project.set_song_row_marks(
-        0,
-        SongRowMarks {
-            stop: true,
-            ..SongRowMarks::default()
-        },
-    );
+    project.set_song_row_marks(0, STOP);
     project.set_custom_instrument(
         BASS,
         sfx_named(

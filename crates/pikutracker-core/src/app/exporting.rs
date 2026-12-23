@@ -4,7 +4,7 @@ use super::file_conversations::Asked;
 use super::files::{Accepted, FileRequest, OVERWRITE, shown_name};
 use super::key_hints::{ExportFailureHints, export_failure_hints};
 use super::messages::{Location, LogItem, Report, Severity};
-use crate::cart::{Cart, Slots};
+use crate::cart::{Cart, SLOTS, Slots};
 use crate::export::{self, ExportFailure, Exported};
 use crate::project::{ChainRowPlace, Claim, SongPlace};
 use crate::wording::counted;
@@ -70,7 +70,7 @@ fn failure_hint(failure: ExportFailure, hints: &ExportFailureHints) -> Option<&s
     }
 }
 
-pub(super) fn failure_item(failure: ExportFailure, hints: &ExportFailureHints) -> LogItem {
+fn failure_item(failure: ExportFailure, hints: &ExportFailureHints) -> LogItem {
     let mut item = LogItem::new(Severity::Failure, failure.to_string());
     if let Some(hint) = failure_hint(failure, hints) {
         item = item.with_hint(hint);
@@ -79,6 +79,28 @@ pub(super) fn failure_item(failure: ExportFailure, hints: &ExportFailureHints) -
         Some(location) => item.in_place(location),
         None => item,
     }
+}
+
+fn refusal_item(failure: ExportFailure, hints: &ExportFailureHints) -> LogItem {
+    let too_big = |needed: usize, what: &str| {
+        LogItem::new(
+            Severity::Failure,
+            format!("THE SONG NEEDS {needed} {what}, A CART HOLDS {SLOTS}"),
+        )
+    };
+    match failure {
+        ExportFailure::TooFewSfx { needed, .. } => too_big(needed, "SFX"),
+        ExportFailure::TooFewPatterns { needed, .. } => too_big(needed, "PATTERNS"),
+        _ => failure_item(failure, hints),
+    }
+}
+
+pub(super) fn refusal_report(failures: &[ExportFailure], hints: &ExportFailureHints) -> Report {
+    let items = failures
+        .iter()
+        .map(|&failure| refusal_item(failure, hints))
+        .collect();
+    Report::failure(failure_summary(failures.len())).with_items(items)
 }
 
 fn still_claimed(slots: Slots, claim: &Claim) -> Slots {

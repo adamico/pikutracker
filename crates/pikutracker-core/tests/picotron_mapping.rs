@@ -1,6 +1,8 @@
 mod picotron_support;
 
-use picotron_support::{MUSIC_FILE, exported, mark, music_image, note, project_playing};
+use picotron_support::{
+    LOOP_BACK, LOOP_START, MUSIC_FILE, STOP, exported, mark, music_image, note, project_playing,
+};
 use pikutracker_core::picotron_cart::{MusicImage, PicotronRow, PicotronTrack};
 use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, SongRowMarks, Step};
 
@@ -220,22 +222,6 @@ fn marked(song_rows: usize, marks: &[(usize, SongRowMarks)]) -> MusicImage {
     }
     image(project)
 }
-
-const LOOP_START: SongRowMarks = SongRowMarks {
-    loop_start: true,
-    loop_back: false,
-    stop: false,
-};
-const LOOP_BACK: SongRowMarks = SongRowMarks {
-    loop_start: false,
-    loop_back: true,
-    stop: false,
-};
-const STOP: SongRowMarks = SongRowMarks {
-    loop_start: false,
-    loop_back: false,
-    stop: true,
-};
 
 #[test]
 fn loop_start_and_loop_back_marks_become_flow_bits_0x1_and_0x2() {

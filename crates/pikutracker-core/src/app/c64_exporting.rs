@@ -1,11 +1,11 @@
 use super::App;
-use super::exporting::failure_summary;
+use super::exporting::{failure_summary, refusal_report};
 use super::file_conversations::Asked;
 use super::files::{Accepted, EXISTS, FileRequest, OVERWRITE, cannot_use, shown_name};
 use super::key_hints::{LossHints, export_failure_hints, loss_hints};
 use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
-use super::picotron_exporting::{counted_losses, refusal_report};
+use super::picotron_exporting::counted_losses;
 use crate::c64_export::{
     self, C64ExportError, C64Exported, C64Loss, C64Overflow, c64_target_hash, is_goattracker_song,
 };

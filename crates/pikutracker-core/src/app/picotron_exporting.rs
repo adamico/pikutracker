@@ -1,12 +1,10 @@
 use super::App;
-use super::exporting::{LOCATE, failure_item, failure_summary};
+use super::exporting::{LOCATE, failure_summary, refusal_report};
 use super::file_conversations::Asked;
 use super::files::{Accepted, FileRequest, OVERWRITE, cannot_use, shown_name};
 use super::key_hints::{ExportFailureHints, LossHints, export_failure_hints, loss_hints};
 use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
-use crate::cart::SLOTS;
-use crate::export::ExportFailure;
 use crate::picotron_cart::PicotronCart;
 use crate::picotron_export::{
     self, LossPlace, NotOwnedFile, PicotronExportError, PicotronExported, PicotronLoss, WrittenFor,
@@ -50,28 +48,6 @@ fn not_owned_report(files: &[NotOwnedFile], hints: &ExportFailureHints) -> Repor
         })
         .collect();
     Report::failure(failure_summary(files.len())).with_items(items)
-}
-
-fn refusal_item(failure: ExportFailure, hints: &ExportFailureHints) -> LogItem {
-    let too_big = |needed: usize, what: &str| {
-        LogItem::new(
-            Severity::Failure,
-            format!("THE SONG NEEDS {needed} {what}, A CART HOLDS {SLOTS}"),
-        )
-    };
-    match failure {
-        ExportFailure::TooFewSfx { needed, .. } => too_big(needed, "SFX"),
-        ExportFailure::TooFewPatterns { needed, .. } => too_big(needed, "PATTERNS"),
-        _ => failure_item(failure, hints),
-    }
-}
-
-pub(super) fn refusal_report(failures: &[ExportFailure], hints: &ExportFailureHints) -> Report {
-    let items = failures
-        .iter()
-        .map(|&failure| refusal_item(failure, hints))
-        .collect();
-    Report::failure(failure_summary(failures.len())).with_items(items)
 }
 
 fn loss_item(loss: &PicotronLoss, hints: &LossHints) -> LogItem {

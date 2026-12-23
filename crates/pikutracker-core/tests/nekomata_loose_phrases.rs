@@ -5,7 +5,7 @@ mod support;
 use nekomata_support::{
     Disk, GAME, PICO8_TICKS_PER_SECOND, exported, in_game, log_items, nekomata_export_into, opened,
 };
-use picotron_support::{note, project_playing};
+use picotron_support::{fill_steps, note, project_playing};
 use pikutracker_core::app::{Action, KeyContext, layout};
 use pikutracker_core::project::{
     CustomInstrument, InstrumentSound, PhraseId, Project, Step, WaveformInstrument,
@@ -19,9 +19,7 @@ const BASS: u8 = 9;
 fn with_loose_phrase(mut project: Project, id: u8, steps: &[Step]) -> Project {
     let phrase = project.phrase_mut(PhraseId::new(id));
     phrase.set_length(steps.len() as i32);
-    for (index, step) in steps.iter().enumerate() {
-        *phrase.step_mut(index) = *step;
-    }
+    fill_steps(phrase, steps);
     project
 }
 

@@ -2,31 +2,15 @@ mod picotron_support;
 mod support;
 
 use picotron_support::{
-    CART_NAME, PICOTUNES, exported, is_set, mark, music_files, music_image, new_picotron_cart,
-    note, picotron_export, played_rows, playing_patterns, playing_tracks, plays, project_playing,
-    with_target,
+    CART_NAME, LOOP_BACK, LOOP_START, PICOTUNES, STOP, exported, is_set, mark, music_files,
+    music_image, new_picotron_cart, note, picotron_export, played_rows, playing_patterns,
+    playing_tracks, plays, project_playing, with_target,
 };
 use pikutracker_core::cart::Cart;
 use pikutracker_core::cart_import::import;
 use pikutracker_core::picotron_cart::MusicImage;
-use pikutracker_core::project::{Project, SongRowMarks, Tune};
+use pikutracker_core::project::{Project, Tune};
 use support::status_line;
-
-const STOP: SongRowMarks = SongRowMarks {
-    loop_start: false,
-    loop_back: false,
-    stop: true,
-};
-const LOOP_START: SongRowMarks = SongRowMarks {
-    loop_start: true,
-    loop_back: false,
-    stop: false,
-};
-const LOOP_BACK: SongRowMarks = SongRowMarks {
-    loop_start: false,
-    loop_back: true,
-    stop: false,
-};
 
 fn first_pitches(image: &MusicImage) -> Vec<u8> {
     playing_patterns(image)

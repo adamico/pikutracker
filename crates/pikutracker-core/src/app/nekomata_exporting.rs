@@ -1,10 +1,11 @@
 use super::App;
+use super::exporting::refusal_report;
 use super::file_conversations::Asked;
 use super::files::{DirectoryEntry, FileRequest, cannot_use, shown_name};
 use super::key_hints::{LossHints, export_failure_hints};
 use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
-use super::picotron_exporting::{counted_losses, loss_location, refusal_report};
+use super::picotron_exporting::{counted_losses, loss_location};
 use crate::nekomata_export::{
     self, INSTRUMENTS_FOLDER, MAIN_FILE, NekomataExported, NekomataLoss, file_prefix,
 };

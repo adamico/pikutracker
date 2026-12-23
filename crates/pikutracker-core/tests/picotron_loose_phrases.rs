@@ -2,8 +2,8 @@ mod picotron_support;
 mod support;
 
 use picotron_support::{
-    CART_NAME, MUSIC_FILE, exported, exported_into_a_new_picotron_cart, music_files, music_image,
-    new_picotron_cart, note, picotron_export, picotron_export_requests, played_rows,
+    CART_NAME, MUSIC_FILE, exported, exported_into_a_new_picotron_cart, fill_steps, music_files,
+    music_image, new_picotron_cart, note, picotron_export, picotron_export_requests, played_rows,
     project_playing, with_target,
 };
 use pikutracker_core::app::{Action, App, KeyContext, layout};
@@ -17,10 +17,7 @@ use pikutracker_core::project_file;
 use support::{pane_text, status_line};
 
 fn with_loose_phrase(mut project: Project, id: u8, steps: &[Step]) -> Project {
-    let phrase = project.phrase_mut(PhraseId::new(id));
-    for (index, step) in steps.iter().enumerate() {
-        *phrase.step_mut(index) = *step;
-    }
+    fill_steps(project.phrase_mut(PhraseId::new(id)), steps);
     project
 }
 
