@@ -506,9 +506,9 @@ fn refused_both_ways() -> Project {
     project
 }
 
-fn cart_export_log(project: Project) -> Vec<String> {
+fn pico8_export_log(project: Project) -> Vec<String> {
     let mut app = App::with_project(project);
-    app.apply(Action::Export);
+    app.apply(Action::Pico8Export);
     let path = in_folder("game.p8");
     assert_eq!(
         app.take_file_requests(),
@@ -523,8 +523,8 @@ fn cart_export_log(project: Project) -> Vec<String> {
 }
 
 #[test]
-fn a_refused_picotron_export_writes_nothing_and_logs_what_cart_export_logs() {
-    let expected = cart_export_log(refused_both_ways());
+fn a_refused_picotron_export_writes_nothing_and_logs_what_pico8_export_logs() {
+    let expected = pico8_export_log(refused_both_ways());
     let mut app = with_target(refused_both_ways(), CART_NAME);
 
     let requests = picotron_export_requests(&mut app, &new_picotron_cart());
@@ -653,10 +653,10 @@ fn a_song_too_big_for_a_cart_has_no_edit_claim_hint_in_m8_style() {
 }
 
 #[test]
-fn cart_export_still_names_the_claim_for_a_song_too_big_for_it() {
+fn pico8_export_still_names_the_claim_for_a_song_too_big_for_it() {
     let project = claiming_8_slots(two_tunes_needing_65_sfx_and_patterns());
 
-    let log = joined(&cart_export_log(project));
+    let log = joined(&pico8_export_log(project));
 
     assert!(log.contains("NEEDS 65 SFX, THE CLAIM HAS 8"), "{log}");
     assert!(log.contains("NEEDS 65 PATTERNS, THE CLAIM HAS 8"), "{log}");

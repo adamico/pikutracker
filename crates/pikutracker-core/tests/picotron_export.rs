@@ -10,29 +10,13 @@ use pikutracker_core::app::layout;
 use pikutracker_core::app::{
     Action, App, Direction, DirectoryEntry, FileRequest, FileResponse, KeyContext,
 };
-use pikutracker_core::keymap::{KeyHint, Keymap, Preset, Trigger};
+use pikutracker_core::keymap::{KeyHint, Keymap, Preset};
 use pikutracker_core::picotron_cart::{PicotronCart, PicotronRow};
 use pikutracker_core::project::{PhraseId, PicotronTarget, Project};
 use pikutracker_core::project_file;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use support::{pane_text, status_line};
-
-fn key_names(keymap: &Keymap, action: Action) -> Vec<String> {
-    keymap
-        .triggers_for(action, KeyContext::Navigation)
-        .iter()
-        .map(Trigger::to_string)
-        .collect()
-}
-
-#[test]
-fn picotron_export_has_a_key_in_both_presets_beside_cart_export() {
-    for keymap in [Keymap::pc_tracker(), Keymap::m8_style()] {
-        assert_eq!(key_names(&keymap, Action::PicotronExport), ["^SHIFT+E"]);
-        assert_eq!(key_names(&keymap, Action::Export), ["^E"]);
-    }
-}
 
 #[test]
 fn the_picotron_export_hint_names_the_key_rebound_in_config_ron() {
@@ -260,7 +244,7 @@ fn picotron_export_reports_on_the_status_line_and_leaves_undo_alone() {
 }
 
 #[test]
-fn a_refused_picotron_export_writes_nothing_and_lists_cart_exports_failures() {
+fn a_refused_picotron_export_writes_nothing_and_lists_pico8_exports_failures() {
     let mut app = with_target(Project::new(), CART_NAME);
 
     let requests = picotron_export_requests(&mut app, &new_picotron_cart());

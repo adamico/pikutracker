@@ -1,5 +1,6 @@
 pub mod cart_view;
 pub mod chain;
+pub mod export_menu;
 pub mod file_list;
 pub mod help;
 pub mod instrument;
@@ -24,6 +25,7 @@ const CURSOR: Style = Style {
     fg: Colour::Black,
     bg: Colour::Blue,
 };
+const POINTER: Style = Style::fg(Colour::Yellow);
 const CURSOR_BRACKET: Style = Style::fg(Colour::Yellow);
 const SELECTED: Style = Style {
     fg: Colour::Black,
@@ -62,6 +64,13 @@ fn nudged_id(number: Option<u8>, up: bool, coarse: bool) -> u8 {
 
 fn id_text(number: Option<u8>) -> String {
     number.map_or_else(|| "--".to_owned(), |number| format!("{number:02X}"))
+}
+
+fn tail(text: &str, width: usize) -> &str {
+    let extra = text.chars().count().saturating_sub(width);
+    text.char_indices()
+        .nth(extra)
+        .map_or("", |(at, _)| &text[at..])
 }
 
 fn stepped(position: usize, delta: isize, positions: usize) -> usize {

@@ -5,6 +5,7 @@ mod change_speed;
 mod claim_text;
 mod claiming;
 mod edit_target;
+mod export_choosing;
 mod exporting;
 mod file_conversations;
 mod files;
@@ -104,6 +105,7 @@ pub struct App {
     remark: Option<Cow<'static, str>>,
     notice: Option<Notice>,
     overlays: Overlays,
+    last_export_chosen: Option<Action>,
     log: LogPane,
     help_announcement: HelpAnnouncement,
     cart_visits: u32,
@@ -148,6 +150,7 @@ impl App {
             remark: None,
             notice: None,
             overlays: Overlays::default(),
+            last_export_chosen: None,
             log: LogPane::default(),
             help_announcement: HelpAnnouncement::default(),
             cart_visits: 0,
@@ -231,7 +234,7 @@ impl App {
 
     pub fn key_down(&mut self, press: KeyPress, pressed_at: Duration) -> Option<Action> {
         let context = self.key_context();
-        let selecting = self.selection_start.is_some();
+        let selecting = self.selection_start.is_some() && self.overlays.top().is_none();
         self.keyboard
             .key_down(press, context, selecting, pressed_at)
     }
@@ -452,6 +455,10 @@ impl App {
                 self.use_file_list(action);
                 return;
             }
+            Some(Overlay::ExportMenu(_)) => {
+                self.use_export_menu(action);
+                return;
+            }
             Some(Overlay::InstrumentView(_)) => {
                 self.use_instrument_view(action);
                 self.transport.project_changed(&self.project);
@@ -474,7 +481,8 @@ impl App {
             Action::Save => self.save(),
             Action::SaveAs => self.save_as(),
             Action::Import => self.import(),
-            Action::Export => self.export(),
+            Action::ExportMenu => self.open_export_menu(),
+            Action::Pico8Export => self.pico8_export(),
             Action::PicotronExport => self.picotron_export(),
             Action::C64Export => self.c64_export(),
             Action::NekomataExport => self.nekomata_export(),
@@ -896,7 +904,9 @@ impl App {
                     self.multitrack.move_cursor(direction, &timeline);
                     self.show_what_the_multitrack_cursor_points_at(&timeline);
                 }
-                RightSlotView::FileList(_) | RightSlotView::CartView(_) => {}
+                RightSlotView::FileList(_)
+                | RightSlotView::ExportMenu(_)
+                | RightSlotView::CartView(_) => {}
             },
         }
     }
@@ -1012,6 +1022,12 @@ impl App {
         let help_in_the_right_slot = help.filter(|(_, area)| *area == layout::RIGHT_SLOT);
         match (self.overlays.right_slot(), help_in_the_right_slot) {
             (RightSlotView::FileList(list), _) => list.draw(&mut grid, layout::RIGHT_SLOT),
+            (RightSlotView::ExportMenu(menu), _) => menu.draw(
+                &mut grid,
+                layout::RIGHT_SLOT,
+                self.keyboard.keymap(),
+                |export| self.export_target_name(export),
+            ),
             (_, Some((keys, area))) => {
                 panes::help::draw(&mut grid, area, self.keyboard.keymap(), keys);
             }
@@ -1073,7 +1089,9 @@ impl App {
             RightSlotView::FileList(list) if list.purpose().takes_a_name() => {
                 StatusLine::Hints(key_hints::save_list_keys(keymap))
             }
-            RightSlotView::FileList(_) => StatusLine::Hints(key_hints::open_list_keys(keymap)),
+            RightSlotView::FileList(_) | RightSlotView::ExportMenu(_) => {
+                StatusLine::Hints(key_hints::open_list_keys(keymap))
+            }
             _ => StatusLine::Idle {
                 project,
                 unsaved: self.has_unsaved_changes(),

@@ -1,5 +1,5 @@
 use super::c64_exporting::FinishedC64Export;
-use super::exporting::FinishedExport;
+use super::exporting::FinishedPico8Export;
 use super::files::{FileRequest, FileResponse};
 use super::nekomata_exporting::{NekomataWrites, PendingNekomataExport};
 use super::picotron_exporting::FinishedPicotronExport;
@@ -12,8 +12,8 @@ pub(super) enum Asked {
     Opening,
     Importing,
     Saving(Box<Project>),
-    ExportReading,
-    ExportWriting(FinishedExport),
+    Pico8Reading,
+    Pico8Writing(FinishedPico8Export),
     CartViewReading,
     PickingCart,
     MakingCart,

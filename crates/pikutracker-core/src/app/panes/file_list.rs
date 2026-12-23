@@ -1,6 +1,6 @@
-use super::{HEADING, VALUE, draw_title, stepped};
+use super::{HEADING, POINTER, VALUE, draw_title, stepped, tail};
 use crate::app::Direction;
-use crate::app::files::DirectoryEntry;
+use crate::app::files::{DirectoryEntry, last_name};
 use crate::app::importing::{ImportKind, PNG_CART_EXTENSION, TEXT_CART_EXTENSION, import_kind};
 use crate::app::layout::Area;
 use crate::c64_export::GOATTRACKER_SONG_EXTENSION;
@@ -20,7 +20,6 @@ const RECENT_HEADING: &str = "RECENT";
 const USE_THIS_FOLDER: &str = "USE THIS FOLDER";
 
 const FOLDER: Style = Style::fg(Colour::Blue);
-const POINTER: Style = Style::fg(Colour::Yellow);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
@@ -306,8 +305,7 @@ impl FileList {
             row += 1;
             for (index, path) in self.recent_projects.iter().enumerate() {
                 self.draw_pointer(grid, area, row, self.head_rows() + index);
-                let name = path.file_name().unwrap_or(path.as_os_str());
-                grid.put(area.column + 1, row, &name.to_string_lossy(), VALUE);
+                grid.put(area.column + 1, row, &last_name(path), VALUE);
                 row += 1;
             }
         }
@@ -372,11 +370,4 @@ fn parent_of(directory: &Path) -> PathBuf {
             .map_or_else(|| PathBuf::from("."), Path::to_path_buf),
         _ => directory.join(PARENT),
     }
-}
-
-fn tail(text: &str, width: usize) -> &str {
-    let extra = text.chars().count().saturating_sub(width);
-    text.char_indices()
-        .nth(extra)
-        .map_or("", |(at, _)| &text[at..])
 }

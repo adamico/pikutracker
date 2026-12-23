@@ -150,7 +150,7 @@ fn a_range_needing_more_than_64_sfx_or_patterns_compiles() {
 }
 
 #[test]
-fn the_whole_song_compiles_to_what_cart_export_writes() {
+fn the_whole_song_compiles_to_what_pico8_export_writes() {
     let project = three_row_song();
     let claim = Claim {
         sfx: vec![8, 9, 10],

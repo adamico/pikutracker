@@ -127,8 +127,8 @@ fn target(app: &App) -> TargetCart {
     app.project().target_cart().unwrap().clone()
 }
 
-fn export_reading(app: &mut App, contents: Vec<u8>) {
-    app.apply(Action::Export);
+fn pico8_export_reading(app: &mut App, contents: Vec<u8>) {
+    app.apply(Action::Pico8Export);
     assert_eq!(
         app.take_file_requests(),
         [FileRequest::ReadBytes {
@@ -316,12 +316,12 @@ fn a_failed_write_leaves_no_target_cart() {
 }
 
 #[test]
-fn the_first_export_writes_the_claimed_sfx_and_patterns_into_the_new_cart() {
+fn the_first_pico8_export_writes_the_claimed_sfx_and_patterns_into_the_new_cart() {
     let mut app = unsaved_app();
     make_new_cart(&mut app, "tune");
     app.apply(Action::Confirm);
 
-    export_reading(&mut app, Cart::new_cart_bytes());
+    pico8_export_reading(&mut app, Cart::new_cart_bytes());
 
     let (path, contents) = written_cart(&mut app);
     assert_eq!(path, in_folder("tune.p8"));
@@ -333,7 +333,7 @@ fn the_first_export_writes_the_claimed_sfx_and_patterns_into_the_new_cart() {
 }
 
 #[test]
-fn a_claimed_slot_changed_before_the_first_export_is_asked_about() {
+fn a_claimed_slot_changed_before_the_first_pico8_export_is_asked_about() {
     let mut app = unsaved_app();
     make_new_cart(&mut app, "tune");
     app.apply(Action::Confirm);
@@ -343,7 +343,7 @@ fn a_claimed_slot_changed_before_the_first_export_is_asked_about() {
     }
     .p8();
 
-    export_reading(&mut app, edited_in_pico8);
+    pico8_export_reading(&mut app, edited_in_pico8);
 
     assert!(app.take_file_requests().is_empty());
     assert!(

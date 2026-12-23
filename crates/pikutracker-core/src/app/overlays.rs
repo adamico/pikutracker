@@ -5,6 +5,7 @@ use super::focus::Focus;
 use super::key_hints;
 use super::layout::{self, Area};
 use super::panes::cart_view::CartView;
+use super::panes::export_menu::ExportMenu;
 use super::panes::file_list::FileList;
 use super::panes::help::HelpList;
 use super::panes::instrument::InstrumentView;
@@ -20,6 +21,7 @@ pub(super) enum Overlay {
     Question(Question),
     MidiDialog(Box<MidiDialog>),
     FileList(FileList),
+    ExportMenu(ExportMenu),
     InstrumentView(InstrumentView),
 }
 
@@ -42,7 +44,7 @@ impl Overlay {
             Overlay::Question(_) => KeyContext::Navigation,
             Overlay::MidiDialog(_) => KeyContext::MidiImport,
             Overlay::FileList(list) if list.purpose().takes_a_name() => KeyContext::FileName,
-            Overlay::FileList(_) => KeyContext::Navigation,
+            Overlay::FileList(_) | Overlay::ExportMenu(_) => KeyContext::Navigation,
             Overlay::InstrumentView(view) => view.key_context(project),
         }
     }
@@ -64,6 +66,7 @@ impl Overlay {
                 Some((HelpList::SaveList, layout::LEFT_AREA))
             }
             Overlay::FileList(_) => Some((HelpList::OpenList, layout::LEFT_AREA)),
+            Overlay::ExportMenu(_) => Some((HelpList::ExportMenu, layout::LEFT_AREA)),
         }
     }
 
@@ -87,7 +90,10 @@ impl Overlay {
                 question.answer,
                 question.declined,
             )),
-            Overlay::MidiDialog(_) | Overlay::FileList(_) | Overlay::InstrumentView(_) => None,
+            Overlay::MidiDialog(_)
+            | Overlay::FileList(_)
+            | Overlay::ExportMenu(_)
+            | Overlay::InstrumentView(_) => None,
         }
     }
 }
@@ -100,6 +106,7 @@ pub(super) enum Screen<'a> {
 
 pub(super) enum RightSlotView<'a> {
     FileList(&'a FileList),
+    ExportMenu(&'a ExportMenu),
     Log,
     CartView(&'a CartView),
     Multitrack,
@@ -224,6 +231,7 @@ impl Overlays {
     overlay_access!(Question, Question, close: close_question, take: take_question);
     overlay_access!(MidiDialog, Box<MidiDialog>, close: close_midi_dialog, take: take_midi_dialog, get: midi_dialog);
     overlay_access!(FileList, FileList, close: close_file_list, get: file_list);
+    overlay_access!(ExportMenu, ExportMenu, close: close_export_menu, get: export_menu);
     overlay_access!(InstrumentView, InstrumentView, close: close_instrument_view, get: instrument_view);
 
     pub(super) fn reset_for_new_project(&mut self) {
@@ -231,9 +239,10 @@ impl Overlays {
         self.slot_views.reset_for_new_project();
     }
 
-    fn shown_file_list(&self) -> Option<&FileList> {
+    fn overlay_in_the_right_slot(&self) -> Option<RightSlotView<'_>> {
         self.stack.iter().rev().find_map(|overlay| match overlay {
-            Overlay::FileList(list) => Some(list),
+            Overlay::FileList(list) => Some(RightSlotView::FileList(list)),
+            Overlay::ExportMenu(menu) => Some(RightSlotView::ExportMenu(menu)),
             _ => None,
         })
     }
@@ -252,8 +261,8 @@ impl Overlays {
     }
 
     pub(super) fn right_slot(&self) -> RightSlotView<'_> {
-        if let Some(list) = self.shown_file_list() {
-            return RightSlotView::FileList(list);
+        if let Some(view) = self.overlay_in_the_right_slot() {
+            return view;
         }
         match self.slot_views.top() {
             Some(SlotView::Log) => RightSlotView::Log,
@@ -263,7 +272,7 @@ impl Overlays {
     }
 
     pub(super) fn panes_show_focus(&self) -> bool {
-        self.shown_file_list().is_none()
+        self.overlay_in_the_right_slot().is_none()
     }
 
     pub(super) fn key_context(&self, project: &Project, focus: Focus) -> Option<KeyContext> {
@@ -300,9 +309,12 @@ impl Overlays {
             (Focus::Song, _) => HelpList::Song,
             (Focus::RightSlot, RightSlotView::Log) => HelpList::Log,
             (Focus::RightSlot, RightSlotView::CartView(_)) => HelpList::CartView,
-            (Focus::RightSlot, RightSlotView::Multitrack | RightSlotView::FileList(_)) => {
-                return None;
-            }
+            (
+                Focus::RightSlot,
+                RightSlotView::Multitrack
+                | RightSlotView::FileList(_)
+                | RightSlotView::ExportMenu(_),
+            ) => return None,
         };
         Some((keys, away_from_focus))
     }

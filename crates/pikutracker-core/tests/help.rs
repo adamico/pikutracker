@@ -8,22 +8,17 @@ use pikutracker_core::app::{
 };
 use pikutracker_core::keymap::{Key, KeyPress, Modifiers};
 use pikutracker_core::player::{AudioRequest, PlayTarget};
-use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project};
+use pikutracker_core::project::PhraseId;
 use std::path::PathBuf;
 use std::time::Duration;
-use support::{M8_STYLE, apply, launched, let_the_notice_fade, pane_text, status_line};
+use support::{
+    M8_STYLE, PC_TRACKER, apply, launched, let_the_notice_fade, one_phrase_in_the_song, pane_text,
+    status_line,
+};
 
-const PC_TRACKER: &str = "(version: 1)";
 const TO_THE_PHRASE_PANE: [Action; 2] = [Action::FocusPrevious, Action::FocusPrevious];
 const MIDDLE_C: u8 = 0;
 const NAME_COLUMNS: usize = 14;
-
-fn one_phrase_in_the_song() -> Project {
-    let mut project = Project::new();
-    project.set_song_cell(0, 0, Some(ChainId::new(0)));
-    *project.chain_mut(ChainId::new(0)).entry_mut(0) = Some(ChainEntry::new(PhraseId::new(0)));
-    project
-}
 
 fn in_the_phrase_pane(config: &str) -> App {
     let mut app = launched(App::with_project(one_phrase_in_the_song()), config);
@@ -366,9 +361,7 @@ fn anywhere_keys(toggles: [&str; 3]) -> Vec<(String, String)> {
         ("SAVE", "^S"),
         ("SAVE AS", "^SHIFT+S"),
         ("IMPORT", "^I"),
-        ("EXPORT", "^E"),
-        ("PICOTRON EXPORT", "^SHIFT+E"),
-        ("C64 EXPORT", "^ALT+E"),
+        ("EXPORT MENU", "^E"),
         ("PURGE UNUSED", "^SHIFT+P"),
         ("QUIT", "^Q"),
         ("CART", cart),
@@ -435,13 +428,35 @@ fn help_shows_a_nekomata_export_key_bound_in_config_ron() {
 }
 
 #[test]
-fn help_leaves_out_nekomata_export_while_it_has_no_key() {
+fn help_leaves_out_every_export_that_has_no_key() {
     with_help_on_each_pane(|config, entries| {
-        assert!(
-            entries.iter().all(|(name, _)| name != "NEKOMATA EXPORT"),
-            "{config} {entries:#?}"
-        );
+        for export in [
+            "PICO-8 EXPORT",
+            "PICOTRON EXPORT",
+            "C64 EXPORT",
+            "NEKOMATA EXPORT",
+            "NEKOMATA EXPORT TO",
+        ] {
+            assert!(
+                entries.iter().all(|(name, _)| name != export),
+                "{config} {export} {entries:#?}"
+            );
+        }
     });
+}
+
+#[test]
+fn help_lists_the_export_menus_keys_on_the_left_while_it_is_open() {
+    let mut app = in_the_song_pane(PC_TRACKER);
+    app.apply(Action::ExportMenu);
+
+    app.apply(Action::ToggleHelp);
+
+    assert_eq!(
+        help_lines_over(&app, layout::LEFT_AREA),
+        ["PICK UP/DOWN", "CHOOSE ENTER", "CANCEL ESC/^E"]
+    );
+    assert_eq!(right_slot(&app)[0], "EXPORT MENU");
 }
 
 #[test]

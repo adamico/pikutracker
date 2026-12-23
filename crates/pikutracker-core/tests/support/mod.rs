@@ -4,7 +4,7 @@ use pikutracker_core::app::layout::Area;
 use pikutracker_core::app::{Action, App, Launch, SettingsContents};
 use pikutracker_core::cart::Cart;
 use pikutracker_core::player::{AudioRequest, PlayId, PlayTarget, Player};
-use pikutracker_core::project::Project;
+use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project};
 use pikutracker_core::synth::{
     Instrument, Note, SAMPLES_PER_TICK, Sound, Voice, Waveform, packed_filters,
 };
@@ -21,7 +21,15 @@ const CART_BYTES: usize = 0x8020;
 const PNG_WIDTH: u32 = 160;
 const PNG_HEIGHT: u32 = 205;
 
+pub const PC_TRACKER: &str = "(version: 1)";
 pub const M8_STYLE: &str = "(version: 1, preset: M8Style)";
+
+pub fn one_phrase_in_the_song() -> Project {
+    let mut project = Project::new();
+    project.set_song_cell(0, 0, Some(ChainId::new(0)));
+    *project.chain_mut(ChainId::new(0)).entry_mut(0) = Some(ChainEntry::new(PhraseId::new(0)));
+    project
+}
 
 pub fn launched(mut app: App, config: &str) -> App {
     app.launch(Launch {

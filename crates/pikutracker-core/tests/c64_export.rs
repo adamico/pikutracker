@@ -11,29 +11,12 @@ use pikutracker_core::app::{
     Action, App, Direction, DirectoryEntry, FileRequest, FileResponse, KeyContext, layout,
 };
 use pikutracker_core::c64_export::c64_target_hash;
-use pikutracker_core::keymap::{KeyHint, Keymap, Preset, Trigger};
+use pikutracker_core::keymap::{KeyHint, Keymap, Preset};
 use pikutracker_core::project::{ChainId, Project, Step};
 use pikutracker_core::project_file;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use support::{pane_text, status_line};
-
-fn key_names(keymap: &Keymap, action: Action) -> Vec<String> {
-    keymap
-        .triggers_for(action, KeyContext::Navigation)
-        .iter()
-        .map(Trigger::to_string)
-        .collect()
-}
-
-#[test]
-fn c64_export_has_a_key_in_both_presets_beside_the_other_exports() {
-    for keymap in [Keymap::pc_tracker(), Keymap::m8_style()] {
-        assert_eq!(key_names(&keymap, Action::C64Export), ["^ALT+E"]);
-        assert_eq!(key_names(&keymap, Action::PicotronExport), ["^SHIFT+E"]);
-        assert_eq!(key_names(&keymap, Action::Export), ["^E"]);
-    }
-}
 
 #[test]
 fn the_c64_export_hint_names_the_key_rebound_in_config_ron() {
@@ -329,7 +312,7 @@ fn c64_export_reports_on_the_status_line_and_leaves_undo_alone() {
 }
 
 #[test]
-fn a_refused_c64_export_writes_nothing_and_lists_cart_exports_failures() {
+fn a_refused_c64_export_writes_nothing_and_lists_pico8_exports_failures() {
     let mut project = one_note_project();
     project
         .chain_mut(ChainId::new(0))
@@ -369,7 +352,7 @@ fn too_many_patterns_for_a_cart_are_refused_with_picotron_exports_wording() {
 }
 
 #[test]
-fn a_typed_name_that_cart_export_refuses_writes_no_new_goattracker_song() {
+fn a_typed_name_that_pico8_export_refuses_writes_no_new_goattracker_song() {
     let mut app = App::with_project(Project::new());
     app.apply(Action::C64Export);
     answer_listing(&mut app, &[]);

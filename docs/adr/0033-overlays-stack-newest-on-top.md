@@ -1,6 +1,6 @@
 # Overlays stack newest on top
 
-Speed entry, a question, the MIDI Import dialog, the File list and the Instrument view each take every key while open. They stack, newest on top: the top one gets the key, names the Key context and the Help list, and closing it shows the one it opened over. Opening an overlay of a kind already open replaces that one. We used to keep one flag per overlay and decide which came first in five places, each in its own order. Quit closed every overlay before it asked about unsaved changes, while opening another Project closed only Speed entry and the Cart view. Overlays already opened over one another, such as the File list over the Instrument view and a question over the File list, so we chose to let the order they opened in decide, in one place.
+Speed entry, a question, the MIDI Import dialog, the File list, the Export menu and the Instrument view each take every key while open. They stack, newest on top: the top one gets the key, names the Key context and the Help list, and closing it shows the one it opened over. Opening an overlay of a kind already open replaces that one. We used to keep one flag per overlay and decide which came first in five places, each in its own order. Quit closed every overlay before it asked about unsaved changes, while opening another Project closed only Speed entry and the Cart view. Overlays already opened over one another, such as the File list over the Instrument view and a question over the File list, so we chose to let the order they opened in decide, in one place.
 
 ## Consequences
 

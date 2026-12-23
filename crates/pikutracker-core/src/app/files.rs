@@ -12,6 +12,7 @@ use crate::export::Exported;
 use crate::picotron_export::PICOTRON_CART_EXTENSION;
 use crate::project::{C64Target, PicotronTarget, Project, TargetCart};
 use crate::project_file;
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 pub(super) const UNTITLED: &str = "Untitled";
@@ -110,11 +111,14 @@ pub(super) fn cannot_use(path: &Path, reason: &str) -> String {
     format!("CANNOT USE {}: {reason}", shown_name(path))
 }
 
-pub(super) fn shown_name(path: &Path) -> String {
+pub(super) fn last_name(path: &Path) -> Cow<'_, str> {
     path.file_name()
         .unwrap_or(path.as_os_str())
         .to_string_lossy()
-        .to_uppercase()
+}
+
+pub(super) fn shown_name(path: &Path) -> String {
+    last_name(path).to_uppercase()
 }
 
 trait LinkedFile: Clone {
@@ -192,7 +196,7 @@ impl App {
             }
             (FileResponse::BytesRead { path, contents }, asked) => match asked {
                 Asked::Importing => self.finish_importing(path, &contents),
-                Asked::ExportReading => self.finish_reading_target(path, &contents),
+                Asked::Pico8Reading => self.finish_reading_target(path, &contents),
                 Asked::CartViewReading => self.show_cart_in_view(&contents),
                 Asked::PickingCart => self.finish_picking_cart(&path, &contents),
                 Asked::PicotronReading => self.finish_reading_picotron_target(path, &contents),
@@ -203,7 +207,7 @@ impl App {
             },
             (FileResponse::Written { path }, asked) => match asked {
                 Asked::Saving(project) => self.finish_saving(path, *project),
-                Asked::ExportWriting(finished) => self.finish_writing_target(finished),
+                Asked::Pico8Writing(finished) => self.finish_writing_target(finished),
                 Asked::MakingCart => self.finish_making_cart(&path),
                 Asked::PicotronWriting(finished) => self.finish_writing_picotron_target(finished),
                 Asked::MakingPicotronCart => self.finish_making_picotron_cart(path),
@@ -217,7 +221,7 @@ impl App {
             (FileResponse::Renamed { .. }, Asked::SettingAsideState { state_file }) => {
                 self.state_file = Some(state_file);
             }
-            (FileResponse::Missing { path }, Asked::ExportReading) => self.ask_to_locate(&path),
+            (FileResponse::Missing { path }, Asked::Pico8Reading) => self.ask_to_locate(&path),
             (FileResponse::Missing { path }, Asked::PicotronReading) => {
                 self.ask_to_locate_picotron_cart(&path);
             }
@@ -269,8 +273,8 @@ impl App {
                 format!("CANNOT IMPORT {name}: {reason}")
             }
             Asked::Saving(_) => format!("CANNOT SAVE {name}: {reason}"),
-            Asked::ExportReading
-            | Asked::ExportWriting(_)
+            Asked::Pico8Reading
+            | Asked::Pico8Writing(_)
             | Asked::PicotronReading
             | Asked::PicotronWriting(_)
             | Asked::C64Reading
