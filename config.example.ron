@@ -32,7 +32,8 @@
     // NudgeDownCoarse (Ctrl+Shift+Down) and OctaveUp.
     //
     // No Export has a key of its own until you give it one: Pico8Export, PicotronExport,
-    // C64Export, NekomataExport and NekomataExportTo. Its key then shows in the Export menu.
+    // C64Export, AudioExport, NekomataExport and NekomataExportTo. Its key then shows in the
+    // Export menu.
     //
     // Remove the // in front of a line to use it, then change the key. The keys shown
     // are the PcTracker preset's.

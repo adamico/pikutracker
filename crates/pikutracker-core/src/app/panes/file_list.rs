@@ -32,6 +32,7 @@ pub enum Purpose {
     LocatePicotronCart,
     C64Target,
     NekomataFolder,
+    AudioFolder,
 }
 
 impl Purpose {
@@ -43,7 +44,7 @@ impl Purpose {
     }
 
     const fn picks_a_folder(self) -> bool {
-        matches!(self, Self::NekomataFolder)
+        matches!(self, Self::NekomataFolder | Self::AudioFolder)
     }
 
     fn lists(self, name: &str) -> bool {
@@ -54,6 +55,7 @@ impl Purpose {
             Self::PicotronTarget | Self::LocatePicotronCart => is_picotron_cart(name),
             Self::C64Target => name.to_lowercase().ends_with(GOATTRACKER_SONG_EXTENSION),
             Self::NekomataFolder => name == MAIN_FILE,
+            Self::AudioFolder => false,
         }
     }
 }
@@ -75,6 +77,7 @@ pub enum Choice {
     C64Target(PathBuf),
     NewC64Target(PathBuf),
     NekomataFolder(PathBuf),
+    AudioFolder(PathBuf),
     Save { path: PathBuf, exists: bool },
 }
 
@@ -172,7 +175,8 @@ impl FileList {
                 Purpose::TargetCart => self.new_cart_choice(),
                 Purpose::PicotronTarget => self.new_picotron_cart_choice(),
                 Purpose::C64Target => self.new_c64_target_choice(),
-                Purpose::NekomataFolder => self.folder_choice(),
+                Purpose::NekomataFolder => self.folder_choice(Choice::NekomataFolder),
+                Purpose::AudioFolder => self.folder_choice(Choice::AudioFolder),
                 _ => self.save_choice(),
             };
         };
@@ -195,7 +199,8 @@ impl FileList {
                     Choice::LocatedPicotronCart(self.directory.join(&row.name))
                 }
                 Purpose::C64Target => Choice::C64Target(self.directory.join(&row.name)),
-                Purpose::NekomataFolder => self.folder_choice(),
+                Purpose::NekomataFolder => self.folder_choice(Choice::NekomataFolder),
+                Purpose::AudioFolder => self.folder_choice(Choice::AudioFolder),
                 Purpose::SaveAs => {
                     self.name.clone_from(&row.name);
                     self.picked = 0;
@@ -205,9 +210,9 @@ impl FileList {
         }
     }
 
-    fn folder_choice(&self) -> Choice {
+    fn folder_choice(&self, picked: fn(PathBuf) -> Choice) -> Choice {
         if self.listed {
-            Choice::NekomataFolder(self.directory.clone())
+            picked(self.directory.clone())
         } else {
             Choice::Stay
         }
@@ -297,6 +302,7 @@ impl FileList {
             Purpose::LocatePicotronCart => "LOCATE PICOTRON CART",
             Purpose::C64Target => "C64 TARGET",
             Purpose::NekomataFolder => "NEKOMATA FOLDER",
+            Purpose::AudioFolder => "AUDIO EXPORT",
         };
         draw_title(grid, area.column, 0, title, true);
         let mut row = 1;

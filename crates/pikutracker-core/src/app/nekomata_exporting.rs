@@ -6,7 +6,7 @@ use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
 use super::picotron_exporting::{counted_losses, loss_location, refusal_report};
 use crate::nekomata_export::{
-    self, INSTRUMENTS_FOLDER, MAIN_FILE, NekomataExported, NekomataFile, NekomataLoss, file_prefix,
+    self, INSTRUMENTS_FOLDER, MAIN_FILE, NekomataExported, NekomataLoss, file_prefix,
 };
 use std::path::{Path, PathBuf};
 
@@ -16,13 +16,6 @@ const NOT_A_NEKOMATA_PROJECT: &str = "NOT A NEKOMATA PROJECT, IT HAS NO MAIN.LUA
 pub(super) struct PendingNekomataExport {
     folder: PathBuf,
     exported: NekomataExported,
-}
-
-#[derive(Debug)]
-pub(super) struct NekomataWrites {
-    folder: PathBuf,
-    unwritten: Vec<NekomataFile>,
-    report: Report,
 }
 
 fn holds_a_file(entries: &[DirectoryEntry], name: &str) -> bool {
@@ -126,16 +119,14 @@ impl App {
             .instruments
             .into_iter()
             .filter(|file| !holds_a_file(existing_instruments, &file.file_name()));
-        let mut unwritten: Vec<NekomataFile> = missing_instruments
+        let writes = missing_instruments
             .chain(exported.songs)
             .chain(exported.tune_list)
-            .collect();
-        unwritten.reverse();
-        self.write_next_nekomata_file(NekomataWrites {
-            folder,
-            unwritten,
-            report,
-        });
+            .map(|file| FileRequest::Write {
+                path: folder.join(file.path),
+                contents: file.contents,
+            });
+        self.write_files_then_report(writes, report);
     }
 
     fn nekomata_export_report(&self, folder: &Path, losses: &[NekomataLoss]) -> Report {
@@ -145,20 +136,5 @@ impl App {
             counted_losses(losses.len())
         );
         self.losses_report(text, losses, loss_item)
-    }
-
-    pub(super) fn write_next_nekomata_file(&mut self, mut writes: NekomataWrites) {
-        let Some(file) = writes.unwritten.pop() else {
-            self.report(writes.report);
-            return;
-        };
-        let path = writes.folder.join(&file.path);
-        self.files.ask(
-            FileRequest::Write {
-                path,
-                contents: file.contents,
-            },
-            Asked::NekomataWriting(Box::new(writes)),
-        );
     }
 }

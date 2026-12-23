@@ -32,6 +32,7 @@ pub fn in_game(path: &str) -> PathBuf {
 #[derive(Debug, Default)]
 pub struct Disk {
     files: BTreeMap<PathBuf, String>,
+    bytes: BTreeMap<PathBuf, Vec<u8>>,
     failing: BTreeMap<PathBuf, String>,
     written: Vec<PathBuf>,
 }
@@ -61,6 +62,16 @@ impl Disk {
 
     pub fn file(&self, path: &Path) -> Option<&str> {
         self.files.get(path).map(String::as_str)
+    }
+
+    pub fn written_bytes(&self, path: &Path) -> &[u8] {
+        self.bytes.get(path).unwrap_or_else(|| {
+            panic!(
+                "{} not written; written: {:?}",
+                path.display(),
+                self.written
+            )
+        })
     }
 
     pub fn written_file(&self, path: &Path) -> &str {
@@ -115,26 +126,31 @@ impl Disk {
                 },
                 None => FileResponse::Missing { path },
             },
-            FileRequest::Write { path, contents } => {
-                if let Some(reason) = self.failing.get(&path) {
-                    return Some(FileResponse::Failed {
-                        reason: reason.clone(),
-                        path,
-                    });
-                }
-                self.files.insert(path.clone(), contents);
-                self.written.push(path.clone());
-                FileResponse::Written { path }
-            }
-            FileRequest::ReadBytes { .. }
-            | FileRequest::WriteBytes { .. }
-            | FileRequest::Rename { .. } => return None,
+            FileRequest::Write { path, contents } => self.write(path, |disk, path| {
+                disk.files.insert(path, contents);
+            }),
+            FileRequest::WriteBytes { path, contents } => self.write(path, |disk, path| {
+                disk.bytes.insert(path, contents);
+            }),
+            FileRequest::ReadBytes { .. } | FileRequest::Rename { .. } => return None,
         })
+    }
+
+    fn write(&mut self, path: PathBuf, store: impl FnOnce(&mut Self, PathBuf)) -> FileResponse {
+        if let Some(reason) = self.failing.get(&path) {
+            return FileResponse::Failed {
+                reason: reason.clone(),
+                path,
+            };
+        }
+        store(self, path.clone());
+        self.written.push(path.clone());
+        FileResponse::Written { path }
     }
 
     fn entries(&self, directory: &Path) -> Option<Vec<DirectoryEntry>> {
         let mut entries = BTreeSet::new();
-        for path in self.files.keys() {
+        for path in self.files.keys().chain(self.bytes.keys()) {
             let Ok(inside) = path.strip_prefix(directory) else {
                 continue;
             };

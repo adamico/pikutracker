@@ -12,3 +12,7 @@ png = "0.18"
 ron = "0.12.3"
 serde = { version = "1.0.229", features = ["derive"] }
 sha1 = "0.11.0"
+vorbis_rs = { version = "0.5.6", default-features = false }
+
+[dev-dependencies]
+lewton = "0.10.2"

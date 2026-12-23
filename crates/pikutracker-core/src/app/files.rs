@@ -215,7 +215,7 @@ impl App {
                 Asked::MakingC64Target(finished) | Asked::C64Adopting(finished) => {
                     self.finish_adopting_c64_target(&path, finished);
                 }
-                Asked::NekomataWriting(writes) => self.write_next_nekomata_file(*writes),
+                Asked::QueueWriting(queue) => self.write_next_file(*queue),
                 _ => {}
             },
             (FileResponse::Renamed { .. }, Asked::SettingAsideState { state_file }) => {
@@ -281,7 +281,7 @@ impl App {
             | Asked::C64Writing(_)
             | Asked::C64Adopting(_)
             | Asked::NekomataInstruments(_)
-            | Asked::NekomataWriting(_) => {
+            | Asked::QueueWriting(_) => {
                 format!("CANNOT EXPORT TO {name}: {reason}")
             }
             Asked::NekomataChecking => {
@@ -412,7 +412,8 @@ impl App {
             | Purpose::PicotronTarget
             | Purpose::LocatePicotronCart
             | Purpose::C64Target
-            | Purpose::NekomataFolder => self.target_cart_folder().to_path_buf(),
+            | Purpose::NekomataFolder
+            | Purpose::AudioFolder => self.target_cart_folder().to_path_buf(),
             Purpose::Open | Purpose::SaveAs | Purpose::Import => self.directory.clone(),
         };
         let recent = match purpose {
@@ -430,7 +431,8 @@ impl App {
             | Purpose::PicotronTarget
             | Purpose::LocatePicotronCart
             | Purpose::C64Target
-            | Purpose::NekomataFolder => Vec::new(),
+            | Purpose::NekomataFolder
+            | Purpose::AudioFolder => Vec::new(),
         };
         let list = FileList::new(purpose, directory.clone(), name).with_recent(recent);
         self.overlays.open(Overlay::FileList(list));
@@ -574,6 +576,7 @@ impl App {
             Choice::C64Target(path) => self.pick_c64_target(path),
             Choice::NewC64Target(path) => self.make_new_c64_target(path),
             Choice::NekomataFolder(folder) => self.check_nekomata_folder(folder),
+            Choice::AudioFolder(folder) => self.audio_export_into(folder),
             Choice::Save { path, exists: true } => {
                 let text = format!("{} {EXISTS}", shown_name(&path));
                 self.ask(text, OVERWRITE, Accepted::SaveOver(path));

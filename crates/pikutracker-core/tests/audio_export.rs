@@ -1,0 +1,313 @@
+mod nekomata_support;
+mod picotron_support;
+mod support;
+
+use lewton::inside_ogg::OggStreamReader;
+use nekomata_support::{Disk, USE_THIS_FOLDER, in_folder, move_to, opened, right_slot_lines};
+use picotron_support::{mark, note, project_playing};
+use pikutracker_core::app::{Action, App, Launch, SettingsContents};
+use pikutracker_core::player::Player;
+use pikutracker_core::project::{PhraseId, Project, SongRowMarks, TRACKS};
+use pikutracker_core::project_file;
+use pikutracker_core::synth::{SAMPLE_RATE, SAMPLES_PER_TICK};
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+use support::{one_phrase_in_the_song, play_along, render_song, status_line};
+
+const STEPS_PER_PHRASE: usize = 16;
+const LARGEST_ERROR_SHARE: f32 = 0.01;
+
+struct Decoded {
+    rate: u32,
+    channels: u8,
+    comments: Vec<(String, String)>,
+    samples: Vec<f32>,
+}
+
+fn decoded(ogg: &[u8]) -> Decoded {
+    let mut reader = OggStreamReader::new(Cursor::new(ogg)).unwrap();
+    let mut samples = Vec::new();
+    while let Some(packet) = reader.read_dec_packet_generic::<Vec<Vec<f32>>>().unwrap() {
+        samples.extend(&packet[0]);
+    }
+    Decoded {
+        rate: reader.ident_hdr.audio_sample_rate,
+        channels: reader.ident_hdr.audio_channels,
+        comments: reader.comment_hdr.comment_list,
+        samples,
+    }
+}
+
+fn energy(samples: impl Iterator<Item = f32>) -> f32 {
+    samples.map(|sample| sample * sample).sum()
+}
+
+fn assert_sounds_like(heard: &[f32], expected: &[f32]) {
+    assert_eq!(heard.len(), expected.len());
+    let whole = energy(expected.iter().copied());
+    assert!(whole > 1.0, "the expected render is silent");
+    let error = energy(
+        heard
+            .iter()
+            .zip(expected)
+            .map(|(heard, expected)| heard - expected),
+    );
+    let share = error / whole;
+    assert!(share < LARGEST_ERROR_SHARE, "error share {share}");
+}
+
+fn two_rows_on_four_tracks() -> Project {
+    project_playing(
+        &[
+            (0, &[note(24, 0, 5), note(28, 0, 5), note(31, 0, 5)]),
+            (1, &[note(12, 3, 4); 8]),
+            (2, &[note(36, 5, 3); 12]),
+            (3, &[note(40, 2, 3); 6]),
+            (4, &[note(19, 1, 6); 16]),
+        ],
+        &[
+            [Some(0), Some(1), Some(2), Some(3)],
+            [Some(4), None, None, None],
+        ],
+    )
+}
+
+fn phrase_samples(project: &Project, phrase: u8) -> usize {
+    let speed = project.phrase(PhraseId::new(phrase)).speed();
+    usize::from(speed) * STEPS_PER_PHRASE * SAMPLES_PER_TICK as usize
+}
+
+fn song_samples(project: &Project) -> usize {
+    phrase_samples(project, 0) + phrase_samples(project, 4)
+}
+
+fn only_its_first_row_moved_to(project: &Project, row: usize) -> Project {
+    let mut moved = project.clone();
+    for track in 0..TRACKS {
+        moved.set_song_cell(0, track, None);
+        moved.set_song_cell(1, track, None);
+        moved.set_song_cell(row, track, project.song_cell(0, track));
+    }
+    moved.set_song_row_marks(0, SongRowMarks::default());
+    moved
+}
+
+fn audio_export(app: &mut App, disk: &mut Disk) {
+    app.apply(Action::AudioExport);
+    disk.serve(app);
+    move_to(app, USE_THIS_FOLDER);
+    app.apply(Action::Confirm);
+    disk.serve(app);
+}
+
+#[test]
+fn the_first_tune_is_written_as_an_ogg_file_that_sounds_as_play_song_does() {
+    let project = two_rows_on_four_tracks();
+    let mut disk = Disk::empty();
+    let mut app = opened(&project, "my song.ptrk", &mut disk);
+
+    audio_export(&mut app, &mut disk);
+
+    let file = in_folder("my song_1.ogg");
+    assert_eq!(disk.written(), [file.as_path()]);
+    let audio = decoded(disk.written_bytes(&file));
+    assert_eq!((audio.rate, audio.channels), (SAMPLE_RATE, 1));
+    assert_eq!(audio.comments, []);
+    let samples = song_samples(&project);
+    assert_sounds_like(&audio.samples, &render_song(project, samples));
+    assert_eq!(status_line(&app), "EXPORTED 1 AUDIO FILE TO .");
+}
+
+#[test]
+fn a_tune_ends_at_its_stop_and_starts_at_its_first_song_row() {
+    let mut project = two_rows_on_four_tracks();
+    mark(
+        &mut project,
+        0,
+        SongRowMarks {
+            stop: true,
+            ..SongRowMarks::default()
+        },
+    );
+    let one_row = phrase_samples(&project, 0);
+    let late = only_its_first_row_moved_to(&project, 3);
+
+    for exported in [&project, &late] {
+        let mut disk = Disk::empty();
+        let mut app = opened(exported, "song.ptrk", &mut disk);
+
+        audio_export(&mut app, &mut disk);
+
+        let audio = decoded(disk.written_bytes(&in_folder("song_1.ogg")));
+        assert_sounds_like(&audio.samples, &render_song(project.clone(), one_row));
+    }
+}
+
+#[test]
+fn the_file_list_offers_folders_only_and_opens_on_the_projects_folder_every_time() {
+    let mut disk = Disk::empty()
+        .with(&in_folder("game/music/old.ogg"), "")
+        .with(&in_folder("other.ptrk"), "")
+        .with(&in_folder("cart.p8"), "");
+    let mut app = opened(&two_rows_on_four_tracks(), "song.ptrk", &mut disk);
+    app.apply(Action::AudioExport);
+    disk.serve(&mut app);
+    let on_the_projects_folder = right_slot_lines(&app);
+    assert_eq!(
+        on_the_projects_folder[..5],
+        ["AUDIO EXPORT", ".", ">USE THIS FOLDER", " ../", " game/"]
+    );
+    assert!(on_the_projects_folder[5..].iter().all(String::is_empty));
+
+    move_to(&mut app, "game/");
+    app.apply(Action::Confirm);
+    disk.serve(&mut app);
+    move_to(&mut app, USE_THIS_FOLDER);
+    app.apply(Action::Confirm);
+    disk.serve(&mut app);
+
+    assert_eq!(disk.written(), [in_folder("game/song_1.ogg")]);
+    assert_eq!(status_line(&app), "EXPORTED 1 AUDIO FILE TO GAME");
+    app.apply(Action::AudioExport);
+    disk.serve(&mut app);
+    assert_eq!(right_slot_lines(&app), on_the_projects_folder);
+}
+
+#[test]
+fn escape_cancels_the_file_list_without_writing() {
+    let mut disk = Disk::empty();
+    let mut app = opened(&two_rows_on_four_tracks(), "song.ptrk", &mut disk);
+    let panes = right_slot_lines(&app);
+
+    app.apply(Action::AudioExport);
+    disk.serve(&mut app);
+    app.apply(Action::Cancel);
+    disk.serve(&mut app);
+
+    assert_eq!(right_slot_lines(&app), panes);
+    assert_eq!(disk.written(), [] as [&Path; 0]);
+}
+
+#[test]
+fn an_unsaved_project_is_exported_under_the_name_untitled() {
+    let mut disk = Disk::empty();
+    let mut app = App::with_project(two_rows_on_four_tracks());
+
+    audio_export(&mut app, &mut disk);
+
+    assert_eq!(disk.written(), [in_folder("Untitled_1.ogg")]);
+}
+
+#[test]
+fn muted_and_soloed_tracks_are_still_in_the_file() {
+    let project = two_rows_on_four_tracks();
+    let samples = song_samples(&project);
+    let expected = render_song(project.clone(), samples);
+    for silencing in [
+        Action::Mute { track_number: 1 },
+        Action::Solo { track_number: 3 },
+    ] {
+        let mut disk = Disk::empty();
+        let mut app = opened(&project, "song.ptrk", &mut disk);
+        app.apply(silencing);
+
+        audio_export(&mut app, &mut disk);
+
+        let audio = decoded(disk.written_bytes(&in_folder("song_1.ogg")));
+        assert_sounds_like(&audio.samples, &expected);
+    }
+}
+
+#[test]
+fn a_play_that_is_running_carries_on_through_the_export() {
+    let project = two_rows_on_four_tracks();
+    let before = 5_000;
+    let after = 20_000;
+    let mut disk = Disk::empty();
+    let mut app = opened(&project, "song.ptrk", &mut disk);
+    let mut player = Player::new();
+    app.apply(Action::PlaySongFromCursor);
+    let mut heard = play_along(&mut app, &mut player, before);
+
+    audio_export(&mut app, &mut disk);
+    assert_eq!(app.take_audio_requests(), []);
+    heard.extend(play_along(&mut app, &mut player, after));
+
+    assert_eq!(disk.written().len(), 1);
+    support::assert_same_samples(&heard, &render_song(project, before + after));
+}
+
+#[test]
+fn audio_export_is_not_an_edit() {
+    let project = two_rows_on_four_tracks();
+    let mut disk = Disk::empty();
+    let mut app = opened(&project, "song.ptrk", &mut disk);
+
+    audio_export(&mut app, &mut disk);
+
+    assert_eq!(*app.project(), project);
+    assert!(!app.has_unsaved_changes());
+    app.apply(Action::Undo);
+    assert_eq!(status_line(&app), "NOTHING TO UNDO");
+}
+
+#[test]
+fn the_folder_is_saved_in_neither_the_project_nor_the_state_file() {
+    let state_file = PathBuf::from("/state/state.ron");
+    let song = in_folder("song.ptrk");
+    let mut disk = Disk::empty()
+        .with(&song, &project_file::write(&two_rows_on_four_tracks()))
+        .with(&in_folder("game/readme.txt"), "");
+    let mut app = App::new();
+    app.launch(Launch {
+        config_file: None,
+        config: SettingsContents::Missing,
+        state_file: Some(state_file.clone()),
+        state: SettingsContents::Missing,
+        directory: PathBuf::from("."),
+    });
+    app.apply(Action::OpenProject);
+    disk.serve(&mut app);
+    move_to(&mut app, "song.ptrk");
+    app.apply(Action::Confirm);
+    disk.serve(&mut app);
+    app.apply(Action::AudioExport);
+    disk.serve(&mut app);
+    move_to(&mut app, "game/");
+    app.apply(Action::Confirm);
+    disk.serve(&mut app);
+    move_to(&mut app, USE_THIS_FOLDER);
+    app.apply(Action::Confirm);
+    disk.serve(&mut app);
+    app.apply(Action::Save);
+    disk.serve(&mut app);
+
+    assert!(disk.written().contains(&in_folder("game/song_1.ogg")));
+    for saved in [&state_file, &song] {
+        assert!(!disk.written_file(saved).contains("game"), "{saved:?}");
+    }
+}
+
+#[test]
+fn a_file_that_cannot_be_written_is_reported() {
+    let mut disk = Disk::empty().failing_to_write(&in_folder("song_1.ogg"), "disk full");
+    let mut app = opened(&one_phrase_in_the_song(), "song.ptrk", &mut disk);
+
+    audio_export(&mut app, &mut disk);
+
+    assert_eq!(
+        status_line(&app),
+        "! CANNOT EXPORT TO SONG_1.OGG: DISK FULL"
+    );
+}
+
+#[test]
+fn an_empty_song_writes_nothing_and_says_so() {
+    let mut disk = Disk::empty();
+    let mut app = opened(&Project::new(), "song.ptrk", &mut disk);
+
+    audio_export(&mut app, &mut disk);
+
+    assert_eq!(disk.written(), [] as [&Path; 0]);
+    assert_eq!(status_line(&app), "NOTHING TO EXPORT");
+}

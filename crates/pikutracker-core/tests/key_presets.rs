@@ -41,6 +41,7 @@ fn left_unbound(preset: Preset) -> Vec<Action> {
         Action::Pico8Export,
         Action::PicotronExport,
         Action::C64Export,
+        Action::AudioExport,
         Action::NekomataExport,
         Action::NekomataExportTo,
     ];

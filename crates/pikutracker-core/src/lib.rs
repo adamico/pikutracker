@@ -1,4 +1,5 @@
 pub mod app;
+pub mod audio_export;
 pub mod c64_export;
 pub mod cart;
 pub mod cart_import;

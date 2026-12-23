@@ -18,7 +18,7 @@ tar -xzf pikutracker-X.Y.Z-x86_64-linux.tar.gz
 ./pikutracker-X.Y.Z-x86_64-linux/pikutracker
 ```
 
-To build from source, run `cargo run --release -p pikutracker`.
+To build from source, run `cargo run --release -p pikutracker`. You need a C compiler, which builds the bundled Ogg Vorbis encoder.
 
 ## How a Song is built
 
@@ -51,6 +51,8 @@ The workflow and the optional M8-style keys come from the Dirtywave M8; its [ope
 When nothing else is shown, the status line at the bottom shows the Project's name, with `*` while it has unsaved changes. Questions, lists and dialogs on the status line name the keys that answer them, as bound under the active Preset and `config.ron`. Ctrl+S saves the Project as one `.ptrk` file. Ctrl+E opens the Export menu, which lists every Export with the file or folder it writes to: pick one with the arrows and press Enter. The menu reopens on the Export you chose last, so Ctrl+E then Enter repeats it. Any Export can also be given a key of its own in `config.ron`. PICO-8 Export writes into a Cart. The first one opens the Cart view: press Enter on its Cart field, then pick a Cart or type a name to create a New Cart, an empty `.p8` file next to the Project. Picotron Export writes into a Picotron Cart. The first one opens the File list to pick a `.p64` Picotron Cart or type a name to create one, and the music goes into its `sfx/` folder, one file per Tune. Alt+N names the Tune under the Song cursor; its file is then `N_name.sfx` instead of `N.sfx`, and the Song pane shows the name beside the Tune's first row and in its title.
 
 C64 Export writes a song for the Commodore 64. The first one opens the File list to pick a GoatTracker song (`.sng`) or type a name to create one. Tracks 1 to 3 play on the Commodore 64's 3 Voices, and Track 4 is not heard. Open the song in [GTUltra](https://github.com/jpage8580/GTUltra) or GoatTracker 2 to edit it further or to pack it into a `.sid`.
+
+Audio Export writes the first Tune of the Song to an Ogg Vorbis file, `<project>_1.ogg`, that sounds as the tracker plays it, with all 4 Tracks whatever is muted or soloed. It asks for the folder each time, starting from the Project's.
 
 Nekomata Export writes songs for the nekomata game engine into a nekomata project folder, which the first one asks for. Nekomata Export To picks another folder.
 
