@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use support::status_line;
 
 const SONG: &str = "songs/song.lua";
-const TUNES: &str = "songs/song_tunes.lua";
+const TUNES: &str = "song_tunes.lua";
 
 fn one_note_project() -> Project {
     project_playing(&[(0, &[note(12, 2, 5)])], &[[Some(0), None, None, None]])
@@ -107,7 +107,7 @@ fn file_names_carry_the_project_file_name_made_lowercase_and_safe() {
     nekomata_export_into(&mut app, &mut disk, GAME);
 
     let song = disk.song(&in_game("songs/my_song_2.lua"));
-    disk.tune_list(&in_game("songs/my_song_2_tunes.lua"));
+    disk.tune_list(&in_game("my_song_2_tunes.lua"));
     assert_eq!(song.instruments["saw"], "my_song_2_saw");
     disk.instrument(&in_game("instruments/my_song_2_saw.lua"));
 }
@@ -120,7 +120,7 @@ fn an_untitled_project_is_written_as_untitled() {
     nekomata_export_into(&mut app, &mut disk, GAME);
 
     disk.song(&in_game("songs/untitled.lua"));
-    disk.tune_list(&in_game("songs/untitled_tunes.lua"));
+    disk.tune_list(&in_game("untitled_tunes.lua"));
 }
 
 fn two_chain_rows() -> Project {

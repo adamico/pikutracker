@@ -9,7 +9,7 @@ use picotron_support::{mark, note};
 use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, SongRowMarks};
 
 const SONG: &str = "songs/song.lua";
-const TUNES: &str = "songs/song_tunes.lua";
+const TUNES: &str = "song_tunes.lua";
 
 const LOOP_START: SongRowMarks = SongRowMarks {
     loop_start: true,
