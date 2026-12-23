@@ -1,20 +1,11 @@
 use super::App;
-use super::file_conversations::Asked;
 use super::files::{FileRequest, shown_name};
 use super::messages::Report;
 use super::panes::file_list::Purpose;
-use crate::audio_export::{self, AudioFile};
+use crate::audio_export;
+use crate::export::ExportFailure;
 use crate::wording::counted;
 use std::path::PathBuf;
-
-const NOTHING_TO_EXPORT: &str = "NOTHING TO EXPORT";
-
-#[derive(Debug)]
-pub(super) struct AudioWrites {
-    folder: PathBuf,
-    unwritten: Vec<AudioFile>,
-    report: Report,
-}
 
 impl App {
     pub(super) fn audio_export(&mut self) {
@@ -23,35 +14,20 @@ impl App {
 
     pub(super) fn audio_export_into(&mut self, folder: PathBuf) {
         self.overlays.close_file_list();
-        let mut unwritten = audio_export::export(&self.project, &self.project_stem_or_untitled());
-        if unwritten.is_empty() {
-            self.report(Report::info(NOTHING_TO_EXPORT));
+        let files = audio_export::export(&self.project, &self.project_stem_or_untitled());
+        if files.is_empty() {
+            self.report(Report::info(ExportFailure::NothingToExport.to_string()));
             return;
         }
         let report = Report::info(format!(
             "EXPORTED {} TO {}",
-            counted(unwritten.len(), "AUDIO FILE"),
+            counted(files.len(), "AUDIO FILE"),
             shown_name(&folder)
         ));
-        unwritten.reverse();
-        self.write_next_audio_file(AudioWrites {
-            folder,
-            unwritten,
-            report,
+        let writes = files.into_iter().map(|file| FileRequest::WriteBytes {
+            path: folder.join(file.name),
+            contents: file.contents,
         });
-    }
-
-    pub(super) fn write_next_audio_file(&mut self, mut writes: AudioWrites) {
-        let Some(file) = writes.unwritten.pop() else {
-            self.report(writes.report);
-            return;
-        };
-        self.files.ask(
-            FileRequest::WriteBytes {
-                path: writes.folder.join(&file.name),
-                contents: file.contents,
-            },
-            Asked::AudioWriting(Box::new(writes)),
-        );
+        self.write_files_then_report(writes, report);
     }
 }

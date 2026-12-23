@@ -168,7 +168,7 @@ fn other_keys_do_nothing_while_the_menu_is_open() {
     assert_eq!(*app.project(), with_every_target());
 }
 
-const BOUND: &str = r#"(version: 1, keys: {"C64Export": "Ctrl+Alt+E", "NekomataExportTo": "F12"})"#;
+const BOUND: &str = r#"(version: 1, keys: {"C64Export": "Ctrl+Alt+E", "AudioExport": "Ctrl+Alt+A", "NekomataExportTo": "F12"})"#;
 
 #[test]
 fn a_row_names_the_key_its_export_is_bound_to_in_config_ron() {
@@ -182,7 +182,7 @@ fn a_row_names_the_key_its_export_is_bound_to_in_config_ron() {
             ">PICO-8 EXPORT",
             " PICOTRON EXPORT",
             " C64 EXPORT          ^ALT+E",
-            " AUDIO EXPORT",
+            " AUDIO EXPORT        ^ALT+A",
             " NEKOMATA EXPORT",
             " NEKOMATA EXPORT TO  F12",
         ]

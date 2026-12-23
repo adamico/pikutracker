@@ -215,8 +215,7 @@ impl App {
                 Asked::MakingC64Target(finished) | Asked::C64Adopting(finished) => {
                     self.finish_adopting_c64_target(&path, finished);
                 }
-                Asked::AudioWriting(writes) => self.write_next_audio_file(*writes),
-                Asked::NekomataWriting(writes) => self.write_next_nekomata_file(*writes),
+                Asked::QueueWriting(queue) => self.write_next_file(*queue),
                 _ => {}
             },
             (FileResponse::Renamed { .. }, Asked::SettingAsideState { state_file }) => {
@@ -282,8 +281,7 @@ impl App {
             | Asked::C64Writing(_)
             | Asked::C64Adopting(_)
             | Asked::NekomataInstruments(_)
-            | Asked::NekomataWriting(_)
-            | Asked::AudioWriting(_) => {
+            | Asked::QueueWriting(_) => {
                 format!("CANNOT EXPORT TO {name}: {reason}")
             }
             Asked::NekomataChecking => {

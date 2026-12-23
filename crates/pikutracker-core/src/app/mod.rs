@@ -9,6 +9,7 @@ mod edit_target;
 mod export_choosing;
 mod exporting;
 mod file_conversations;
+mod file_queue;
 mod files;
 mod focus;
 mod history;

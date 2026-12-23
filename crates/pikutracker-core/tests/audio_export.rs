@@ -5,12 +5,13 @@ mod support;
 use lewton::inside_ogg::OggStreamReader;
 use nekomata_support::{Disk, USE_THIS_FOLDER, in_folder, move_to, opened, right_slot_lines};
 use picotron_support::{mark, note, project_playing};
-use pikutracker_core::app::{Action, App};
+use pikutracker_core::app::{Action, App, Launch, SettingsContents};
 use pikutracker_core::player::Player;
-use pikutracker_core::project::{PhraseId, Project, SongRowMarks};
+use pikutracker_core::project::{PhraseId, Project, SongRowMarks, TRACKS};
+use pikutracker_core::project_file;
 use pikutracker_core::synth::{SAMPLE_RATE, SAMPLES_PER_TICK};
 use std::io::Cursor;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use support::{one_phrase_in_the_song, play_along, render_song, status_line};
 
 const STEPS_PER_PHRASE: usize = 16;
@@ -71,12 +72,24 @@ fn two_rows_on_four_tracks() -> Project {
     )
 }
 
+fn phrase_samples(project: &Project, phrase: u8) -> usize {
+    let speed = project.phrase(PhraseId::new(phrase)).speed();
+    usize::from(speed) * STEPS_PER_PHRASE * SAMPLES_PER_TICK as usize
+}
+
 fn song_samples(project: &Project) -> usize {
-    let ticks: usize = [PhraseId::new(0), PhraseId::new(4)]
-        .map(|phrase| usize::from(project.phrase(phrase).speed()) * STEPS_PER_PHRASE)
-        .iter()
-        .sum();
-    ticks * SAMPLES_PER_TICK as usize
+    phrase_samples(project, 0) + phrase_samples(project, 4)
+}
+
+fn only_its_first_row_moved_to(project: &Project, row: usize) -> Project {
+    let mut moved = project.clone();
+    for track in 0..TRACKS {
+        moved.set_song_cell(0, track, None);
+        moved.set_song_cell(1, track, None);
+        moved.set_song_cell(row, track, project.song_cell(0, track));
+    }
+    moved.set_song_row_marks(0, SongRowMarks::default());
+    moved
 }
 
 fn audio_export(app: &mut App, disk: &mut Disk) {
@@ -116,18 +129,8 @@ fn a_tune_ends_at_its_stop_and_starts_at_its_first_song_row() {
             ..SongRowMarks::default()
         },
     );
-    let one_row = usize::from(project.phrase(PhraseId::new(0)).speed())
-        * STEPS_PER_PHRASE
-        * SAMPLES_PER_TICK as usize;
-    let mut late = Project::new();
-    late.clone_from(&project);
-    for track in 0..4 {
-        let cell = project.song_cell(0, track);
-        late.set_song_cell(0, track, None);
-        late.set_song_cell(3, track, cell);
-        late.set_song_cell(1, track, None);
-    }
-    late.set_song_row_marks(0, SongRowMarks::default());
+    let one_row = phrase_samples(&project, 0);
+    let late = only_its_first_row_moved_to(&project, 3);
 
     for exported in [&project, &late] {
         let mut disk = Disk::empty();
@@ -235,7 +238,7 @@ fn a_play_that_is_running_carries_on_through_the_export() {
 }
 
 #[test]
-fn audio_export_is_not_an_edit_and_saves_nothing_about_the_folder() {
+fn audio_export_is_not_an_edit() {
     let project = two_rows_on_four_tracks();
     let mut disk = Disk::empty();
     let mut app = opened(&project, "song.ptrk", &mut disk);
@@ -244,9 +247,45 @@ fn audio_export_is_not_an_edit_and_saves_nothing_about_the_folder() {
 
     assert_eq!(*app.project(), project);
     assert!(!app.has_unsaved_changes());
-    assert_eq!(disk.written(), [in_folder("song_1.ogg")]);
     app.apply(Action::Undo);
     assert_eq!(status_line(&app), "NOTHING TO UNDO");
+}
+
+#[test]
+fn the_folder_is_saved_in_neither_the_project_nor_the_state_file() {
+    let state_file = PathBuf::from("/state/state.ron");
+    let song = in_folder("song.ptrk");
+    let mut disk = Disk::empty()
+        .with(&song, &project_file::write(&two_rows_on_four_tracks()))
+        .with(&in_folder("game/readme.txt"), "");
+    let mut app = App::new();
+    app.launch(Launch {
+        config_file: None,
+        config: SettingsContents::Missing,
+        state_file: Some(state_file.clone()),
+        state: SettingsContents::Missing,
+        directory: PathBuf::from("."),
+    });
+    app.apply(Action::OpenProject);
+    disk.serve(&mut app);
+    move_to(&mut app, "song.ptrk");
+    app.apply(Action::Confirm);
+    disk.serve(&mut app);
+    app.apply(Action::AudioExport);
+    disk.serve(&mut app);
+    move_to(&mut app, "game/");
+    app.apply(Action::Confirm);
+    disk.serve(&mut app);
+    move_to(&mut app, USE_THIS_FOLDER);
+    app.apply(Action::Confirm);
+    disk.serve(&mut app);
+    app.apply(Action::Save);
+    disk.serve(&mut app);
+
+    assert!(disk.written().contains(&in_folder("game/song_1.ogg")));
+    for saved in [&state_file, &song] {
+        assert!(!disk.written_file(saved).contains("game"), "{saved:?}");
+    }
 }
 
 #[test]

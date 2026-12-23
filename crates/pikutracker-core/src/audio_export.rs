@@ -5,7 +5,7 @@ use crate::project::{Project, Tune};
 use crate::synth::SAMPLES_PER_TICK;
 use std::sync::Arc;
 
-pub const AUDIO_EXTENSION: &str = ".ogg";
+const AUDIO_EXTENSION: &str = ".ogg";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AudioFile {
