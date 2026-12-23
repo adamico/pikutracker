@@ -3,9 +3,8 @@ mod support;
 
 use midi_support::{Song, TICKS_PER_STEP};
 use pikutracker_core::app::{Action, App, DirectoryEntry, FileResponse};
-use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project};
 use std::path::PathBuf;
-use support::{M8_STYLE, apply, launched, status_line};
+use support::{M8_STYLE, apply, launched, one_phrase_in_the_song, status_line};
 
 const REBOUND_ANSWERS: &str =
     r#"(version: 1, keys: {"Confirm": "F12", "Cancel": "F11", "MoveUp": "Ctrl+W"})"#;
@@ -17,13 +16,6 @@ fn status(app: &App) -> String {
 
 fn with_unsaved_changes(app: &mut App) {
     app.apply(Action::HexDigit(1));
-}
-
-fn one_phrase_in_the_song() -> Project {
-    let mut project = Project::new();
-    project.set_song_cell(0, 0, Some(ChainId::new(0)));
-    *project.chain_mut(ChainId::new(0)).entry_mut(0) = Some(ChainEntry::new(PhraseId::new(0)));
-    project
 }
 
 fn list_one_project(app: &mut App) {

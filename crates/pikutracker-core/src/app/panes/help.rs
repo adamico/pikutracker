@@ -238,6 +238,12 @@ const CHOOSE_ENTRY: Entry = Entry::group(key_hints::CHOOSE, Keys::Of(&key_hints:
 
 const OPEN_LIST_KEYS: &[Entry] = &[PICK_ENTRY, CHOOSE_ENTRY, CANCEL];
 
+const EXPORT_MENU_KEYS: &[Entry] = &[
+    PICK_ENTRY,
+    CHOOSE_ENTRY,
+    Entry::named(Keys::Of(&[Action::Cancel, Action::ExportMenu])),
+];
+
 const FILE_NAME_CONTEXTS: &[KeyContext] = &[KeyContext::FileName];
 
 const SAVE_LIST_KEYS: &[Entry] = &[PICK_ENTRY, BACKSPACE, CHOOSE_ENTRY, CANCEL];
@@ -309,6 +315,7 @@ pub enum HelpList {
     Log,
     OpenList,
     SaveList,
+    ExportMenu,
     SpeedEntry,
     MidiVoices,
     MidiStepsPerBeat,
@@ -530,6 +537,7 @@ fn entries_with_keys(keymap: &Keymap, list: HelpList) -> Vec<(Cow<'static, str>,
         HelpList::Log => (LOG_KEYS, NAVIGATION_CONTEXTS, &[false], true),
         HelpList::OpenList => (OPEN_LIST_KEYS, NAVIGATION_CONTEXTS, &[false], false),
         HelpList::SaveList => (SAVE_LIST_KEYS, FILE_NAME_CONTEXTS, &[false], false),
+        HelpList::ExportMenu => (EXPORT_MENU_KEYS, NAVIGATION_CONTEXTS, &[false], false),
         HelpList::SpeedEntry => (SPEED_ENTRY_KEYS, SPEED_ENTRY_CONTEXTS, &[false], false),
         HelpList::MidiVoices => (MIDI_VOICES_KEYS, MIDI_IMPORT_CONTEXTS, &[false], false),
         HelpList::MidiStepsPerBeat => (

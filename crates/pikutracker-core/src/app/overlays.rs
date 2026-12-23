@@ -65,9 +65,8 @@ impl Overlay {
             Overlay::FileList(list) if list.purpose().takes_a_name() => {
                 Some((HelpList::SaveList, layout::LEFT_AREA))
             }
-            Overlay::FileList(_) | Overlay::ExportMenu(_) => {
-                Some((HelpList::OpenList, layout::LEFT_AREA))
-            }
+            Overlay::FileList(_) => Some((HelpList::OpenList, layout::LEFT_AREA)),
+            Overlay::ExportMenu(_) => Some((HelpList::ExportMenu, layout::LEFT_AREA)),
         }
     }
 

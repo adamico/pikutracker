@@ -171,7 +171,7 @@ fn a_folder_that_was_refused_is_not_remembered() {
 }
 
 #[test]
-fn the_export_menu_shows_the_remembered_folder_beside_nekomata_export_only() {
+fn the_export_menu_shows_the_remembered_folder_and_nekomata_export_writes_to_it() {
     let mut disk = two_games();
     let mut app = exported_once_then_relaunched(&mut disk);
 
@@ -180,4 +180,10 @@ fn the_export_menu_shows_the_remembered_folder_beside_nekomata_export_only() {
     let lines = right_slot_lines(&app);
     assert_eq!(lines[4], " NEKOMATA EXPORT     game");
     assert_eq!(lines[5], " NEKOMATA EXPORT TO");
+
+    let earlier = disk.written().len();
+    move_to(&mut app, "NEKOMATA EXPORT ");
+    app.apply(Action::Confirm);
+    disk.serve(&mut app);
+    assert!(disk.written()[earlier..].contains(&in_game(SONG)));
 }

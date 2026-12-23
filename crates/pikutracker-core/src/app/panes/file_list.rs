@@ -1,6 +1,6 @@
 use super::{HEADING, POINTER, VALUE, draw_title, stepped, tail};
 use crate::app::Direction;
-use crate::app::files::DirectoryEntry;
+use crate::app::files::{DirectoryEntry, last_name};
 use crate::app::importing::{ImportKind, PNG_CART_EXTENSION, TEXT_CART_EXTENSION, import_kind};
 use crate::app::layout::Area;
 use crate::c64_export::GOATTRACKER_SONG_EXTENSION;
@@ -305,8 +305,7 @@ impl FileList {
             row += 1;
             for (index, path) in self.recent_projects.iter().enumerate() {
                 self.draw_pointer(grid, area, row, self.head_rows() + index);
-                let name = path.file_name().unwrap_or(path.as_os_str());
-                grid.put(area.column + 1, row, &name.to_string_lossy(), VALUE);
+                grid.put(area.column + 1, row, &last_name(path), VALUE);
                 row += 1;
             }
         }

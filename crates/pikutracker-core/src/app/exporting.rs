@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 pub(super) const LOCATE: &str = "LOCATE";
 
 #[derive(Debug)]
-pub(super) struct FinishedExport {
+pub(super) struct FinishedPico8Export {
     claimed_bytes_hash: String,
     report: Report,
 }
@@ -154,7 +154,7 @@ impl App {
         };
         let path = self.target_cart_path(&target.path);
         self.files
-            .ask(FileRequest::ReadBytes { path }, Asked::ExportReading);
+            .ask(FileRequest::ReadBytes { path }, Asked::Pico8Reading);
     }
 
     pub(super) fn finish_reading_target(&mut self, path: PathBuf, original: &[u8]) {
@@ -206,7 +206,7 @@ impl App {
             "EXPORTED TO {cart_name}: {} SFX, {} PATTERNS.",
             exported.sfx_count, exported.pattern_count,
         ));
-        let finished = FinishedExport {
+        let finished = FinishedPico8Export {
             claimed_bytes_hash: exported.claimed_bytes_hash,
             report,
         };
@@ -215,11 +215,11 @@ impl App {
                 path,
                 contents: exported.cart_bytes,
             },
-            Asked::ExportWriting(finished),
+            Asked::Pico8Writing(finished),
         );
     }
 
-    pub(super) fn finish_writing_target(&mut self, finished: FinishedExport) {
+    pub(super) fn finish_writing_target(&mut self, finished: FinishedPico8Export) {
         self.record_claimed_bytes_hash(finished.claimed_bytes_hash);
         self.report(finished.report);
     }

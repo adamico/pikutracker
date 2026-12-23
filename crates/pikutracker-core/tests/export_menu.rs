@@ -4,14 +4,10 @@ mod support;
 use nekomata_support::{Disk, in_folder, move_to, opened, right_slot_lines};
 use pikutracker_core::app::{Action, App, Direction, FileRequest, layout};
 use pikutracker_core::keymap::{Key, KeyPress, Modifiers};
-use pikutracker_core::project::{
-    C64Target, ChainEntry, ChainId, Claim, PhraseId, PicotronTarget, Project, TargetCart,
-};
+use pikutracker_core::project::{C64Target, Claim, PicotronTarget, Project, TargetCart};
 use pikutracker_core::screen::palette::Colour;
 use std::time::Duration;
-use support::{M8_STYLE, launched, status_line};
-
-const PC_TRACKER: &str = "(version: 1)";
+use support::{M8_STYLE, PC_TRACKER, launched, one_phrase_in_the_song, status_line};
 
 fn press(app: &mut App, key: Key, modifiers: Modifiers) {
     if let Some(action) = app.key_down(KeyPress::new(key, modifiers), Duration::ZERO) {
@@ -49,13 +45,6 @@ fn ctrl_e_opens_the_export_menu_listing_every_export_in_both_presets() {
         assert!(lines[6..].iter().all(String::is_empty), "{lines:#?}");
         assert_eq!(status_line(&app), "UP/DOWN PICK  ENTER CHOOSE  ESC CANCEL");
     }
-}
-
-fn one_phrase_in_the_song() -> Project {
-    let mut project = Project::new();
-    project.set_song_cell(0, 0, Some(ChainId::new(0)));
-    *project.chain_mut(ChainId::new(0)).entry_mut(0) = Some(ChainEntry::new(PhraseId::new(0)));
-    project
 }
 
 fn with_every_target() -> Project {
@@ -215,6 +204,12 @@ fn an_exports_own_key_runs_it_from_the_panes_and_from_the_menu() {
             }],
             "{menu_open}"
         );
+        press_ctrl_e(&mut app);
+        let picked = if menu_open { 3 } else { 1 };
+        assert!(
+            right_slot_lines(&app)[picked].starts_with('>'),
+            "{menu_open}"
+        );
     }
 }
 
@@ -296,4 +291,47 @@ fn opening_and_closing_the_menu_is_not_an_edit() {
     assert!(!app.has_unsaved_changes());
     app.apply(Action::Undo);
     assert_eq!(status_line(&app), "NOTHING TO UNDO");
+}
+
+#[test]
+fn the_arrows_move_the_file_lists_cursor_while_cells_are_selected_in_both_presets() {
+    for config in [PC_TRACKER, M8_STYLE] {
+        let mut app = launched(App::with_project(one_phrase_in_the_song()), config);
+        app.apply(Action::Select(Direction::Down));
+        choose(&mut app, "C64 EXPORT");
+        let before = right_slot_lines(&app);
+
+        press(&mut app, Key::Down, Modifiers::NONE);
+
+        assert_eq!(before[0], "C64 TARGET");
+        assert_ne!(right_slot_lines(&app), before, "{config}");
+    }
+}
+
+#[test]
+fn the_chords_the_exports_had_do_nothing_in_both_presets() {
+    for config in [PC_TRACKER, M8_STYLE] {
+        let mut app = launched(App::with_project(with_every_target()), config);
+        let before = app.grid().text_dump();
+
+        press(&mut app, Key::Char('e'), Modifiers::CTRL_SHIFT);
+        press(&mut app, Key::Char('e'), Modifiers::CTRL_ALT);
+
+        assert_eq!(app.grid().text_dump(), before, "{config}");
+        assert_eq!(app.take_file_requests(), [], "{config}");
+    }
+}
+
+#[test]
+fn quit_asks_over_the_menu_and_escape_returns_to_it() {
+    let mut app = App::with_project(one_phrase_in_the_song());
+    app.apply(Action::HexDigit(1));
+    app.apply(Action::ExportMenu);
+    let menu = app.grid().text_dump();
+
+    app.apply(Action::Quit);
+    assert_ne!(app.grid().text_dump(), menu);
+    app.apply(Action::Cancel);
+
+    assert_eq!(app.grid().text_dump(), menu);
 }

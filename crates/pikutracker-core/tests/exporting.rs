@@ -56,7 +56,7 @@ fn imported(contents: Vec<u8>) -> App {
     app
 }
 
-fn export_with(app: &mut App, contents: Vec<u8>) -> Vec<FileRequest> {
+fn pico8_export_with(app: &mut App, contents: Vec<u8>) -> Vec<FileRequest> {
     app.apply(Action::Pico8Export);
     assert_eq!(
         app.take_file_requests(),
@@ -69,8 +69,8 @@ fn export_with(app: &mut App, contents: Vec<u8>) -> Vec<FileRequest> {
     app.take_file_requests()
 }
 
-fn export_ok(app: &mut App, contents: Vec<u8>) -> Vec<u8> {
-    let requests = export_with(app, contents);
+fn pico8_export_ok(app: &mut App, contents: Vec<u8>) -> Vec<u8> {
+    let requests = pico8_export_with(app, contents);
     let [FileRequest::WriteBytes { path, contents }] = &requests[..] else {
         panic!("expected one write, got {requests:?}");
     };
@@ -118,11 +118,11 @@ fn the_song_pane_shows_tracks_1_to_4_only() {
 }
 
 #[test]
-fn export_writes_the_cart_and_says_what_it_wrote() {
+fn pico8_export_writes_the_cart_and_says_what_it_wrote() {
     let original = simple_cart().p8();
     let mut app = imported(original.clone());
 
-    let written = export_ok(&mut app, original);
+    let written = pico8_export_ok(&mut app, original);
 
     let cart = Cart::read(&written).unwrap();
     assert_eq!(cart.pattern(0).channel(0), Some(0));
@@ -132,38 +132,38 @@ fn export_writes_the_cart_and_says_what_it_wrote() {
 }
 
 #[test]
-fn mute_and_solo_change_nothing_export_writes() {
+fn mute_and_solo_change_nothing_pico8_export_writes() {
     let original = simple_cart().p8();
     let mut plain = imported(original.clone());
     let mut mixed = imported(original.clone());
     mixed.apply(Action::Mute { track_number: 1 });
     mixed.apply(Action::Solo { track_number: 2 });
 
-    let written = export_ok(&mut mixed, original.clone());
+    let written = pico8_export_ok(&mut mixed, original.clone());
 
-    assert_eq!(written, export_ok(&mut plain, original));
+    assert_eq!(written, pico8_export_ok(&mut plain, original));
 }
 
 #[test]
-fn export_stores_the_new_claimed_bytes_hash() {
+fn pico8_export_stores_the_new_claimed_bytes_hash() {
     let original = simple_cart().p8();
     let mut app = imported(original.clone());
     let claim = app.project().target_cart().unwrap().claim.clone();
 
-    let written = export_ok(&mut app, original);
+    let written = pico8_export_ok(&mut app, original);
 
     let expected = Cart::read(&written).unwrap().claimed_bytes_hash(&claim);
     assert_eq!(stored_hash(&app), Some(expected));
 }
 
 #[test]
-fn export_does_not_touch_the_undo_history() {
+fn pico8_export_does_not_touch_the_undo_history() {
     let original = simple_cart().p8();
     let mut app = imported(original.clone());
     app.apply(Action::HexDigit(7));
     let edited = app.project().song_cell(0, 0);
 
-    export_ok(&mut app, original);
+    pico8_export_ok(&mut app, original);
     let hash = stored_hash(&app);
     app.apply(Action::Undo);
 
@@ -174,13 +174,13 @@ fn export_does_not_touch_the_undo_history() {
 }
 
 #[test]
-fn export_does_not_stop_playback() {
+fn pico8_export_does_not_stop_playback() {
     let original = simple_cart().p8();
     let mut app = imported(original.clone());
     app.apply(Action::PlaySongFromCursor);
     app.take_audio_requests();
 
-    export_ok(&mut app, original);
+    pico8_export_ok(&mut app, original);
 
     assert!(app.take_audio_requests().is_empty());
     app.apply(Action::PlayFocusedPane);
@@ -191,22 +191,22 @@ fn export_does_not_stop_playback() {
 }
 
 #[test]
-fn an_export_leaves_the_project_to_be_saved_so_the_hash_is_kept() {
+fn a_pico8_export_leaves_the_project_to_be_saved_so_the_hash_is_kept() {
     let original = simple_cart().p8();
     let mut app = imported(original.clone());
 
-    export_ok(&mut app, original);
+    pico8_export_ok(&mut app, original);
 
     assert!(app.has_unsaved_changes());
 }
 
 #[test]
-fn a_failed_export_writes_nothing_and_lists_every_problem() {
+fn a_failed_pico8_export_writes_nothing_and_lists_every_problem() {
     let original = simple_cart().p8();
     let mut app = with_more_song_rows_than_the_claim_holds(&imported(original.clone()));
     let hash = stored_hash(&app);
 
-    let requests = export_with(&mut app, original);
+    let requests = pico8_export_with(&mut app, original);
 
     assert!(requests.is_empty());
     assert_eq!(stored_hash(&app), hash);
@@ -215,13 +215,13 @@ fn a_failed_export_writes_nothing_and_lists_every_problem() {
 }
 
 #[test]
-fn an_export_with_failures_opens_the_log_and_closes_help() {
+fn a_pico8_export_with_failures_opens_the_log_and_closes_help() {
     let original = simple_cart().p8();
     let mut app = with_more_song_rows_than_the_claim_holds(&imported(original.clone()));
     app.apply(Action::ToggleHelp);
     assert_eq!(right_slot(&app, 0), "HELP");
 
-    export_with(&mut app, original);
+    pico8_export_with(&mut app, original);
 
     assert_eq!(right_slot(&app, 0), "LOG");
     assert_ne!(pane_text(&app, layout::LEFT_AREA, 0), "HELP");
@@ -239,7 +239,7 @@ fn an_empty_claim_fails_with_the_no_claim_message() {
     }));
     let mut app = App::with_project(project);
 
-    let requests = export_with(&mut app, HEADER.as_bytes().to_vec());
+    let requests = pico8_export_with(&mut app, HEADER.as_bytes().to_vec());
 
     assert!(requests.is_empty());
     assert!(status_line(&app).contains("EXPORT FAILED: NO CLAIM IN GAME.P8"));
@@ -256,13 +256,13 @@ fn a_project_file_claiming_a_slot_twice_exports_without_crashing() {
     let reopened = project_file::parse(&project_file::write(&project)).unwrap();
     let mut app = App::with_project(reopened);
 
-    let written = export_ok(&mut app, original);
+    let written = pico8_export_ok(&mut app, original);
 
     assert_eq!(Cart::read(&written).unwrap().pattern(0).channel(0), Some(0));
 }
 
 #[test]
-fn export_without_a_target_cart_opens_the_cart_view() {
+fn pico8_export_without_a_target_cart_opens_the_cart_view() {
     let mut app = App::new();
 
     app.apply(Action::Pico8Export);
@@ -283,7 +283,7 @@ fn edited_in_pico8() -> Vec<u8> {
 fn changed_claimed_bytes_ask_before_they_are_overwritten() {
     let mut app = imported(simple_cart().p8());
 
-    let requests = export_with(&mut app, edited_in_pico8());
+    let requests = pico8_export_with(&mut app, edited_in_pico8());
 
     assert!(requests.is_empty());
     assert_eq!(
@@ -295,7 +295,7 @@ fn changed_claimed_bytes_ask_before_they_are_overwritten() {
 #[test]
 fn enter_overwrites_the_changed_claimed_bytes() {
     let mut app = imported(simple_cart().p8());
-    export_with(&mut app, edited_in_pico8());
+    pico8_export_with(&mut app, edited_in_pico8());
 
     app.apply(Action::Confirm);
 
@@ -311,7 +311,7 @@ fn enter_overwrites_the_changed_claimed_bytes() {
 fn esc_leaves_the_changed_cart_alone() {
     let mut app = imported(simple_cart().p8());
     let hash = stored_hash(&app);
-    export_with(&mut app, edited_in_pico8());
+    pico8_export_with(&mut app, edited_in_pico8());
 
     app.apply(Action::Cancel);
 
@@ -320,10 +320,10 @@ fn esc_leaves_the_changed_cart_alone() {
 }
 
 #[test]
-fn a_failing_export_reports_its_failures_before_asking_to_overwrite() {
+fn a_failing_pico8_export_reports_its_failures_before_asking_to_overwrite() {
     let mut app = with_more_song_rows_than_the_claim_holds(&imported(simple_cart().p8()));
 
-    export_with(&mut app, edited_in_pico8());
+    pico8_export_with(&mut app, edited_in_pico8());
 
     assert!(status_line(&app).contains("EXPORT FAILED: 1 PROBLEM"));
 }
@@ -428,7 +428,7 @@ fn claim_failures_point_to_editing_the_claim() {
     project.set_target_cart(Some(target));
     app = App::with_project(project);
 
-    export_with(&mut app, original);
+    pico8_export_with(&mut app, original);
 
     assert_eq!(right_slot(&app, 1), " ERR NEEDS 2 SFX, THE");
     assert!(
@@ -447,7 +447,7 @@ fn claim_failures_name_the_m8_style_cart_and_log_keys() {
     project.set_target_cart(Some(target));
     let mut app = launched(App::with_project(project), M8_STYLE);
 
-    export_with(&mut app, original);
+    pico8_export_with(&mut app, original);
 
     let slots: Vec<String> = (0..8).map(|row| right_slot(&app, row)).collect();
     assert!(
@@ -495,7 +495,7 @@ fn with_a_note_out_of_range(app: &App) -> Project {
 fn an_empty_song_failure_points_to_the_song() {
     let mut app = App::with_project(empty_song_aimed_at_a_cart());
 
-    export_with(&mut app, HEADER.as_bytes().to_vec());
+    pico8_export_with(&mut app, HEADER.as_bytes().to_vec());
 
     assert!(has_hint(&app, "ENTER GO TO SONG"), "{:?}", log_lines(&app));
 }
@@ -506,7 +506,7 @@ fn enter_on_the_empty_song_failure_puts_the_song_cursor_on_its_first_cell() {
     for action in [DOWN, DOWN, DOWN, Action::Move(Direction::Right)] {
         app.apply(action);
     }
-    export_with(&mut app, HEADER.as_bytes().to_vec());
+    pico8_export_with(&mut app, HEADER.as_bytes().to_vec());
     focus_right_slot(&mut app);
 
     app.apply(Action::Confirm);
@@ -520,7 +520,7 @@ fn a_note_out_of_range_failure_points_to_the_note() {
     let original = simple_cart().p8();
     let mut app = App::with_project(with_a_note_out_of_range(&imported(original.clone())));
 
-    export_with(&mut app, original);
+    pico8_export_with(&mut app, original);
 
     assert!(has_hint(&app, "ENTER GO TO NOTE"), "{:?}", log_lines(&app));
     assert!(!has_hint(&app, "^T EDIT CLAIM"), "{:?}", log_lines(&app));
@@ -530,7 +530,7 @@ fn a_note_out_of_range_failure_points_to_the_note() {
 fn enter_on_a_note_out_of_range_failure_still_opens_the_phrase() {
     let original = simple_cart().p8();
     let mut app = App::with_project(with_a_note_out_of_range(&imported(original.clone())));
-    export_with(&mut app, original);
+    pico8_export_with(&mut app, original);
     focus_right_slot(&mut app);
 
     app.apply(Action::Confirm);
@@ -547,13 +547,13 @@ fn the_go_to_hints_name_a_rebound_confirm_key() {
         App::with_project(empty_song_aimed_at_a_cart()),
         CONFIRM_ON_F12,
     );
-    export_with(&mut app, HEADER.as_bytes().to_vec());
+    pico8_export_with(&mut app, HEADER.as_bytes().to_vec());
     assert!(has_hint(&app, "F12 GO TO SONG"), "{:?}", log_lines(&app));
 
     let original = simple_cart().p8();
     let project = with_a_note_out_of_range(&imported(original.clone()));
     let mut app = launched(App::with_project(project), CONFIRM_ON_F12);
-    export_with(&mut app, original);
+    pico8_export_with(&mut app, original);
     assert!(has_hint(&app, "F12 GO TO NOTE"), "{:?}", log_lines(&app));
 }
 
@@ -579,7 +579,7 @@ fn a_failed_write_keeps_the_old_hash() {
     let mut app = imported(original.clone());
     let hash = stored_hash(&app);
 
-    export_with(&mut app, original);
+    pico8_export_with(&mut app, original);
     app.receive_file(FileResponse::Failed {
         path: cart_path(),
         reason: "disk full".to_owned(),
@@ -730,7 +730,7 @@ fn the_overwrite_question_names_only_slots_the_claim_still_holds() {
     project.set_target_cart(Some(target));
     app = App::with_project(project);
 
-    export_with(&mut app, edited_in_pico8());
+    pico8_export_with(&mut app, edited_in_pico8());
 
     assert_eq!(
         status_line(&app).trim_end(),
@@ -781,7 +781,7 @@ fn sfx_loops_import_as_phrase_loops_and_export_back_byte_for_byte() {
         .unwrap();
     assert_eq!((loose.loop_start(), loose.loop_end()), (1, 3));
 
-    let written = export_ok(&mut app, original.clone());
+    let written = pico8_export_ok(&mut app, original.clone());
 
     let (before, after) = (
         Cart::read(&original).unwrap(),

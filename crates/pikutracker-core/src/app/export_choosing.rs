@@ -1,3 +1,4 @@
+use super::files::last_name;
 use super::overlays::Overlay;
 use super::panes::export_menu::ExportMenu;
 use super::{Action, App};
@@ -35,8 +36,7 @@ impl App {
             Action::NekomataExport => self.remembered_nekomata_folder()?,
             _ => return None,
         };
-        let name = path.file_name().unwrap_or(path.as_os_str());
-        Some(name.to_string_lossy().into_owned())
+        Some(last_name(&path).into_owned())
     }
 
     fn choose_export(&mut self, export: Action) {
