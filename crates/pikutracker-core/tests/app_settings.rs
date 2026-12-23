@@ -148,7 +148,7 @@ fn a_changed_key_can_be_a_chord_or_a_double_tap() {
 fn keys_that_cannot_be_used_are_ignored_and_the_app_says_which() {
     let mut app = launch(
         Some(
-            r#"(version: 1, keys: {"Sav": "Ctrl+W", "Export": "Ctrl+Hyper", "ToggleCart": "Ctrl+K"})"#,
+            r#"(version: 1, keys: {"Sav": "Ctrl+W", "Pico8Export": "Ctrl+Hyper", "ToggleCart": "Ctrl+K"})"#,
         ),
         None,
     );
@@ -161,6 +161,15 @@ fn keys_that_cannot_be_used_are_ignored_and_the_app_says_which() {
         keys(&mut app, &[(Key::Char('k'), Modifiers::CTRL)]),
         [Action::ToggleCart]
     );
+}
+
+#[test]
+fn a_key_for_export_which_names_no_single_export_is_reported_as_unknown() {
+    let app = launch(Some(r#"(version: 1, keys: {"Export": "Ctrl+K"})"#), None);
+
+    assert!(status_line(&app).starts_with("! CONFIG.RON: IGNORED 1 KEY"));
+    let log = app.grid().text_dump();
+    assert!(log.contains("NO ACTION IS"), "{log}");
 }
 
 #[test]

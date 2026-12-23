@@ -37,19 +37,21 @@ fn press(keymap: &Keymap, binding: Binding) -> Vec<Action> {
 }
 
 fn left_unbound(preset: Preset) -> Vec<Action> {
-    match preset {
-        Preset::PcTracker => vec![
-            Action::StartSelection,
-            Action::NekomataExport,
-            Action::NekomataExportTo,
-        ],
+    let exports = [
+        Action::Pico8Export,
+        Action::PicotronExport,
+        Action::C64Export,
+        Action::NekomataExport,
+        Action::NekomataExportTo,
+    ];
+    let others = match preset {
+        Preset::PcTracker => vec![Action::StartSelection],
         Preset::M8Style => vec![
             Action::SelectJump(Direction::Up),
             Action::SelectJump(Direction::Down),
-            Action::NekomataExport,
-            Action::NekomataExportTo,
         ],
-    }
+    };
+    exports.into_iter().chain(others).collect()
 }
 
 fn typed_characters(preset: Preset) -> Vec<Action> {

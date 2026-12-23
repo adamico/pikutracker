@@ -1,4 +1,4 @@
-use super::{HEADING, VALUE, draw_title, stepped};
+use super::{HEADING, POINTER, VALUE, draw_title, stepped, tail};
 use crate::app::Direction;
 use crate::app::files::DirectoryEntry;
 use crate::app::importing::{ImportKind, PNG_CART_EXTENSION, TEXT_CART_EXTENSION, import_kind};
@@ -20,7 +20,6 @@ const RECENT_HEADING: &str = "RECENT";
 const USE_THIS_FOLDER: &str = "USE THIS FOLDER";
 
 const FOLDER: Style = Style::fg(Colour::Blue);
-const POINTER: Style = Style::fg(Colour::Yellow);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
@@ -372,11 +371,4 @@ fn parent_of(directory: &Path) -> PathBuf {
             .map_or_else(|| PathBuf::from("."), Path::to_path_buf),
         _ => directory.join(PARENT),
     }
-}
-
-fn tail(text: &str, width: usize) -> &str {
-    let extra = text.chars().count().saturating_sub(width);
-    text.char_indices()
-        .nth(extra)
-        .map_or("", |(at, _)| &text[at..])
 }

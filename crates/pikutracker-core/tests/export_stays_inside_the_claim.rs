@@ -497,7 +497,7 @@ fn a_failed_export_leaves_the_cart_byte_for_byte_unchanged() {
         }));
         let mut app = App::with_project(project);
 
-        app.apply(Action::Export);
+        app.apply(Action::Pico8Export);
         app.take_file_requests();
         app.receive_file(FileResponse::BytesRead {
             path: path.clone(),

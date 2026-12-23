@@ -57,7 +57,7 @@ fn imported(contents: Vec<u8>) -> App {
 }
 
 fn export_with(app: &mut App, contents: Vec<u8>) -> Vec<FileRequest> {
-    app.apply(Action::Export);
+    app.apply(Action::Pico8Export);
     assert_eq!(
         app.take_file_requests(),
         [FileRequest::ReadBytes { path: cart_path() }]
@@ -265,7 +265,7 @@ fn a_project_file_claiming_a_slot_twice_exports_without_crashing() {
 fn export_without_a_target_cart_opens_the_cart_view() {
     let mut app = App::new();
 
-    app.apply(Action::Export);
+    app.apply(Action::Pico8Export);
 
     assert!(app.take_file_requests().is_empty());
     assert_eq!(right_slot(&app, 0), "CART");
@@ -332,7 +332,7 @@ fn a_failing_export_reports_its_failures_before_asking_to_overwrite() {
 fn a_moved_target_cart_asks_to_be_located() {
     let mut app = imported(simple_cart().p8());
 
-    app.apply(Action::Export);
+    app.apply(Action::Pico8Export);
     app.take_file_requests();
     app.receive_file(FileResponse::Missing { path: cart_path() });
 
@@ -347,7 +347,7 @@ fn locating_a_moved_cart_keeps_the_claim_and_hash_and_exports_to_it() {
     let original = simple_cart().p8();
     let mut app = imported(original.clone());
     let target = app.project().target_cart().unwrap().clone();
-    app.apply(Action::Export);
+    app.apply(Action::Pico8Export);
     app.take_file_requests();
     app.receive_file(FileResponse::Missing { path: cart_path() });
 
@@ -387,7 +387,7 @@ fn locating_a_moved_cart_keeps_the_claim_and_hash_and_exports_to_it() {
 #[test]
 fn esc_does_not_locate_a_moved_cart() {
     let mut app = imported(simple_cart().p8());
-    app.apply(Action::Export);
+    app.apply(Action::Pico8Export);
     app.take_file_requests();
     app.receive_file(FileResponse::Missing { path: cart_path() });
 
@@ -562,7 +562,7 @@ fn a_target_cart_that_cannot_be_read_is_reported() {
     let mut app = imported(simple_cart().p8());
     let hash = stored_hash(&app);
 
-    app.apply(Action::Export);
+    app.apply(Action::Pico8Export);
     app.take_file_requests();
     app.receive_file(FileResponse::Failed {
         path: cart_path(),
@@ -652,7 +652,7 @@ fn saving_into_another_folder_keeps_the_target_cart_pointing_at_the_same_cart() 
 
     let target = project_file::parse(&saved).unwrap();
     assert_eq!(target.target_cart().unwrap().path, "carts/game.p8");
-    app.apply(Action::Export);
+    app.apply(Action::Pico8Export);
     assert_eq!(
         app.take_file_requests(),
         [FileRequest::ReadBytes {
@@ -711,7 +711,7 @@ fn the_target_cart_path_is_relative_to_the_project_file() {
         contents: project_file::write(&project),
     });
 
-    app.apply(Action::Export);
+    app.apply(Action::Pico8Export);
 
     assert_eq!(
         app.take_file_requests(),
@@ -795,7 +795,7 @@ fn sfx_loops_import_as_phrase_loops_and_export_back_byte_for_byte() {
 #[test]
 fn a_late_not_found_question_goes_over_the_speed_entry_and_esc_returns_to_it() {
     let mut app = imported(simple_cart().p8());
-    app.apply(Action::Export);
+    app.apply(Action::Pico8Export);
     app.take_file_requests();
     app.apply(Action::ChangeSpeed);
 

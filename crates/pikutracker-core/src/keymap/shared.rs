@@ -8,7 +8,6 @@ pub(super) const NONE: Modifiers = Modifiers::NONE;
 pub(super) const CTRL: Modifiers = Modifiers::CTRL;
 pub(super) const SHIFT: Modifiers = Modifiers::SHIFT;
 pub(super) const CTRL_SHIFT: Modifiers = Modifiers::CTRL_SHIFT;
-pub(super) const CTRL_ALT: Modifiers = Modifiers::CTRL_ALT;
 pub(super) const ALT: Modifiers = Modifiers::ALT;
 pub(super) const ALT_SHIFT: Modifiers = Modifiers::ALT_SHIFT;
 
@@ -58,9 +57,7 @@ pub(super) fn common_presses() -> Vec<(Key, Modifiers, Action)> {
         (Key::Char('s'), CTRL, Action::Save),
         (Key::Char('s'), CTRL_SHIFT, Action::SaveAs),
         (Key::Char('i'), CTRL, Action::Import),
-        (Key::Char('e'), CTRL, Action::Export),
-        (Key::Char('e'), CTRL_SHIFT, Action::PicotronExport),
-        (Key::Char('e'), CTRL_ALT, Action::C64Export),
+        (Key::Char('e'), CTRL, Action::ExportMenu),
         (Key::Char('q'), CTRL, Action::Quit),
         (Key::Char('d'), CTRL_SHIFT, Action::DeepClone),
         (Key::Char('z'), CTRL, Action::Undo),

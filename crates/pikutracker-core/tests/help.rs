@@ -366,9 +366,7 @@ fn anywhere_keys(toggles: [&str; 3]) -> Vec<(String, String)> {
         ("SAVE", "^S"),
         ("SAVE AS", "^SHIFT+S"),
         ("IMPORT", "^I"),
-        ("EXPORT", "^E"),
-        ("PICOTRON EXPORT", "^SHIFT+E"),
-        ("C64 EXPORT", "^ALT+E"),
+        ("EXPORT MENU", "^E"),
         ("PURGE UNUSED", "^SHIFT+P"),
         ("QUIT", "^Q"),
         ("CART", cart),
@@ -435,13 +433,35 @@ fn help_shows_a_nekomata_export_key_bound_in_config_ron() {
 }
 
 #[test]
-fn help_leaves_out_nekomata_export_while_it_has_no_key() {
+fn help_leaves_out_every_export_that_has_no_key() {
     with_help_on_each_pane(|config, entries| {
-        assert!(
-            entries.iter().all(|(name, _)| name != "NEKOMATA EXPORT"),
-            "{config} {entries:#?}"
-        );
+        for export in [
+            "PICO-8 EXPORT",
+            "PICOTRON EXPORT",
+            "C64 EXPORT",
+            "NEKOMATA EXPORT",
+            "NEKOMATA EXPORT TO",
+        ] {
+            assert!(
+                entries.iter().all(|(name, _)| name != export),
+                "{config} {export} {entries:#?}"
+            );
+        }
     });
+}
+
+#[test]
+fn help_lists_the_export_menus_keys_on_the_left_while_it_is_open() {
+    let mut app = in_the_song_pane(PC_TRACKER);
+    app.apply(Action::ExportMenu);
+
+    app.apply(Action::ToggleHelp);
+
+    assert_eq!(
+        help_names_over(&app, layout::LEFT_AREA),
+        ["PICK", "CHOOSE", "CANCEL"]
+    );
+    assert_eq!(right_slot(&app)[0], "EXPORT MENU");
 }
 
 #[test]

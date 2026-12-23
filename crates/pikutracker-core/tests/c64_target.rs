@@ -265,7 +265,7 @@ fn a_project_holds_all_three_targets_and_each_export_reads_its_own() {
             path: in_folder(path),
         }]
     };
-    assert_eq!(reading(&mut app, Action::Export), read("game.p8"));
+    assert_eq!(reading(&mut app, Action::Pico8Export), read("game.p8"));
     assert_eq!(reading(&mut app, Action::PicotronExport), read(CART_NAME));
     assert_eq!(reading(&mut app, Action::C64Export), read(SONG_NAME));
 }

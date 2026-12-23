@@ -128,7 +128,7 @@ fn target(app: &App) -> TargetCart {
 }
 
 fn export_reading(app: &mut App, contents: Vec<u8>) {
-    app.apply(Action::Export);
+    app.apply(Action::Pico8Export);
     assert_eq!(
         app.take_file_requests(),
         [FileRequest::ReadBytes {

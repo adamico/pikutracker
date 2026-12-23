@@ -146,7 +146,7 @@ impl App {
         self.target_cart_folder().join(cart)
     }
 
-    pub(super) fn export(&mut self) {
+    pub(super) fn pico8_export(&mut self) {
         self.close_cart_view();
         let Some(target) = self.project.target_cart() else {
             self.open_cart_view();
@@ -197,7 +197,7 @@ impl App {
         };
         target.path = self.path_from_project(path);
         self.project.set_target_cart(Some(target));
-        self.export();
+        self.pico8_export();
     }
 
     pub(super) fn write_target(&mut self, path: PathBuf, exported: Exported) {

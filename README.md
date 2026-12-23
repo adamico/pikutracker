@@ -5,7 +5,7 @@ A keyboard-driven desktop tracker for writing PICO-8 music. You compose in a Pro
 What pikutracker does:
 
 - Song, Chain and Phrase panes on one screen, with 4 Tracks, one per PICO-8 channel.
-- Export writes only the SFX and Patterns the Project claims, so the Cart's code, graphics, map and other sounds stay as they are.
+- PICO-8 Export writes only the SFX and Patterns the Project claims, so the Cart's code, graphics, map and other sounds stay as they are.
 - Import the music of a `.p8` or `.p8.png` Cart, or a Standard MIDI File.
 - Playback emulates PICO-8's sound chip and is checked against recordings of real PICO-8.
 
@@ -48,9 +48,11 @@ The workflow and the optional M8-style keys come from the Dirtywave M8; its [ope
 
 ## Getting started
 
-When nothing else is shown, the status line at the bottom shows the Project's name, with `*` while it has unsaved changes. Questions, lists and dialogs on the status line name the keys that answer them, as bound under the active Preset and `config.ron`. Ctrl+S saves the Project as one `.ptrk` file. Ctrl+E Exports it into a Cart. The first Export opens the Cart view: press Enter on its Cart field, then pick a Cart or type a name to create a New Cart, an empty `.p8` file next to the Project. Ctrl+Shift+E is Picotron Export: the first one opens the File list to pick a `.p64` Picotron Cart or type a name to create one, and the music goes into its `sfx/` folder, one file per Tune. Alt+N names the Tune under the Song cursor; its file is then `N_name.sfx` instead of `N.sfx`, and the Song pane shows the name beside the Tune's first row and in its title.
+When nothing else is shown, the status line at the bottom shows the Project's name, with `*` while it has unsaved changes. Questions, lists and dialogs on the status line name the keys that answer them, as bound under the active Preset and `config.ron`. Ctrl+S saves the Project as one `.ptrk` file. Ctrl+E opens the Export menu, which lists every Export with the file or folder it writes to: pick one with the arrows and press Enter. The menu reopens on the Export you chose last, so Ctrl+E then Enter repeats it. Any Export can also be given a key of its own in `config.ron`. PICO-8 Export writes into a Cart. The first one opens the Cart view: press Enter on its Cart field, then pick a Cart or type a name to create a New Cart, an empty `.p8` file next to the Project. Picotron Export writes into a Picotron Cart. The first one opens the File list to pick a `.p64` Picotron Cart or type a name to create one, and the music goes into its `sfx/` folder, one file per Tune. Alt+N names the Tune under the Song cursor; its file is then `N_name.sfx` instead of `N.sfx`, and the Song pane shows the name beside the Tune's first row and in its title.
 
-Ctrl+Alt+E is C64 Export: the first one opens the File list to pick a GoatTracker song (`.sng`) or type a name to create one. Tracks 1 to 3 play on the Commodore 64's 3 Voices, and Track 4 is not heard. Open the song in [GTUltra](https://github.com/jpage8580/GTUltra) or GoatTracker 2 to edit it further or to pack it into a `.sid`.
+C64 Export writes a song for the Commodore 64. The first one opens the File list to pick a GoatTracker song (`.sng`) or type a name to create one. Tracks 1 to 3 play on the Commodore 64's 3 Voices, and Track 4 is not heard. Open the song in [GTUltra](https://github.com/jpage8580/GTUltra) or GoatTracker 2 to edit it further or to pack it into a `.sid`.
+
+Nekomata Export writes songs for the nekomata game engine into a nekomata project folder, which the first one asks for. Nekomata Export To picks another folder.
 
 ### Packing a C64 Export into a `.sid`
 
@@ -95,9 +97,7 @@ These are the keys of the default PcTracker preset. The M8-style column applies 
 | Save | Ctrl+S | same |
 | Save as | Ctrl+Shift+S | same |
 | Import a Cart or MIDI file | Ctrl+I | same |
-| Export into a Cart | Ctrl+E | same |
-| Picotron Export into a Picotron Cart | Ctrl+Shift+E | same |
-| C64 Export into a GoatTracker song | Ctrl+Alt+E | same |
+| Export menu | Ctrl+E | same |
 | Quit | Ctrl+Q | same |
 
 ### Moving around

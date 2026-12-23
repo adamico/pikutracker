@@ -31,6 +31,9 @@
     // StartSelection (no PcTracker key), Mute1 to Mute4, Solo1 to Solo4, NudgeUp (Ctrl+Up),
     // NudgeDownCoarse (Ctrl+Shift+Down) and OctaveUp.
     //
+    // No Export has a key of its own until you give it one: Pico8Export, PicotronExport,
+    // C64Export, NekomataExport and NekomataExportTo. Its key then shows in the Export menu.
+    //
     // Remove the // in front of a line to use it, then change the key. The keys shown
     // are the PcTracker preset's.
     keys: {
@@ -40,9 +43,7 @@
         // "Save": "Ctrl+S",
         // "SaveAs": "Ctrl+Shift+S",
         // "Import": "Ctrl+I",
-        // "Export": "Ctrl+E",
-        // "PicotronExport": "Ctrl+Shift+E",
-        // "C64Export": "Ctrl+Alt+E",
+        // "ExportMenu": "Ctrl+E",
         // "Quit": "Ctrl+Q",
 
         // Editing
