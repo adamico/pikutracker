@@ -1,6 +1,6 @@
 # Audio Export writes each Tune and Loose Phrase as an Ogg Vorbis file
 
-Audio Export is a third Export beside Cart Export and Picotron Export. It writes each Tune ([ADR 0034](0034-picotron-export-writes-one-file-per-tune.md)), and each Loose Phrase as a game's sound effect, to its own `.ogg` file. The file sounds as the tracker plays it: our synth renders the Project directly, with the saturating mix ([ADR 0011](0011-the-mix-saturates-as-pico8-does.md)), rather than a compiled Cart. So Audio Export needs no Target Cart and no Claim, and refuses only the pitches PICO-8 could not play ([ADR 0008](0008-export-refuses-out-of-range-pitches-it-would-hear.md)). A Song too big for a Cart still exports, because a recording has no slots to run out of. The files are throwaway output: the Project neither saves a target for them nor owns them.
+Audio Export is a third Export beside PICO-8 Export and Picotron Export. It writes each Tune ([ADR 0034](0034-picotron-export-writes-one-file-per-tune.md)), and each Loose Phrase as a game's sound effect, to its own `.ogg` file. The file sounds as the tracker plays it: our synth renders the Project directly, with the saturating mix ([ADR 0011](0011-the-mix-saturates-as-pico8-does.md)), rather than a compiled Cart. So Audio Export needs no Target Cart and no Claim, and refuses only the pitches PICO-8 could not play ([ADR 0008](0008-export-refuses-out-of-range-pitches-it-would-hear.md)). A Song too big for a Cart still exports, because a recording has no slots to run out of. The files are throwaway output: the Project neither saves a target for them nor owns them.
 
 ## Considered Options
 
@@ -20,7 +20,7 @@ Audio Export is a third Export beside Cart Export and Picotron Export. It writes
 - Tunes are named `<project>_N_name.ogg`, or `<project>_N.ogg` when unnamed, with N as in Picotron Export. Loose Phrases are named `<project>_sfx_NN.ogg`, with NN the Phrase number in hex. Existing files are overwritten without asking.
 - With no Tunes and no Loose Phrases, nothing is written and the status line says so.
 - The File list, titled AUDIO EXPORT, opens on the Project's folder each time. It lists folders only and exports into the folder on show.
-- Audio Export is the Anywhere key Ctrl+Shift+A in both Presets, rebound as `AudioExport`. The E chords are taken by the other Exports. A single Export menu is proposed in [#185](https://github.com/adamico/pikutracker/issues/185).
+- Audio Export is a row in the Export menu ([#185](https://github.com/adamico/pikutracker/issues/185)) and has no default key; it can be bound as `AudioExport` in `config.ron`. It was first planned as Ctrl+Shift+A, before the menu replaced every Export's own chord.
 - Encoding happens in the App core, which hands the bytes to the shell as a `FileRequest` ([ADR 0014](0014-the-app-core-is-headless.md)). `vorbis_rs` gets a fixed stream serial, and its `stream-serial-rng` feature is off.
 - `vorbis_rs` brings in C code, so every build target needs a C compiler. `THIRD_PARTY_LICENSES` gains the BSD-3-Clause notices for libogg, libvorbis, aoTuV, Lancer and `vorbis_rs`.
 - aoTuV doesn't promise the same bytes on every platform. Tests decode the file and compare it with the Player's samples within a tolerance, and check length, rate, channel count and loop comments. They never compare encoded bytes.
