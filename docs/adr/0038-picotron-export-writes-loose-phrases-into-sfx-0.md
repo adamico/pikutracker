@@ -1,6 +1,6 @@
 # Picotron Export writes Loose Phrases into `sfx/0.sfx`, track for Phrase number
 
-A Project can be a pack of a game's sound effects: Loose Phrases and no Song. Picotron Export, which wrote only Tunes ([ADR 0034](0034-picotron-export-writes-one-file-per-tune.md)), refused it as an empty Song. It now also writes every Loose Phrase into one music file, `sfx/0.sfx`, as the track numbered as the Phrase, with no patterns: Phrase `1A` is track `0x1A`, which a game plays with `sfx(0x1a)`. Each Loose Phrase is translated directly, as one PICO-8 SFX: Cart Export's compiler makes it one SFX, as Audio Export plays it on its own ([ADR 0037](0037-audio-export-writes-each-tune-and-loose-phrase-as-ogg-vorbis.md)), and ADR 0034's field-by-field translation makes that SFX one track. We chose `sfx/0.sfx` because it is where a Picotron cart keeps the sound effects `sfx(n)` plays, it is the only place the exported wavetables play as written (ADR 0034 reads them at `0x30000`), and Tune files count from 1 so it was free.
+A Project can be a pack of a game's sound effects: Loose Phrases and no Song. Picotron Export, which wrote only Tunes ([ADR 0034](0034-picotron-export-writes-one-file-per-tune.md)), refused it as an empty Song. It now also writes every Loose Phrase into one music file, `sfx/0.sfx`, as the track numbered as the Phrase, with no patterns: Phrase `1A` is track `0x1A`, which a game plays with `sfx(0x1a)`. Each Loose Phrase is translated directly, as one PICO-8 SFX: PICO-8 Export's compiler makes it one SFX, as Audio Export plays it on its own ([ADR 0037](0037-audio-export-writes-each-tune-and-loose-phrase-as-ogg-vorbis.md)), and ADR 0034's field-by-field translation makes that SFX one track. We chose `sfx/0.sfx` because it is where a Picotron cart keeps the sound effects `sfx(n)` plays, it is the only place the exported wavetables play as written (ADR 0034 reads them at `0x30000`), and Tune files count from 1 so it was free.
 
 ## Considered Options
 
@@ -8,7 +8,7 @@ A Project can be a pack of a game's sound effects: Loose Phrases and no Song. Pi
 - **One music file per Loose Phrase.** Rejected: Picotron plays a cart's sound effects as tracks of one file.
 - **Tracks packed in Phrase order.** Rejected: adding or removing a Phrase would renumber every `sfx(n)` after it, and the number the tracker shows would not be the one the game calls.
 - **Phrases in Chains that no Song row plays count as loose.** Rejected: a Loose Phrase stays one that no Chain uses, as in Audio Export. A Phrase in a Chain is meant as music.
-- **Write Loose Phrases into the Claim on Cart Export too.** Left out: it changes what a Claim is, and is its own decision.
+- **Write Loose Phrases into the Claim on PICO-8 Export too.** Left out: it changes what a Claim is, and is its own decision.
 
 ## Consequences
 

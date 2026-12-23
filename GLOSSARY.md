@@ -141,11 +141,11 @@ The view listing the keys of the focused pane followed by the Anywhere keys, or 
 _Avoid_: Cheat sheet, help screen
 
 **Anywhere key**:
-A key that works whatever pane has focus, unless an Overlay is open, such as Save, Export, Picotron Export, Mute or Play Song. Keys that act on the Song cursor's row from any pane, such as Tune name and the Song row marks, belong to the Song pane instead.
+A key that works whatever pane has focus, unless an Overlay is open, such as Save, Export menu, Mute or Play Song. Keys that act on the Song cursor's row from any pane, such as Tune name and the Song row marks, belong to the Song pane instead.
 _Avoid_: Global key, shortcut
 
 **Overlay**:
-A view or question that takes every key while it is open: Speed entry, a question on the status line, the MIDI Import dialog, the File list or the Instrument view. Overlays stack, newest on top, and closing one shows the one it opened over.
+A view or question that takes every key while it is open: Speed entry, a question on the status line, the MIDI Import dialog, the File list, the Export menu or the Instrument view. Overlays stack, newest on top, and closing one shows the one it opened over.
 _Avoid_: Modal, popup
 
 **Follow**:
@@ -214,11 +214,16 @@ _Avoid_: Index, manifest, Tune map
 ### Between them
 
 **Export**:
-Compiling a Project into something another program plays: a Cart (Cart Export), a Picotron Cart (Picotron Export), a C64 music file (C64 Export), audio files (Audio Export) or Nekomata songs (Nekomata Export). May lose information the destination cannot hold.
+Compiling a Project into something another program plays: a Cart (PICO-8 Export), a Picotron Cart (Picotron Export), a C64 music file (C64 Export), audio files (Audio Export) or Nekomata songs (Nekomata Export). May lose information the destination cannot hold.
 _Avoid_: Save (saving writes the Project)
 
-**Cart Export**:
+**Export menu**:
+The Overlay that lists every Export, and Nekomata Export To, for the user to pick one to run.
+_Avoid_: Export dialog, export list
+
+**PICO-8 Export**:
 The Export into the Project's Target Cart, writing only inside the Claim.
+_Avoid_: Cart Export (a Picotron Cart is a cart too)
 
 **Picotron Export**:
 The Export into the Project's Picotron Target: each Tune into its own music file, and each Loose Phrase into `sfx/0.sfx` as the track numbered as the Phrase. It keeps the Project's structure where Picotron has an equivalent and lists what it lost, without promising the same sound.
