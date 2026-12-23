@@ -17,12 +17,14 @@ pub fn export(project: &Project, project_stem: &str) -> Vec<AudioFile> {
     let project = Arc::new(project.clone());
     project
         .tunes()
-        .first()
-        .map(|&tune| AudioFile {
-            name: format!("{project_stem}_{}{AUDIO_EXTENSION}", tune.number()),
+        .into_iter()
+        .map(|tune| AudioFile {
+            name: format!(
+                "{project_stem}_{}{AUDIO_EXTENSION}",
+                project.numbered_tune_name(tune)
+            ),
             contents: ogg::encode(&rendered(&project, tune)),
         })
-        .into_iter()
         .collect()
 }
 
