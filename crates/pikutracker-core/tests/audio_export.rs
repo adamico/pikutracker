@@ -8,7 +8,7 @@ use nekomata_support::{
 };
 use picotron_support::{mark, note, project_playing};
 use pikutracker_core::app::{Action, App, Direction, FileResponse, Launch, SettingsContents};
-use pikutracker_core::player::Player;
+use pikutracker_core::player::{AudioRequest, PlayId, PlayTarget, Player};
 use pikutracker_core::project::{
     ChainId, Claim, PhraseId, Project, SONG_ROWS, SongRowMarks, Step, TRACKS, TargetCart,
 };
@@ -17,6 +17,7 @@ use pikutracker_core::synth::{SAMPLE_RATE, SAMPLES_PER_TICK};
 use std::io::Cursor;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use support::{HEADER, one_phrase_in_the_song, play_along, render_song, status_line};
 
 const STEPS_PER_PHRASE: usize = 16;
@@ -40,6 +41,8 @@ fn decoded(ogg: &[u8]) -> Decoded {
     while let Some(packet) = reader.read_dec_packet_generic::<Vec<Vec<f32>>>().unwrap() {
         samples.extend(&packet[0]);
     }
+    let last_sample = reader.get_last_absgp().unwrap();
+    samples.truncate(usize::try_from(last_sample).unwrap());
     Decoded {
         rate: reader.ident_hdr.audio_sample_rate,
         channels: reader.ident_hdr.audio_channels,
@@ -451,7 +454,7 @@ fn a_file_that_cannot_be_written_is_reported() {
 }
 
 #[test]
-fn an_empty_song_writes_nothing_and_says_so() {
+fn no_tunes_and_no_loose_phrases_writes_nothing_and_says_so() {
     let mut disk = Disk::empty();
     let mut app = opened(&Project::new(), "song.ptrk", &mut disk);
 
@@ -675,4 +678,174 @@ fn a_reverb_tail_past_the_last_tick_is_cut_off() {
 
         assert_sounds_like(&audio.samples, &past_the_end[..ALL_ROWS_SAMPLES]);
     }
+}
+
+fn with_loose_phrase(mut project: Project, id: u8, speed: i32, steps: &[Step]) -> Project {
+    let phrase = project.phrase_mut(PhraseId::new(id));
+    phrase.set_speed(speed);
+    for (index, step) in steps.iter().enumerate() {
+        *phrase.step_mut(index) = *step;
+    }
+    project
+}
+
+fn render_phrase(project: &Project, id: u8, samples: usize) -> Vec<f32> {
+    let mut player = Player::new();
+    player.handle(AudioRequest::Play {
+        play: PlayId::FIRST,
+        project: Arc::new(project.clone()),
+        target: PlayTarget::Phrase {
+            phrase: PhraseId::new(id),
+            transpose: 0,
+            from_step: 0,
+        },
+    });
+    player.render(samples)
+}
+
+#[test]
+fn loose_phrases_are_written_after_the_tunes_in_phrase_order() {
+    let project = two_rows_on_four_tracks();
+    let project = with_loose_phrase(project, 0x1A, 6, &[note(20, 0, 5); 16]);
+    let project = with_loose_phrase(project, 0x05, 3, &[note(33, 3, 5); 16]);
+    let mut disk = Disk::empty();
+    let mut app = opened(&project, "my song.ptrk", &mut disk);
+
+    audio_export(&mut app, &mut disk);
+
+    let names = ["my song_1.ogg", "my song_sfx_05.ogg", "my song_sfx_1A.ogg"];
+    assert_eq!(disk.written(), names.map(in_folder));
+    assert_eq!(status_line(&app), "EXPORTED 3 AUDIO FILES TO .");
+    for (name, id, samples) in [
+        (names[1], 0x05, 3 * 16 * 183),
+        (names[2], 0x1A, 6 * 16 * 183),
+    ] {
+        let audio = decoded(disk.written_bytes(&in_folder(name)));
+        assert_eq!((audio.rate, audio.channels), (SAMPLE_RATE, 1));
+        assert_eq!(audio.comments, []);
+        assert_sounds_like(&audio.samples, &render_phrase(&project, id, samples));
+    }
+}
+
+fn exported_only_loose_phrase(project: &Project, name: &str) -> Decoded {
+    let mut disk = Disk::empty();
+    let mut app = opened(project, "bank.ptrk", &mut disk);
+    audio_export(&mut app, &mut disk);
+    let file = in_folder(name);
+    assert_eq!(disk.written(), [file.as_path()]);
+    assert_eq!(status_line(&app), "EXPORTED 1 AUDIO FILE TO .");
+    decoded(disk.written_bytes(&file))
+}
+
+const LOOSE_SPEED: usize = 5;
+const LOOSE_STEP_SAMPLES: usize = LOOSE_SPEED * 183;
+
+fn full_loose_phrase(loop_start: i32, loop_end: i32) -> Project {
+    let steps: Vec<Step> = (0..32).map(|step| note(12 + step, 0, 5)).collect();
+    let mut project = with_loose_phrase(Project::new(), 7, LOOSE_SPEED as i32, &steps);
+    project
+        .phrase_mut(PhraseId::new(7))
+        .set_loop(loop_start, loop_end);
+    project
+}
+
+fn assert_silent_past_step_32(samples: &[f32]) {
+    const FADE_SAMPLES: usize = 1024;
+    let past = &samples[32 * LOOSE_STEP_SAMPLES + FADE_SAMPLES..];
+    assert!(!past.is_empty());
+    assert!(past.iter().all(|sample| sample.abs() < 0.001));
+}
+
+#[test]
+fn a_loose_phrase_without_a_phrase_loop_plays_once_up_to_its_length() {
+    for ((loop_start, loop_end), steps) in [((3, 0), 3), ((0, 0), 32), ((20, 10), 32)] {
+        let project = full_loose_phrase(loop_start, loop_end);
+
+        let audio = exported_only_loose_phrase(&project, "bank_sfx_07.ogg");
+
+        let samples = steps * LOOSE_STEP_SAMPLES;
+        assert_sounds_like(&audio.samples, &render_phrase(&project, 7, samples));
+        assert_eq!(audio.comments, []);
+    }
+}
+
+#[test]
+fn steps_past_32_are_silent_in_a_loose_phrases_file() {
+    let project = full_loose_phrase(48, 0);
+
+    let audio = exported_only_loose_phrase(&project, "bank_sfx_07.ogg");
+
+    let samples = 48 * LOOSE_STEP_SAMPLES;
+    assert_sounds_like(&audio.samples, &render_phrase(&project, 7, samples));
+    assert_silent_past_step_32(&audio.samples);
+    assert_eq!(audio.comments, []);
+}
+
+#[test]
+fn a_phrase_loop_is_held_once_after_its_lead_in_and_marked() {
+    for (loop_start, loop_end) in [(0, 8), (4, 12), (31, 32)] {
+        let project = full_loose_phrase(loop_start, loop_end);
+        let (start, end) = (loop_start as usize, loop_end as usize);
+
+        let audio = exported_only_loose_phrase(&project, "bank_sfx_07.ogg");
+
+        let samples = end * LOOSE_STEP_SAMPLES;
+        assert_sounds_like(&audio.samples, &render_phrase(&project, 7, samples));
+        assert_eq!(
+            audio.comments,
+            loop_comments(
+                start * LOOSE_STEP_SAMPLES,
+                (end - start) * LOOSE_STEP_SAMPLES
+            )
+        );
+    }
+}
+
+#[test]
+fn a_phrase_loop_past_step_32_keeps_its_silent_steps_in_the_file() {
+    for (loop_start, loop_end) in [(28, 40), (36, 48)] {
+        let project = full_loose_phrase(loop_start, loop_end);
+        let (start, end) = (loop_start as usize, loop_end as usize);
+
+        let audio = exported_only_loose_phrase(&project, "bank_sfx_07.ogg");
+
+        let samples = end * LOOSE_STEP_SAMPLES;
+        assert_sounds_like(&audio.samples, &render_phrase(&project, 7, samples));
+        assert_silent_past_step_32(&audio.samples);
+        assert_eq!(
+            audio.comments,
+            loop_comments(
+                start * LOOSE_STEP_SAMPLES,
+                (end - start) * LOOSE_STEP_SAMPLES
+            )
+        );
+    }
+}
+
+#[test]
+fn a_loose_phrase_with_no_sounding_step_is_a_silent_file_of_its_length() {
+    let project = with_loose_phrase(Project::new(), 7, 9, &[note(24, 0, 0); 4]);
+
+    let audio = exported_only_loose_phrase(&project, "bank_sfx_07.ogg");
+
+    assert_eq!(audio.samples.len(), 9 * 16 * 183);
+    assert!(audio.samples.iter().all(|sample| sample.abs() < 0.001));
+}
+
+#[test]
+fn the_shortest_loose_phrase_is_one_tick_long() {
+    let mut project = with_loose_phrase(Project::new(), 7, 1, &[note(48, 3, 7)]);
+    project.phrase_mut(PhraseId::new(7)).set_length(1);
+
+    let audio = exported_only_loose_phrase(&project, "bank_sfx_07.ogg");
+
+    assert_eq!(audio.samples.len(), 183);
+}
+
+#[test]
+fn a_phrase_only_in_a_chain_the_song_never_plays_is_not_a_sound_effect() {
+    let project = project_playing(&[(3, &[note(24, 0, 5)])], &[]);
+    let project = with_loose_phrase(project, 7, 4, &[note(24, 0, 5); 8]);
+
+    exported_only_loose_phrase(&project, "bank_sfx_07.ogg");
 }
