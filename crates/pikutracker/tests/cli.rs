@@ -86,3 +86,15 @@ fn third_party_licenses_carries_the_ported_picotron_cart_codec_notices() {
     assert!(notices.contains("lib/lz4hc.c"));
     assert!(notices.contains("Copyright (c) 2026 Alyssa Dierking"));
 }
+
+#[test]
+fn third_party_licenses_carries_the_ogg_vorbis_notices() {
+    let notices = include_str!("../../../THIRD_PARTY_LICENSES");
+
+    for library in ["libogg", "libvorbis", "aoTuV", "Lancer", "vorbis_rs"] {
+        assert!(notices.contains(library), "{library}");
+    }
+    assert!(notices.contains("aoTuV - Copyright (c) 2003-2021 Aoyumi"));
+    assert!(notices.contains("Copyright (c) 2002-2020 Xiph.org Foundation"));
+    assert!(notices.contains("Copyright (c) 2002, Xiph.org Foundation"));
+}

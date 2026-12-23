@@ -178,8 +178,8 @@ fn the_export_menu_shows_the_remembered_folder_and_nekomata_export_writes_to_it(
     app.apply(Action::ExportMenu);
 
     let lines = right_slot_lines(&app);
-    assert_eq!(lines[4], " NEKOMATA EXPORT     game");
-    assert_eq!(lines[5], " NEKOMATA EXPORT TO");
+    assert_eq!(lines[5], " NEKOMATA EXPORT     game");
+    assert_eq!(lines[6], " NEKOMATA EXPORT TO");
 
     let earlier = disk.written().len();
     move_to(&mut app, "NEKOMATA EXPORT ");

@@ -31,18 +31,19 @@ fn ctrl_e_opens_the_export_menu_listing_every_export_in_both_presets() {
 
         let lines = right_slot_lines(&app);
         assert_eq!(
-            lines[..6],
+            lines[..7],
             [
                 "EXPORT MENU",
                 ">PICO-8 EXPORT",
                 " PICOTRON EXPORT",
                 " C64 EXPORT",
+                " AUDIO EXPORT",
                 " NEKOMATA EXPORT",
                 " NEKOMATA EXPORT TO",
             ],
             "{config}"
         );
-        assert!(lines[6..].iter().all(String::is_empty), "{lines:#?}");
+        assert!(lines[7..].iter().all(String::is_empty), "{lines:#?}");
         assert_eq!(status_line(&app), "UP/DOWN PICK  ENTER CHOOSE  ESC CANCEL");
     }
 }
@@ -127,6 +128,7 @@ fn an_export_chosen_without_a_target_asks_for_one_and_escape_returns_to_the_pane
         ("PICO-8 EXPORT", "CART"),
         ("PICOTRON EXPORT", "PICOTRON TARGET"),
         ("C64 EXPORT", "C64 TARGET"),
+        ("AUDIO EXPORT", "AUDIO EXPORT"),
         ("NEKOMATA EXPORT", "NEKOMATA FOLDER"),
         ("NEKOMATA EXPORT TO", "NEKOMATA FOLDER"),
     ] {
@@ -175,11 +177,12 @@ fn a_row_names_the_key_its_export_is_bound_to_in_config_ron() {
     app.apply(Action::ExportMenu);
 
     assert_eq!(
-        right_slot_lines(&app)[1..6],
+        right_slot_lines(&app)[1..7],
         [
             ">PICO-8 EXPORT",
             " PICOTRON EXPORT",
             " C64 EXPORT          ^ALT+E",
+            " AUDIO EXPORT",
             " NEKOMATA EXPORT",
             " NEKOMATA EXPORT TO  F12",
         ]
@@ -220,11 +223,12 @@ fn a_row_shows_the_name_of_its_target_dimmed() {
     app.apply(Action::ExportMenu);
 
     assert_eq!(
-        right_slot_lines(&app)[1..6],
+        right_slot_lines(&app)[1..7],
         [
             ">PICO-8 EXPORT       game.p8",
             " PICOTRON EXPORT     tunes.p64",
             " C64 EXPORT          music.sng",
+            " AUDIO EXPORT",
             " NEKOMATA EXPORT",
             " NEKOMATA EXPORT TO",
         ]

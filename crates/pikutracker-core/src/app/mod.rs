@@ -1,4 +1,5 @@
 mod action;
+mod audio_exporting;
 mod c64_exporting;
 mod cell_edits;
 mod change_speed;
@@ -485,6 +486,7 @@ impl App {
             Action::Pico8Export => self.pico8_export(),
             Action::PicotronExport => self.picotron_export(),
             Action::C64Export => self.c64_export(),
+            Action::AudioExport => self.audio_export(),
             Action::NekomataExport => self.nekomata_export(),
             Action::NekomataExportTo => self.nekomata_export_to(),
             Action::ToggleLog => self.toggle_log(),

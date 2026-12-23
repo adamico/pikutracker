@@ -126,6 +126,25 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
+BUNDLED OGG VORBIS ENCODER
+================================================================================
+
+cargo-about names crates, not the C libraries inside them, so this list is
+written by hand.
+
+Audio Export encodes with vorbis_rs, which compiles these C libraries in. All of
+them, and vorbis_rs itself, are under the BSD-3-Clause licence, and their notices
+are among the crates below.
+
+- libogg: https://github.com/xiph/ogg, in ogg_next_sys
+- libvorbis: https://github.com/xiph/vorbis, in aotuv_lancer_vorbis_sys
+- aoTuV: https://github.com/AO-Yumi/vorbis_aotuv, in aotuv_lancer_vorbis_sys
+- Lancer: patches to aoTuV, in aotuv_lancer_vorbis_sys. Its sources carry the
+  aoTuV and libvorbis notice, and no copyright line of their own.
+- vorbis_rs: https://github.com/ComunidadAylas/vorbis-rs, by Alejandro González.
+  Its crate holds no licence file, so its notice below is the standard text.
+
+================================================================================
 RUST CRATES
 ================================================================================
 {{#each licenses}}

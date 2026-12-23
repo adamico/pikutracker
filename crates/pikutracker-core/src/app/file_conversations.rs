@@ -1,3 +1,4 @@
+use super::audio_exporting::AudioWrites;
 use super::c64_exporting::FinishedC64Export;
 use super::exporting::FinishedPico8Export;
 use super::files::{FileRequest, FileResponse};
@@ -29,6 +30,7 @@ pub(super) enum Asked {
     NekomataChecking,
     NekomataInstruments(Box<PendingNekomataExport>),
     NekomataWriting(Box<NekomataWrites>),
+    AudioWriting(Box<AudioWrites>),
     SettingAsideState { state_file: PathBuf },
     SettingAsideConfig,
 }

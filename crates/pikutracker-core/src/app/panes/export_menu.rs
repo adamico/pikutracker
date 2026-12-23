@@ -4,10 +4,11 @@ use crate::app::{Action, Direction, KeyContext};
 use crate::keymap::{Keymap, Trigger};
 use crate::screen::grid::Grid;
 
-const EXPORTS: [Action; 5] = [
+const EXPORTS: [Action; 6] = [
     Action::Pico8Export,
     Action::PicotronExport,
     Action::C64Export,
+    Action::AudioExport,
     Action::NekomataExport,
     Action::NekomataExportTo,
 ];
