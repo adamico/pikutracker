@@ -67,6 +67,13 @@ impl Project {
         self.tune_names.get(row)?.as_deref()
     }
 
+    pub fn numbered_tune_name(&self, tune: Tune) -> String {
+        match self.tune_name(tune.first_row) {
+            Some(name) => format!("{}_{name}", tune.number),
+            None => tune.number.to_string(),
+        }
+    }
+
     pub fn set_tune_name(&mut self, row: usize, name: Option<String>) {
         self.tune_names[row] = name.filter(|name| is_tune_name(name));
     }

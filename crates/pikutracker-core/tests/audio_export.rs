@@ -10,16 +10,22 @@ use picotron_support::{mark, note, project_playing};
 use pikutracker_core::app::{Action, App, Direction, FileResponse, Launch, SettingsContents};
 use pikutracker_core::player::Player;
 use pikutracker_core::project::{
-    ChainId, Claim, PhraseId, Project, SongRowMarks, Step, TRACKS, TargetCart,
+    ChainId, Claim, PhraseId, Project, SONG_ROWS, SongRowMarks, Step, TRACKS, TargetCart,
 };
 use pikutracker_core::project_file;
 use pikutracker_core::synth::{SAMPLE_RATE, SAMPLES_PER_TICK};
 use std::io::Cursor;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use support::{HEADER, one_phrase_in_the_song, play_along, render_song, status_line};
 
 const STEPS_PER_PHRASE: usize = 16;
 const LARGEST_ERROR_SHARE: f32 = 0.01;
+const STOP: SongRowMarks = SongRowMarks {
+    loop_start: false,
+    loop_back: false,
+    stop: true,
+};
 
 struct Decoded {
     rate: u32,
@@ -145,7 +151,7 @@ fn with_heard_and_unheard_pitches_out_of_range() -> Project {
     project
 }
 
-fn one_tune_of_65_different_phrases() -> Project {
+fn two_tunes_of_65_different_phrases() -> Project {
     let steps: Vec<[Step; 1]> = (0..65)
         .map(|row| [note(row % 48, 0, 1 + row / 48)])
         .collect();
@@ -155,11 +161,12 @@ fn one_tune_of_65_different_phrases() -> Project {
     for phrase in 0..65 {
         project.phrase_mut(PhraseId::new(phrase)).set_speed(1);
     }
+    mark(&mut project, 31, STOP);
     project
 }
 
 #[test]
-fn the_first_tune_is_written_as_an_ogg_file_that_sounds_as_play_song_does() {
+fn a_tune_is_written_as_an_ogg_file_that_sounds_as_play_song_does() {
     let project = two_rows_on_four_tracks();
     let mut disk = Disk::empty();
     let mut app = opened(&project, "my song.ptrk", &mut disk);
@@ -179,14 +186,7 @@ fn the_first_tune_is_written_as_an_ogg_file_that_sounds_as_play_song_does() {
 #[test]
 fn a_tune_ends_at_its_stop_and_starts_at_its_first_song_row() {
     let mut project = two_rows_on_four_tracks();
-    mark(
-        &mut project,
-        0,
-        SongRowMarks {
-            stop: true,
-            ..SongRowMarks::default()
-        },
-    );
+    mark(&mut project, 0, STOP);
     let one_row = phrase_samples(&project, 0);
     let late = only_its_first_row_moved_to(&project, 3);
 
@@ -199,6 +199,97 @@ fn a_tune_ends_at_its_stop_and_starts_at_its_first_song_row() {
         let audio = decoded(disk.written_bytes(&in_folder("song_1.ogg")));
         assert_sounds_like(&audio.samples, &render_song(project.clone(), one_row));
     }
+}
+
+fn five_tunes() -> Project {
+    let mut project = project_playing(
+        &[
+            (0, &[note(24, 0, 5); 16]),
+            (1, &[note(28, 3, 5); 16]),
+            (2, &[note(31, 2, 5); 16]),
+            (3, &[note(36, 0, 5); 16]),
+            (4, &[note(40, 3, 5); 16]),
+        ],
+        &[
+            [Some(0), None, None, None],
+            [Some(1), None, None, None],
+            [None; TRACKS],
+            [None; TRACKS],
+            [Some(2), None, None, None],
+            [Some(3), Some(0), None, None],
+            [Some(4), None, None, None],
+            [None; TRACKS],
+            [Some(1), None, None, None],
+        ],
+    );
+    mark(&mut project, 0, STOP);
+    mark(&mut project, 5, STOP);
+    project.set_tune_name(0, Some("title".to_owned()));
+    project.set_tune_name(4, Some("boss-2".to_owned()));
+    project
+}
+
+fn only_rows(project: &Project, rows: RangeInclusive<usize>) -> Project {
+    let mut alone = project.clone();
+    for row in 0..SONG_ROWS {
+        alone.set_song_row_marks(row, SongRowMarks::default());
+        for track in 0..TRACKS {
+            alone.set_song_cell(row, track, None);
+        }
+    }
+    for (to, from) in rows.enumerate() {
+        for track in 0..TRACKS {
+            alone.set_song_cell(to, track, project.song_cell(from, track));
+        }
+    }
+    alone
+}
+
+#[test]
+fn every_tune_is_written_to_its_own_named_file_in_song_order() {
+    let project = five_tunes();
+    let mut disk = Disk::empty();
+    let mut app = opened(&project, "song.ptrk", &mut disk);
+
+    audio_export(&mut app, &mut disk);
+
+    let files = [
+        ("song_1_title.ogg", 0..=0),
+        ("song_2.ogg", 1..=1),
+        ("song_3_boss-2.ogg", 4..=5),
+        ("song_4.ogg", 6..=6),
+        ("song_5.ogg", 8..=8),
+    ];
+    assert_eq!(
+        disk.written(),
+        files.clone().map(|(name, _)| in_folder(name))
+    );
+    for (name, rows) in files {
+        let samples = rows.clone().count() * phrase_samples(&project, 0);
+        let audio = decoded(disk.written_bytes(&in_folder(name)));
+        assert_sounds_like(
+            &audio.samples,
+            &render_song(only_rows(&project, rows), samples),
+        );
+    }
+    assert_eq!(status_line(&app), "EXPORTED 5 AUDIO FILES TO .");
+}
+
+#[test]
+fn files_that_already_exist_are_overwritten_without_a_question() {
+    let first = in_folder("song_1_title.ogg");
+    let last = in_folder("song_5.ogg");
+    let mut disk = Disk::empty().with(&first, "").with(&last, "");
+    let mut app = opened(&five_tunes(), "song.ptrk", &mut disk);
+
+    audio_export(&mut app, &mut disk);
+    let once = disk.written().to_vec();
+    audio_export(&mut app, &mut disk);
+
+    assert_eq!(once.len(), 5);
+    assert!(once.contains(&first) && once.contains(&last));
+    assert_eq!(disk.written()[once.len()..], once);
+    assert_eq!(status_line(&app), "EXPORTED 5 AUDIO FILES TO .");
 }
 
 #[test]
@@ -406,8 +497,8 @@ fn heard_pitches_out_of_range_are_refused_as_pico8_export_refuses_them() {
 }
 
 #[test]
-fn a_song_too_big_for_a_cart_is_exported_whole() {
-    let project = one_tune_of_65_different_phrases();
+fn a_song_too_big_for_a_cart_exports_every_tune() {
+    let project = two_tunes_of_65_different_phrases();
     let mut pico8 = after_pico8_export_into_a_whole_cart(project.clone());
     assert_eq!(
         log_items(&mut pico8),
@@ -421,12 +512,17 @@ fn a_song_too_big_for_a_cart_is_exported_whole() {
 
     audio_export(&mut app, &mut disk);
 
-    let file = in_folder("song_1.ogg");
-    assert_eq!(disk.written(), [file.as_path()]);
-    assert_eq!(status_line(&app), "EXPORTED 1 AUDIO FILE TO .");
-    let samples = 65 * phrase_samples(&project, 0);
-    assert_sounds_like(
-        &decoded(disk.written_bytes(&file)).samples,
-        &render_song(project, samples),
+    let files = [("song_1.ogg", 0..=31), ("song_2.ogg", 32..=64)];
+    assert_eq!(
+        disk.written(),
+        files.clone().map(|(name, _)| in_folder(name))
     );
+    assert_eq!(status_line(&app), "EXPORTED 2 AUDIO FILES TO .");
+    for (name, rows) in files {
+        let samples = rows.clone().count() * phrase_samples(&project, 0);
+        assert_sounds_like(
+            &decoded(disk.written_bytes(&in_folder(name))).samples,
+            &render_song(only_rows(&project, rows), samples),
+        );
+    }
 }
