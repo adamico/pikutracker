@@ -52,7 +52,7 @@ When nothing else is shown, the status line at the bottom shows the Project's na
 
 C64 Export writes a song for the Commodore 64. The first one opens the File list to pick a GoatTracker song (`.sng`) or type a name to create one. Tracks 1 to 3 play on the Commodore 64's 3 Voices, and Track 4 is not heard. Open the song in [GTUltra](https://github.com/jpage8580/GTUltra) or GoatTracker 2 to edit it further or to pack it into a `.sid`.
 
-Audio Export writes the first Tune of the Song to an Ogg Vorbis file, `<project>_1.ogg`, that sounds as the tracker plays it, with all 4 Tracks whatever is muted or soloed. It asks for the folder each time, starting from the Project's.
+Audio Export writes the first Tune of the Song to an Ogg Vorbis file, `<project>_1.ogg`, that sounds as the tracker plays it, with all 4 Tracks whatever is muted or soloed. The file ends at the Tune's last Tick. When the Tune loops, `LOOPSTART` and `LOOPLENGTH` comments mark its looped part in samples, so a game engine can loop it. It asks for the folder each time, starting from the Project's.
 
 Nekomata Export writes songs for the nekomata game engine into a nekomata project folder, which the first one asks for. Nekomata Export To picks another folder.
 

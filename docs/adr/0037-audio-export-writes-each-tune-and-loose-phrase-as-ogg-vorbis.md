@@ -15,6 +15,7 @@ Audio Export is a third Export beside PICO-8 Export and Picotron Export. It writ
 
 - Each file is Ogg Vorbis, mono, at the synth's 22050 Hz, quality q6, with no setting.
 - A Tune renders its intro once and its looped part once. The file ends at the Tune's last Tick, cutting off any REVERB or release still sounding. When the Tune loops, the loop point is written in samples as `LOOPSTART` and `LOOPLENGTH` Vorbis comments. A Tune that ends on a Stop gets no loop comments.
+- When the whole Song is one Tune, its Song rows are rendered straight through in order: a Stop, a Loop back or an empty Song row inside it neither ends nor jumps the render. Only its last row's Loop back sets the loop comments, since the loop ends where the file does. A Loop back that returns to an empty Song row ends playback, so it gets no loop comments.
 - A Loose Phrase sounds as it does played on its own in the Phrase pane: its own Speed, its Steps up to its length, nothing past Step 32. A Phrase loop is treated as a Tune's loop is.
 - All 4 Tracks are rendered whatever is muted or soloed. The render uses its own Player, so the Play the user is hearing goes on undisturbed.
 - Tunes are named `<project>_N_name.ogg`, or `<project>_N.ogg` when unnamed, with N as in Picotron Export. Loose Phrases are named `<project>_sfx_NN.ogg`, with NN the Phrase number in hex. Existing files are overwritten without asking.

@@ -311,3 +311,156 @@ fn an_empty_song_writes_nothing_and_says_so() {
     assert_eq!(disk.written(), [] as [&Path; 0]);
     assert_eq!(status_line(&app), "NOTHING TO EXPORT");
 }
+
+fn three_rows_of_different_ticks() -> Project {
+    let mut project = project_playing(
+        &[
+            (0, &[note(24, 0, 5); 16]),
+            (1, &[note(31, 3, 5); 16]),
+            (2, &[note(36, 2, 5); 16]),
+        ],
+        &[
+            [Some(0), None, None, None],
+            [Some(1), None, None, None],
+            [Some(2), None, None, None],
+        ],
+    );
+    for (phrase, speed) in [(0, 4), (1, 6), (2, 10)] {
+        project.phrase_mut(PhraseId::new(phrase)).set_speed(speed);
+    }
+    project
+}
+
+const FIRST_ROW_SAMPLES: usize = 4 * 16 * 183;
+const SECOND_ROW_SAMPLES: usize = 6 * 16 * 183;
+const THIRD_ROW_SAMPLES: usize = 10 * 16 * 183;
+const ALL_ROWS_SAMPLES: usize = FIRST_ROW_SAMPLES + SECOND_ROW_SAMPLES + THIRD_ROW_SAMPLES;
+
+const LOOP_START: SongRowMarks = SongRowMarks {
+    loop_start: true,
+    loop_back: false,
+    stop: false,
+};
+const LOOP_BACK: SongRowMarks = SongRowMarks {
+    loop_start: false,
+    loop_back: true,
+    stop: false,
+};
+const STOP: SongRowMarks = SongRowMarks {
+    loop_start: false,
+    loop_back: false,
+    stop: true,
+};
+
+fn marked(mut project: Project, marks: &[(usize, SongRowMarks)]) -> Project {
+    for &(row, marks) in marks {
+        mark(&mut project, row, marks);
+    }
+    project
+}
+
+fn exported_first_tune(project: &Project) -> Decoded {
+    let mut disk = Disk::empty();
+    let mut app = opened(project, "song.ptrk", &mut disk);
+    audio_export(&mut app, &mut disk);
+    decoded(disk.written_bytes(&in_folder("song_1.ogg")))
+}
+
+fn loop_comments(start: usize, length: usize) -> Vec<(String, String)> {
+    vec![
+        ("LOOPSTART".to_owned(), start.to_string()),
+        ("LOOPLENGTH".to_owned(), length.to_string()),
+    ]
+}
+
+#[test]
+fn a_looping_tune_holds_its_intro_and_its_looped_part_once_and_marks_the_loop() {
+    let rows = three_rows_of_different_ticks();
+    let project = marked(rows.clone(), &[(1, LOOP_START), (2, LOOP_BACK)]);
+
+    let audio = exported_first_tune(&project);
+
+    assert_sounds_like(&audio.samples, &render_song(rows, ALL_ROWS_SAMPLES));
+    assert_eq!(
+        audio.comments,
+        loop_comments(FIRST_ROW_SAMPLES, SECOND_ROW_SAMPLES + THIRD_ROW_SAMPLES)
+    );
+}
+
+#[test]
+fn a_loop_back_with_no_loop_start_loops_from_song_row_00() {
+    let rows = three_rows_of_different_ticks();
+    let project = marked(rows.clone(), &[(2, LOOP_BACK)]);
+
+    let audio = exported_first_tune(&project);
+
+    assert_sounds_like(&audio.samples, &render_song(rows, ALL_ROWS_SAMPLES));
+    assert_eq!(audio.comments, loop_comments(0, ALL_ROWS_SAMPLES));
+}
+
+#[test]
+fn a_tune_that_does_not_jump_back_has_no_loop_comments() {
+    let rows = three_rows_of_different_ticks();
+    let loop_back_and_stop = SongRowMarks {
+        stop: true,
+        ..LOOP_BACK
+    };
+    for ending in [STOP, loop_back_and_stop, SongRowMarks::default()] {
+        let project = marked(rows.clone(), &[(1, LOOP_START), (2, ending)]);
+
+        let audio = exported_first_tune(&project);
+
+        assert_sounds_like(&audio.samples, &render_song(rows.clone(), ALL_ROWS_SAMPLES));
+        assert_eq!(audio.comments, []);
+    }
+}
+
+#[test]
+fn a_loop_back_before_its_own_tune_makes_the_whole_song_one_looping_file() {
+    let rows = three_rows_of_different_ticks();
+    for earlier_ending in [STOP, LOOP_BACK] {
+        let mut project = rows.clone();
+        for row in [1, 2] {
+            project.set_song_cell(row + 1, 0, rows.song_cell(row, 0));
+        }
+        project.set_song_cell(1, 0, None);
+        let project = marked(
+            project,
+            &[
+                (0, earlier_ending),
+                (
+                    2,
+                    SongRowMarks {
+                        loop_start: true,
+                        ..earlier_ending
+                    },
+                ),
+                (3, LOOP_BACK),
+            ],
+        );
+
+        let audio = exported_first_tune(&project);
+
+        assert_sounds_like(&audio.samples, &render_song(rows.clone(), ALL_ROWS_SAMPLES));
+        assert_eq!(
+            audio.comments,
+            loop_comments(FIRST_ROW_SAMPLES, SECOND_ROW_SAMPLES + THIRD_ROW_SAMPLES)
+        );
+    }
+}
+
+#[test]
+fn a_reverb_tail_past_the_last_tick_is_cut_off() {
+    let mut rows = three_rows_of_different_ticks();
+    rows.phrase_mut(PhraseId::new(2))
+        .filters_mut()
+        .set_reverb(2);
+    let past_the_end = render_song(marked(rows.clone(), &[(2, STOP)]), ALL_ROWS_SAMPLES + 183);
+    assert!(energy(past_the_end[ALL_ROWS_SAMPLES..].iter().copied()) > 0.1);
+
+    for ending in [STOP, LOOP_BACK] {
+        let audio = exported_first_tune(&marked(rows.clone(), &[(2, ending)]));
+
+        assert_sounds_like(&audio.samples, &past_the_end[..ALL_ROWS_SAMPLES]);
+    }
+}
