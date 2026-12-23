@@ -3,16 +3,20 @@ mod picotron_support;
 mod support;
 
 use lewton::inside_ogg::OggStreamReader;
-use nekomata_support::{Disk, USE_THIS_FOLDER, in_folder, move_to, opened, right_slot_lines};
+use nekomata_support::{
+    Disk, USE_THIS_FOLDER, in_folder, log_items, move_to, opened, right_slot_lines,
+};
 use picotron_support::{mark, note, project_playing};
-use pikutracker_core::app::{Action, App, Launch, SettingsContents};
+use pikutracker_core::app::{Action, App, Direction, FileResponse, Launch, SettingsContents};
 use pikutracker_core::player::Player;
-use pikutracker_core::project::{PhraseId, Project, SongRowMarks, TRACKS};
+use pikutracker_core::project::{
+    ChainId, Claim, PhraseId, Project, SongRowMarks, Step, TRACKS, TargetCart,
+};
 use pikutracker_core::project_file;
 use pikutracker_core::synth::{SAMPLE_RATE, SAMPLES_PER_TICK};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use support::{one_phrase_in_the_song, play_along, render_song, status_line};
+use support::{HEADER, one_phrase_in_the_song, play_along, render_song, status_line};
 
 const STEPS_PER_PHRASE: usize = 16;
 const LARGEST_ERROR_SHARE: f32 = 0.01;
@@ -98,6 +102,60 @@ fn audio_export(app: &mut App, disk: &mut Disk) {
     move_to(app, USE_THIS_FOLDER);
     app.apply(Action::Confirm);
     disk.serve(app);
+}
+
+fn after_pico8_export_into_a_whole_cart(mut project: Project) -> App {
+    project.set_target_cart(Some(TargetCart {
+        path: "game.p8".to_owned(),
+        claim: Claim {
+            sfx: (0..64).collect(),
+            first_and_last_pattern: Some((0, 63)),
+        },
+        claimed_bytes_hash: None,
+    }));
+    let mut app = App::with_project(project);
+    app.apply(Action::Pico8Export);
+    app.take_file_requests();
+    app.receive_file(FileResponse::BytesRead {
+        path: in_folder("game.p8"),
+        contents: HEADER.as_bytes().to_vec(),
+    });
+    assert_eq!(app.take_file_requests(), []);
+    app
+}
+
+fn with_heard_and_unheard_pitches_out_of_range() -> Project {
+    let arpeggio = Step::new(24, 0, 5, 6).unwrap();
+    let silent = note(63, 0, 0);
+    let mut project = project_playing(
+        &[
+            (0, &[note(24, 0, 5), note(62, 0, 5), silent]),
+            (1, &[arpeggio, silent]),
+        ],
+        &[[Some(0), None, None, None], [None, None, Some(1), None]],
+    );
+    for chain in [0, 1] {
+        project
+            .chain_mut(ChainId::new(chain))
+            .entry_mut(0)
+            .as_mut()
+            .unwrap()
+            .set_transpose(2);
+    }
+    project
+}
+
+fn one_tune_of_65_different_phrases() -> Project {
+    let steps: Vec<[Step; 1]> = (0..65)
+        .map(|row| [note(row % 48, 0, 1 + row / 48)])
+        .collect();
+    let phrases: Vec<(u8, &[Step])> = (0..).zip(steps.iter().map(|steps| &steps[..])).collect();
+    let song: Vec<[Option<u8>; 4]> = (0..65).map(|row| [Some(row), None, None, None]).collect();
+    let mut project = project_playing(&phrases, &song);
+    for phrase in 0..65 {
+        project.phrase_mut(PhraseId::new(phrase)).set_speed(1);
+    }
+    project
 }
 
 #[test]
@@ -310,4 +368,65 @@ fn an_empty_song_writes_nothing_and_says_so() {
 
     assert_eq!(disk.written(), [] as [&Path; 0]);
     assert_eq!(status_line(&app), "NOTHING TO EXPORT");
+}
+
+#[test]
+fn heard_pitches_out_of_range_are_refused_as_pico8_export_refuses_them() {
+    let project = with_heard_and_unheard_pitches_out_of_range();
+    let expected = [
+        "PHRASE 00 STEP 01 ON T1 IS OUTSIDE C-0 TO D#5 ENTER GO TO NOTE",
+        "PHRASE 01 STEP 01 ON T3 IS OUTSIDE C-0 TO D#5 ENTER GO TO NOTE",
+    ];
+
+    for item in 0..expected.len() {
+        let mut disk = Disk::empty();
+        let mut app = App::with_project(project.clone());
+        audio_export(&mut app, &mut disk);
+        let mut pico8 = after_pico8_export_into_a_whole_cart(project.clone());
+
+        assert_eq!(disk.written(), [] as [&Path; 0]);
+        assert_eq!(status_line(&app), status_line(&pico8));
+        assert!(status_line(&app).contains("EXPORT FAILED: 2 PROBLEMS"));
+        for refused in [&mut app, &mut pico8] {
+            assert_eq!(log_items(refused), expected);
+            refused.apply(Action::FocusNext);
+            for _ in 0..item {
+                refused.apply(Action::Move(Direction::Down));
+            }
+            refused.apply(Action::Confirm);
+        }
+        assert_eq!(app.grid().text_dump(), pico8.grid().text_dump());
+        app.apply(Action::Clear);
+        let jumped_to = PhraseId::new(item as u8);
+        assert_ne!(
+            app.project().phrase(jumped_to).step(1),
+            project.phrase(jumped_to).step(1)
+        );
+    }
+}
+
+#[test]
+fn a_song_too_big_for_a_cart_is_exported_whole() {
+    let project = one_tune_of_65_different_phrases();
+    let mut pico8 = after_pico8_export_into_a_whole_cart(project.clone());
+    assert_eq!(
+        log_items(&mut pico8),
+        [
+            "NEEDS 65 SFX, THE CLAIM HAS 64 ^T EDIT CLAIM",
+            "NEEDS 65 PATTERNS, THE CLAIM HAS 64 ^T EDIT CLAIM",
+        ]
+    );
+    let mut disk = Disk::empty();
+    let mut app = opened(&project, "song.ptrk", &mut disk);
+
+    audio_export(&mut app, &mut disk);
+
+    let file = in_folder("song_1.ogg");
+    assert_eq!(disk.written(), [file.as_path()]);
+    assert_eq!(status_line(&app), "EXPORTED 1 AUDIO FILE TO .");
+    let samples = 65 * phrase_samples(&project, 0);
+    assert_sounds_like(
+        &decoded(disk.written_bytes(&file)).samples,
+        &render_song(project, samples),
+    );
 }

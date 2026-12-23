@@ -418,6 +418,37 @@ fn song_row_patterns(project: &Project, song_row: usize) -> Vec<SongPattern> {
         .collect()
 }
 
+pub fn notes_out_of_range(project: &Project) -> Vec<ExportFailure> {
+    song_patterns(project)
+        .into_iter()
+        .filter_map(|pattern| pattern.chain_row)
+        .flat_map(|place| (0..TRACKS).map(move |track| (place, track)))
+        .filter_map(|(place, track)| {
+            let entry = project.chain_row_entry(place.song_row, track, place.entry)?;
+            Some(entry_notes_out_of_range(project, entry, place, track))
+        })
+        .flatten()
+        .collect()
+}
+
+fn entry_notes_out_of_range(
+    project: &Project,
+    entry: ChainEntry,
+    chain_row: ChainRowPlace,
+    track: usize,
+) -> impl Iterator<Item = ExportFailure> + '_ {
+    project
+        .phrase(entry.phrase())
+        .out_of_range_steps(entry.transpose())
+        .map(move |step| ExportFailure::NoteOutOfRange {
+            phrase: entry.phrase().number(),
+            step,
+            track,
+            song_row: chain_row.song_row,
+            chain_row: chain_row.entry,
+        })
+}
+
 fn compile_song(
     project: &Project,
     song_patterns: &[SongPattern],
@@ -452,15 +483,7 @@ fn compile_song(
                 continue;
             };
             let phrase = project.phrase(entry.phrase());
-            for step in phrase.out_of_range_steps(entry.transpose()) {
-                failures.push(ExportFailure::NoteOutOfRange {
-                    phrase: entry.phrase().number(),
-                    step,
-                    track,
-                    song_row: chain_row.song_row,
-                    chain_row: chain_row.entry,
-                });
-            }
+            failures.extend(entry_notes_out_of_range(project, entry, chain_row, track));
             let ending = row.ending(project, track);
             if ending == Ending::Len && phrase.length() > usize::from(MAX_LOOP_START) {
                 failures.push(ExportFailure::ChainRowTooLong {
