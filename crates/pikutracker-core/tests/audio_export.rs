@@ -7,15 +7,21 @@ use nekomata_support::{Disk, USE_THIS_FOLDER, in_folder, move_to, opened, right_
 use picotron_support::{mark, note, project_playing};
 use pikutracker_core::app::{Action, App, Launch, SettingsContents};
 use pikutracker_core::player::Player;
-use pikutracker_core::project::{PhraseId, Project, SongRowMarks, TRACKS};
+use pikutracker_core::project::{PhraseId, Project, SONG_ROWS, SongRowMarks, TRACKS};
 use pikutracker_core::project_file;
 use pikutracker_core::synth::{SAMPLE_RATE, SAMPLES_PER_TICK};
 use std::io::Cursor;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use support::{one_phrase_in_the_song, play_along, render_song, status_line};
 
 const STEPS_PER_PHRASE: usize = 16;
 const LARGEST_ERROR_SHARE: f32 = 0.01;
+const STOP: SongRowMarks = SongRowMarks {
+    loop_start: false,
+    loop_back: false,
+    stop: true,
+};
 
 struct Decoded {
     rate: u32,
@@ -101,7 +107,7 @@ fn audio_export(app: &mut App, disk: &mut Disk) {
 }
 
 #[test]
-fn the_first_tune_is_written_as_an_ogg_file_that_sounds_as_play_song_does() {
+fn a_tune_is_written_as_an_ogg_file_that_sounds_as_play_song_does() {
     let project = two_rows_on_four_tracks();
     let mut disk = Disk::empty();
     let mut app = opened(&project, "my song.ptrk", &mut disk);
@@ -121,14 +127,7 @@ fn the_first_tune_is_written_as_an_ogg_file_that_sounds_as_play_song_does() {
 #[test]
 fn a_tune_ends_at_its_stop_and_starts_at_its_first_song_row() {
     let mut project = two_rows_on_four_tracks();
-    mark(
-        &mut project,
-        0,
-        SongRowMarks {
-            stop: true,
-            ..SongRowMarks::default()
-        },
-    );
+    mark(&mut project, 0, STOP);
     let one_row = phrase_samples(&project, 0);
     let late = only_its_first_row_moved_to(&project, 3);
 
@@ -141,6 +140,97 @@ fn a_tune_ends_at_its_stop_and_starts_at_its_first_song_row() {
         let audio = decoded(disk.written_bytes(&in_folder("song_1.ogg")));
         assert_sounds_like(&audio.samples, &render_song(project.clone(), one_row));
     }
+}
+
+fn five_tunes() -> Project {
+    let mut project = project_playing(
+        &[
+            (0, &[note(24, 0, 5); 16]),
+            (1, &[note(28, 3, 5); 16]),
+            (2, &[note(31, 2, 5); 16]),
+            (3, &[note(36, 0, 5); 16]),
+            (4, &[note(40, 3, 5); 16]),
+        ],
+        &[
+            [Some(0), None, None, None],
+            [Some(1), None, None, None],
+            [None; TRACKS],
+            [None; TRACKS],
+            [Some(2), None, None, None],
+            [Some(3), Some(0), None, None],
+            [Some(4), None, None, None],
+            [None; TRACKS],
+            [Some(1), None, None, None],
+        ],
+    );
+    mark(&mut project, 0, STOP);
+    mark(&mut project, 5, STOP);
+    project.set_tune_name(0, Some("title".to_owned()));
+    project.set_tune_name(4, Some("boss-2".to_owned()));
+    project
+}
+
+fn only_rows(project: &Project, rows: RangeInclusive<usize>) -> Project {
+    let mut alone = project.clone();
+    for row in 0..SONG_ROWS {
+        alone.set_song_row_marks(row, SongRowMarks::default());
+        for track in 0..TRACKS {
+            alone.set_song_cell(row, track, None);
+        }
+    }
+    for (to, from) in rows.enumerate() {
+        for track in 0..TRACKS {
+            alone.set_song_cell(to, track, project.song_cell(from, track));
+        }
+    }
+    alone
+}
+
+#[test]
+fn every_tune_is_written_to_its_own_named_file_in_song_order() {
+    let project = five_tunes();
+    let mut disk = Disk::empty();
+    let mut app = opened(&project, "song.ptrk", &mut disk);
+
+    audio_export(&mut app, &mut disk);
+
+    let files = [
+        ("song_1_title.ogg", 0..=0),
+        ("song_2.ogg", 1..=1),
+        ("song_3_boss-2.ogg", 4..=5),
+        ("song_4.ogg", 6..=6),
+        ("song_5.ogg", 8..=8),
+    ];
+    assert_eq!(
+        disk.written(),
+        files.clone().map(|(name, _)| in_folder(name))
+    );
+    for (name, rows) in files {
+        let samples = rows.clone().count() * phrase_samples(&project, 0);
+        let audio = decoded(disk.written_bytes(&in_folder(name)));
+        assert_sounds_like(
+            &audio.samples,
+            &render_song(only_rows(&project, rows), samples),
+        );
+    }
+    assert_eq!(status_line(&app), "EXPORTED 5 AUDIO FILES TO .");
+}
+
+#[test]
+fn files_that_already_exist_are_overwritten_without_a_question() {
+    let first = in_folder("song_1_title.ogg");
+    let last = in_folder("song_5.ogg");
+    let mut disk = Disk::empty().with(&first, "").with(&last, "");
+    let mut app = opened(&five_tunes(), "song.ptrk", &mut disk);
+
+    audio_export(&mut app, &mut disk);
+    let once = disk.written().to_vec();
+    audio_export(&mut app, &mut disk);
+
+    assert_eq!(once.len(), 5);
+    assert!(once.contains(&first) && once.contains(&last));
+    assert_eq!(disk.written()[once.len()..], once);
+    assert_eq!(status_line(&app), "EXPORTED 5 AUDIO FILES TO .");
 }
 
 #[test]
@@ -346,11 +436,6 @@ const LOOP_BACK: SongRowMarks = SongRowMarks {
     loop_back: true,
     stop: false,
 };
-const STOP: SongRowMarks = SongRowMarks {
-    loop_start: false,
-    loop_back: false,
-    stop: true,
-};
 
 fn marked(mut project: Project, marks: &[(usize, SongRowMarks)]) -> Project {
     for &(row, marks) in marks {
@@ -359,11 +444,13 @@ fn marked(mut project: Project, marks: &[(usize, SongRowMarks)]) -> Project {
     project
 }
 
-fn exported_first_tune(project: &Project) -> Decoded {
+fn exported_only_tune(project: &Project) -> Decoded {
     let mut disk = Disk::empty();
     let mut app = opened(project, "song.ptrk", &mut disk);
     audio_export(&mut app, &mut disk);
-    decoded(disk.written_bytes(&in_folder("song_1.ogg")))
+    let file = in_folder("song_1.ogg");
+    assert_eq!(disk.written(), [file.as_path()]);
+    decoded(disk.written_bytes(&file))
 }
 
 fn loop_comments(start: usize, length: usize) -> Vec<(String, String)> {
@@ -378,7 +465,7 @@ fn a_looping_tune_holds_its_intro_and_its_looped_part_once_and_marks_the_loop() 
     let rows = three_rows_of_different_ticks();
     let project = marked(rows.clone(), &[(1, LOOP_START), (2, LOOP_BACK)]);
 
-    let audio = exported_first_tune(&project);
+    let audio = exported_only_tune(&project);
 
     assert_sounds_like(&audio.samples, &render_song(rows, ALL_ROWS_SAMPLES));
     assert_eq!(
@@ -392,7 +479,7 @@ fn a_loop_back_with_no_loop_start_loops_from_song_row_00() {
     let rows = three_rows_of_different_ticks();
     let project = marked(rows.clone(), &[(2, LOOP_BACK)]);
 
-    let audio = exported_first_tune(&project);
+    let audio = exported_only_tune(&project);
 
     assert_sounds_like(&audio.samples, &render_song(rows, ALL_ROWS_SAMPLES));
     assert_eq!(audio.comments, loop_comments(0, ALL_ROWS_SAMPLES));
@@ -408,7 +495,7 @@ fn a_tune_that_does_not_jump_back_has_no_loop_comments() {
     for ending in [STOP, loop_back_and_stop, SongRowMarks::default()] {
         let project = marked(rows.clone(), &[(1, LOOP_START), (2, ending)]);
 
-        let audio = exported_first_tune(&project);
+        let audio = exported_only_tune(&project);
 
         assert_sounds_like(&audio.samples, &render_song(rows.clone(), ALL_ROWS_SAMPLES));
         assert_eq!(audio.comments, []);
@@ -439,7 +526,7 @@ fn a_loop_back_before_its_own_tune_makes_the_whole_song_one_looping_file() {
             ],
         );
 
-        let audio = exported_first_tune(&project);
+        let audio = exported_only_tune(&project);
 
         assert_sounds_like(&audio.samples, &render_song(rows.clone(), ALL_ROWS_SAMPLES));
         assert_eq!(
@@ -459,7 +546,7 @@ fn a_reverb_tail_past_the_last_tick_is_cut_off() {
     assert!(energy(past_the_end[ALL_ROWS_SAMPLES..].iter().copied()) > 0.1);
 
     for ending in [STOP, LOOP_BACK] {
-        let audio = exported_first_tune(&marked(rows.clone(), &[(2, ending)]));
+        let audio = exported_only_tune(&marked(rows.clone(), &[(2, ending)]));
 
         assert_sounds_like(&audio.samples, &past_the_end[..ALL_ROWS_SAMPLES]);
     }

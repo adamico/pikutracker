@@ -13,7 +13,7 @@ pub use losses::{InstrumentLoss, LossPlace, LostPart, PicotronLoss};
 
 use crate::export::{self, ExportFailure};
 use crate::picotron_cart::{PicotronCart, PicotronCartError, Section};
-use crate::project::{OwnedFile, PhraseId, Project};
+use crate::project::{OwnedFile, PhraseId, Project, Tune};
 use sfx_instrument::rebuilt_sfx_instruments;
 use std::fmt;
 use translate::{loose_phrases_image, music_image};
@@ -69,11 +69,9 @@ impl fmt::Display for NotOwnedFile {
     }
 }
 
-pub fn music_file_path(tune_number: usize, tune_name: Option<&str>) -> String {
-    match tune_name {
-        Some(name) => format!("{MUSIC_FOLDER}{tune_number}_{name}{MUSIC_FILE_EXTENSION}"),
-        None => format!("{MUSIC_FOLDER}{tune_number}{MUSIC_FILE_EXTENSION}"),
-    }
+pub fn music_file_path(project: &Project, tune: Tune) -> String {
+    let name = project.numbered_tune_name(tune);
+    format!("{MUSIC_FOLDER}{name}{MUSIC_FILE_EXTENSION}")
 }
 
 pub fn export(project: &Project, original: &[u8]) -> Result<PicotronExported, PicotronExportError> {
@@ -177,7 +175,7 @@ fn music_files(project: &Project) -> Result<MusicFiles, Vec<ExportFailure>> {
                     project,
                 );
                 files.push(MusicFile {
-                    path: music_file_path(tune.number(), project.tune_name(tune.first_row())),
+                    path: music_file_path(project, tune),
                     bytes: image.to_music_file(MUSIC_FILE_METADATA),
                     written_for: WrittenFor::Tune {
                         number: tune.number(),

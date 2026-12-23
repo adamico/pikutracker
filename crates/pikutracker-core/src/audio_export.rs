@@ -17,12 +17,14 @@ pub struct AudioFile {
 pub fn export(project: &Project, project_stem: &str) -> Vec<AudioFile> {
     project
         .tunes()
-        .first()
-        .map(|&tune| AudioFile {
-            name: format!("{project_stem}_{}{AUDIO_EXTENSION}", tune.number()),
+        .into_iter()
+        .map(|tune| AudioFile {
+            name: format!(
+                "{project_stem}_{}{AUDIO_EXTENSION}",
+                project.numbered_tune_name(tune)
+            ),
             contents: ogg::encode(&rendered(project, tune), loop_samples(project, tune)),
         })
-        .into_iter()
         .collect()
 }
 
