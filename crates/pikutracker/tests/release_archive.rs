@@ -49,6 +49,7 @@ fn the_archive_holds_the_binary_and_every_release_file() {
         "CHANGELOG.md",
         "LICENSE-APACHE",
         "LICENSE-MIT",
+        "PIKUTRACKER_MANUAL.md",
         "README.md",
         "THIRD_PARTY_LICENSES",
         "config.example.ron",

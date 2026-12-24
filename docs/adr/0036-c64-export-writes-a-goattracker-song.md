@@ -20,7 +20,7 @@ The SID has no volume per Voice, so a Step's volume is carried by instruments, w
 
 ## Consequences
 
-- GoatTracker's frequency table is tuned for PAL. Played on NTSC, as this file asks, every note sounds about 65 cents sharp. Neither the `.sng` nor GTUltra's editor-info block stores a tuning, so the README tells the composer to pack with `gt2reloc -G423.9` (or set GTUltra's base pitch to 423.9 Hz), until pikutracker writes its own `.sid`. The owner chose this over PAL and over accepting the detune.
+- GoatTracker's frequency table is tuned for PAL. Played on NTSC, as this file asks, every note sounds about 65 cents sharp. Neither the `.sng` nor GTUltra's editor-info block stores a tuning, so the manual tells the composer to pack with `gt2reloc -G423.9` (or set GTUltra's base pitch to 423.9 Hz), until pikutracker writes its own `.sid`. The owner chose this over PAL and over accepting the detune.
 - The file says which SID model it is for: 6581, GoatTracker's default. A "plays on either model" setting does not exist in GTUltra's editor-info block or in what `gt2reloc` writes to a `.sid`. The SID's filter is never used, which is what makes the two models sound almost alike. The owner chose this.
 - Losses never stop C64 Export. Each is one Log item that jumps to where it is, and the status line gives the count ([ADR 0010](0010-messages-without-modal-boxes.md)).
 - C64 Export is its own command. PICO-8 Export and Picotron Export are unchanged.
