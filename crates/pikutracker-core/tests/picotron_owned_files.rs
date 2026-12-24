@@ -2,7 +2,7 @@ mod picotron_support;
 mod support;
 
 use picotron_support::{
-    CART_NAME, answer_listing, in_folder, mark, new_picotron_cart, note, one_write,
+    CART_NAME, STOP, answer_listing, in_folder, mark, new_picotron_cart, note, one_write,
     picotron_export, picotron_export_requests, project_playing, type_name, with_target,
 };
 use pikutracker_core::app::{Action, App, Direction, FileRequest, FileResponse, layout};
@@ -11,11 +11,6 @@ use pikutracker_core::project::{Project, SongRowMarks};
 use pikutracker_core::project_file;
 use support::{pane_text, status_line};
 
-const STOP: SongRowMarks = SongRowMarks {
-    loop_start: false,
-    loop_back: false,
-    stop: true,
-};
 const NO_MARKS: SongRowMarks = SongRowMarks {
     loop_start: false,
     loop_back: false,

@@ -1,13 +1,11 @@
 mod picotron_support;
 
-use picotron_support::{CART_NAME, MUSIC_FILE, picotron_export_requests, with_target};
+use picotron_support::{CART_NAME, MUSIC_FILE, STOP, picotron_export_requests, with_target};
 use pikutracker_core::app::FileRequest;
 use pikutracker_core::picotron_cart::{PicotronCart, base64};
 use pikutracker_core::picotron_export::{PicotronExportError, PicotronExported, export};
 use pikutracker_core::project::OwnedFile;
-use pikutracker_core::project::{
-    ChainEntry, ChainId, PhraseId, PicotronTarget, Project, SongRowMarks, Step,
-};
+use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, PicotronTarget, Project, Step};
 
 const CASES: u64 = 200;
 const HIGHEST_EXPORTED_PITCH: usize = 51;
@@ -64,14 +62,7 @@ fn random_project(rng: &mut Rng) -> Project {
     }
     for row in 0..1 + rng.below(6) {
         if rng.chance(30) {
-            project.set_song_row_marks(
-                row,
-                SongRowMarks {
-                    loop_start: false,
-                    loop_back: false,
-                    stop: true,
-                },
-            );
+            project.set_song_row_marks(row, STOP);
         }
         for track in 0..4 {
             if track == 0 || rng.chance(50) {

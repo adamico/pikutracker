@@ -909,7 +909,7 @@ fn the_picotunes_vol_2_tune_at_pattern_56_rebuilds_sfx_instruments_1_6_and_7() {
     assert_eq!(tune.first_row(), PICOTUNES_VOL_2_TUNE_PATTERN);
 
     let exported = export(&project, &new_picotron_cart()).unwrap();
-    let image = music_image(&exported.cart_bytes, &music_file_path(tune.number(), None));
+    let image = music_image(&exported.cart_bytes, &music_file_path(&project, tune));
 
     assert_eq!(custom_instruments_played(&image), [9, 0xE, 0xF]);
     assert_eq!(

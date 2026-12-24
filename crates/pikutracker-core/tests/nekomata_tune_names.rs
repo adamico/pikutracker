@@ -3,18 +3,12 @@ mod picotron_support;
 mod support;
 
 use nekomata_support::{Disk, GAME, in_game, log_items, nekomata_export_into, opened};
-use picotron_support::{mark, note, project_playing};
+use picotron_support::{STOP, mark, note, project_playing};
 use pikutracker_core::app::{Action, App, layout};
-use pikutracker_core::project::{Project, SongRowMarks};
+use pikutracker_core::project::Project;
 use support::{pane_text, status_line};
 
 const TUNES: &str = "song_tunes.lua";
-
-const STOP: SongRowMarks = SongRowMarks {
-    loop_start: false,
-    loop_back: false,
-    stop: true,
-};
 
 fn tunes_named(names: &[Option<&str>]) -> Project {
     let rows: Vec<[Option<u8>; 4]> = names.iter().map(|_| [Some(0), None, None, None]).collect();

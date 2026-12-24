@@ -6,7 +6,7 @@ use pikutracker_core::picotron_cart::{
     PicotronTrack,
 };
 use pikutracker_core::project::{
-    ChainEntry, ChainId, PhraseId, PicotronTarget, Project, SongRowMarks, Step,
+    ChainEntry, ChainId, Phrase, PhraseId, PicotronTarget, Project, SongRowMarks, Step,
 };
 use std::path::{Path, PathBuf};
 
@@ -22,13 +22,16 @@ pub fn note(pitch: u8, instrument: u8, volume: u8) -> Step {
     Step::new(pitch, instrument, volume, 0).unwrap()
 }
 
+pub fn fill_steps(phrase: &mut Phrase, steps: &[Step]) {
+    for (index, step) in steps.iter().enumerate() {
+        *phrase.step_mut(index) = *step;
+    }
+}
+
 pub fn project_playing(phrases: &[(u8, &[Step])], song: &[[Option<u8>; 4]]) -> Project {
     let mut project = Project::new();
     for &(id, steps) in phrases {
-        let phrase = project.phrase_mut(PhraseId::new(id));
-        for (index, step) in steps.iter().enumerate() {
-            *phrase.step_mut(index) = *step;
-        }
+        fill_steps(project.phrase_mut(PhraseId::new(id)), steps);
         *project.chain_mut(ChainId::new(id)).entry_mut(0) =
             Some(ChainEntry::new(PhraseId::new(id)));
     }
@@ -39,6 +42,22 @@ pub fn project_playing(phrases: &[(u8, &[Step])], song: &[[Option<u8>; 4]]) -> P
     }
     project
 }
+
+pub const LOOP_START: SongRowMarks = SongRowMarks {
+    loop_start: true,
+    loop_back: false,
+    stop: false,
+};
+pub const LOOP_BACK: SongRowMarks = SongRowMarks {
+    loop_start: false,
+    loop_back: true,
+    stop: false,
+};
+pub const STOP: SongRowMarks = SongRowMarks {
+    loop_start: false,
+    loop_back: false,
+    stop: true,
+};
 
 pub fn mark(project: &mut Project, row: usize, marks: SongRowMarks) {
     project.set_song_row_marks(row, marks);

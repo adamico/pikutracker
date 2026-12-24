@@ -65,7 +65,7 @@ pub enum AudioRequest {
 
 #[derive(Clone, Copy, Debug)]
 struct Preview {
-    samples_left: u64,
+    samples_left: usize,
     released: bool,
 }
 
@@ -169,7 +169,7 @@ struct Lane {
     loops: bool,
     played_through: bool,
     step: usize,
-    samples_left: u64,
+    samples_left: usize,
 }
 
 impl Lane {
@@ -207,8 +207,8 @@ impl Lane {
     }
 }
 
-fn step_samples(phrase: &Phrase) -> u64 {
-    u64::from(phrase.speed()) * u64::from(SAMPLES_PER_TICK)
+pub(crate) fn step_samples(phrase: &Phrase) -> usize {
+    usize::from(phrase.speed()) * SAMPLES_PER_TICK as usize
 }
 
 #[derive(Clone, Debug)]
