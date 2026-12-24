@@ -574,8 +574,8 @@ impl ExportedChainRow {
 fn custom_instrument_slots_played(phrase: &Phrase) -> impl Iterator<Item = u8> + '_ {
     let under_reverb = phrase.filters().reverb() > 0;
     (0..phrase.length())
+        .filter(move |&index| under_reverb || phrase.sounds_at(index))
         .map(|index| phrase.step(index))
-        .filter(move |step| under_reverb || !step.is_silent())
         .filter_map(|step| slot_of_custom_instrument(step.instrument()))
 }
 

@@ -8,6 +8,7 @@ pub use song_order::SongRowMarks;
 pub use tunes::{MAX_TUNE_NAME, Tune, is_tune_name, is_tune_name_char};
 pub use usage::UnusedItems;
 
+use crate::synth::FX_SLIDE;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
@@ -317,10 +318,27 @@ impl Phrase {
         self.length() as u32 * u32::from(self.speed)
     }
 
+    pub fn sounds_at(&self, index: usize) -> bool {
+        let step = self.step(index);
+        !step.is_silent() || (step.effect() == FX_SLIDE && self.follows_a_sounding_step(index))
+    }
+
+    fn follows_a_sounding_step(&self, index: usize) -> bool {
+        let step_before = index.checked_sub(1);
+        let step_before_a_repeat = self
+            .phrase_loop()
+            .filter(|steps| steps.start == index)
+            .map(|_| self.stored_length() - 1);
+        [step_before, step_before_a_repeat]
+            .into_iter()
+            .flatten()
+            .any(|before| !self.step(before).is_silent())
+    }
+
     pub fn step_is_out_of_range(&self, index: usize, transpose: i8) -> bool {
         let step = self.steps[index];
-        let heard =
-            (index < self.length() && !step.is_silent()) || self.steps_read_by_arpeggios()[index];
+        let heard = (index < self.length() && self.sounds_at(index))
+            || self.steps_read_by_arpeggios()[index];
         heard && step.transposed_pitch(transpose).is_none()
     }
 

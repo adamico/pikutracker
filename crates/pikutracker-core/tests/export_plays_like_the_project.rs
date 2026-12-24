@@ -13,6 +13,7 @@ const SFX_INSTRUMENT: u8 = 0x0C;
 const WAVEFORM_INSTRUMENT: u8 = 0x09;
 const FIRST_PATTERN: u8 = 12;
 const TAIL_TICKS: usize = 40;
+const SLIDE: u8 = 1;
 
 fn write_phrase(project: &mut Project, id: u8, length: i32, speed: i32, instruments: &[u8]) {
     let phrase = project.phrase_mut(PhraseId::new(id));
@@ -447,4 +448,33 @@ fn phrases_running_past_step_32_play_the_same_after_export() {
     );
 
     assert_exports_sample_for_sample(&project, 160 * 4 + 254);
+}
+
+fn slide_to_volume_0(project: &mut Project, id: u8, step: usize, instrument: u8) {
+    let phrase = project.phrase_mut(PhraseId::new(id));
+    *phrase.step_mut(step) = Step::new(31, instrument, 0, SLIDE).unwrap();
+}
+
+#[test]
+fn a_custom_instrument_only_a_slide_to_volume_0_plays_sounds_the_same_after_export() {
+    let mut project = instrumented_project();
+    write_phrase(&mut project, 0, 8, 6, &[0, 3]);
+    write_phrase(&mut project, 1, 8, 6, &[2]);
+    slide_to_volume_0(&mut project, 0, 1, SFX_INSTRUMENT);
+    slide_to_volume_0(&mut project, 1, 3, WAVEFORM_INSTRUMENT);
+    place_song_row(&mut project, 0, &[[plays(0), plays(1), None, None]]);
+
+    assert_exports_sample_for_sample(&project, 48);
+}
+
+#[test]
+fn a_slide_to_volume_0_heard_when_its_phrase_loop_repeats_sounds_the_same_after_export() {
+    let mut project = instrumented_project();
+    write_phrase(&mut project, 0, 3, 6, &[0, 3]);
+    write_phrase(&mut project, 1, 16, 6, &[2]);
+    slide_to_volume_0(&mut project, 0, 0, SFX_INSTRUMENT);
+    loop_from(&mut project, 0, 0);
+    place_song_row(&mut project, 0, &[[plays(0), plays(1), None, None]]);
+
+    assert_exports_sample_for_sample(&project, 96);
 }

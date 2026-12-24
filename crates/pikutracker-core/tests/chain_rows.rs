@@ -170,6 +170,20 @@ fn a_silent_step_is_not_flagged() {
     assert_eq!(chain_text(&app, 0), "00 01     +28");
 }
 
+#[test]
+fn a_slide_to_volume_0_after_a_note_is_flagged_like_export_rejects_it() {
+    let mut project = Project::new();
+    let id = phrase(&mut project, 1, 4, 8);
+    *project.phrase_mut(id).step_mut(0) = LOUD_E2;
+    *project.phrase_mut(id).step_mut(1) = Step::new(60, 2, 0, 1).unwrap();
+    place(&mut project, 0, 0, 0, &[transposed(id, 5)]);
+
+    let app = App::with_project(project);
+
+    assert_eq!(step_text(&app, 1), "01 C-5  2    .   1  !");
+    assert_eq!(chain_text(&app, 0), "00 01     +05 !");
+}
+
 fn silent_steps_app(steps: &[Step]) -> App {
     let mut project = Project::new();
     let id = phrase(&mut project, 1, 16, 8);
