@@ -42,8 +42,8 @@ fi
 name="$APP_NAME-$version-x86_64-linux"
 mkdir -p "$out_dir/$name"
 install -m 755 "$binary" "$out_dir/$name/$APP_NAME"
-install -m 644 README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE THIRD_PARTY_LICENSES \
-    config.example.ron "$out_dir/$name/"
+install -m 644 README.md PIKUTRACKER_MANUAL.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE \
+    THIRD_PARTY_LICENSES config.example.ron "$out_dir/$name/"
 
 tar --create --gzip --sort=name --owner=0 --group=0 --numeric-owner \
     --file "$out_dir/$name.tar.gz" --directory "$out_dir" "$name"
