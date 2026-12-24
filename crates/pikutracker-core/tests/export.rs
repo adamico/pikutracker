@@ -1,7 +1,7 @@
 mod support;
 
 use pikutracker_core::cart::Cart;
-use pikutracker_core::export::{ExportFailure, export};
+use pikutracker_core::export::{ExportFailure, export, needs};
 use pikutracker_core::project::{
     Chain, ChainEntry, ChainId, Claim, CustomInstrument, Filters, InstrumentSound, PhraseId,
     Project, SfxInstrument, SongRowMarks, Step, WaveformInstrument,
@@ -417,6 +417,47 @@ fn a_silent_step_pushed_out_of_range_is_clamped() {
     assert_eq!(cart.sfx(8).note(1).pitch, 63);
 }
 
+fn slide_to_volume_0_from(first_volume: u8) -> Project {
+    let mut project = one_row_project();
+    let phrase = project.phrase_mut(PhraseId::new(0));
+    *phrase.step_mut(0) = Step::new(24, 0, first_volume, 0).unwrap();
+    *phrase.step_mut(1) = Step::new(63, 0, 0, 1).unwrap();
+    project
+        .chain_mut(ChainId::new(0))
+        .entry_mut(0)
+        .as_mut()
+        .unwrap()
+        .set_transpose(1);
+    project
+}
+
+#[test]
+fn a_slide_to_volume_0_after_a_note_pushed_out_of_range_is_named() {
+    let project = slide_to_volume_0_from(5);
+
+    let failures = export(&project, &claim(&[8], (0, 0)), &blank_cart()).unwrap_err();
+
+    assert_eq!(
+        failures,
+        [ExportFailure::NoteOutOfRange {
+            phrase: 0,
+            step: 1,
+            track: 0,
+            song_row: 0,
+            chain_row: 0,
+        }]
+    );
+}
+
+#[test]
+fn a_slide_to_volume_0_after_a_silent_step_pushed_out_of_range_is_clamped() {
+    let project = slide_to_volume_0_from(0);
+
+    let cart = exported_cart(&project, &claim(&[8], (0, 0)));
+
+    assert_eq!(cart.sfx(8).note(1).pitch, 63);
+}
+
 #[test]
 fn a_silent_step_an_arpeggio_reads_pushed_out_of_range_is_named() {
     let mut project = one_row_project();
@@ -695,6 +736,17 @@ fn a_silent_step_needs_no_slot_for_its_custom_instrument() {
     let exported = export(&project, &claim(&[8], (0, 0)), &blank_cart()).unwrap();
 
     assert_eq!(exported.sfx_count, 1);
+}
+
+#[test]
+fn a_slide_to_volume_0_after_a_silent_step_needs_no_slot_for_its_custom_instrument() {
+    let mut project = custom_instrument_project(sfx_instrument());
+    let phrase = project.phrase_mut(PhraseId::new(0));
+    phrase.step_mut(1).set_volume(0);
+    phrase.step_mut(2).set_volume(0);
+    phrase.step_mut(2).set_effect(1);
+
+    assert_eq!(needs(&project).instrument_slots, Vec::<u8>::new());
 }
 
 #[test]
