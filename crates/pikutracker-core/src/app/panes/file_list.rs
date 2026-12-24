@@ -304,8 +304,8 @@ impl FileList {
             Purpose::NekomataFolder => "NEKOMATA FOLDER",
             Purpose::AudioFolder => "AUDIO EXPORT",
         };
-        draw_title(grid, area.column, 0, title, true);
-        let mut row = 1;
+        draw_title(grid, area.column, area.row, title, true);
+        let mut row = area.row + 1;
         if !self.recent_projects.is_empty() {
             grid.put(area.column, row, RECENT_HEADING, HEADING);
             row += 1;
@@ -332,7 +332,7 @@ impl FileList {
             row += 1;
         }
 
-        let visible = area.rows - row;
+        let visible = area.row + area.rows - row;
         let picked_row = self.picked.saturating_sub(self.top_rows());
         let first = (picked_row + 1).saturating_sub(visible);
         for (index, entry) in self.rows.iter().enumerate().skip(first).take(visible) {

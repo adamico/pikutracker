@@ -1,26 +1,38 @@
 use super::font::{GLYPH_HEIGHT, GLYPH_WIDTH, glyph};
-use super::grid::{CELL_HEIGHT, CELL_WIDTH, Cell, GRID_COLUMNS, GRID_ROWS, Grid};
+use super::grid::{CELL_HEIGHT, CELL_WIDTH, Cell, Grid};
 use super::palette::Colour;
 
 pub const LOGICAL_WIDTH: u32 = 640;
 pub const LOGICAL_HEIGHT: u32 = 360;
 
-const WIDTH: usize = LOGICAL_WIDTH as usize;
-const HEIGHT: usize = LOGICAL_HEIGHT as usize;
 const SEPARATOR_COLUMN: usize = 2;
 const SEPARATOR_ROW: usize = 3;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameSize {
+    pub width: u32,
+    pub height: u32,
+}
+
+impl FrameSize {
+    pub const LANDSCAPE: Self = Self {
+        width: LOGICAL_WIDTH,
+        height: LOGICAL_HEIGHT,
+    };
+}
+
 struct SeparatorLines {
-    vertical: bool,
+    vertical: std::ops::Range<usize>,
     horizontal: std::ops::Range<usize>,
 }
 
 fn separator_lines(ch: char) -> Option<SeparatorLines> {
     let (vertical, horizontal) = match ch {
-        '│' => (true, 0..0),
-        '─' => (false, 0..CELL_WIDTH),
-        '├' => (true, SEPARATOR_COLUMN..CELL_WIDTH),
-        '┤' => (true, 0..SEPARATOR_COLUMN + 1),
+        '│' => (0..CELL_HEIGHT, 0..0),
+        '─' => (0..0, 0..CELL_WIDTH),
+        '├' => (0..CELL_HEIGHT, SEPARATOR_COLUMN..CELL_WIDTH),
+        '┤' => (0..CELL_HEIGHT, 0..SEPARATOR_COLUMN + 1),
+        '┴' => (0..SEPARATOR_ROW, 0..CELL_WIDTH),
         _ => return None,
     };
     Some(SeparatorLines {
@@ -31,16 +43,23 @@ fn separator_lines(ch: char) -> Option<SeparatorLines> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
+    width: usize,
     rgba: Vec<u8>,
 }
 
 impl Frame {
     pub fn from_grid(grid: &Grid) -> Self {
+        Self::sized(grid, FrameSize::LANDSCAPE)
+    }
+
+    pub fn sized(grid: &Grid, size: FrameSize) -> Self {
+        let width = size.width as usize;
         let mut frame = Self {
-            rgba: Colour::Black.rgba().repeat(WIDTH * HEIGHT),
+            width,
+            rgba: Colour::Black.rgba().repeat(width * size.height as usize),
         };
-        for row in 0..GRID_ROWS {
-            for column in 0..GRID_COLUMNS {
+        for row in 0..grid.rows() {
+            for column in 0..grid.columns() {
                 frame.draw_cell(
                     column * CELL_WIDTH,
                     row * CELL_HEIGHT,
@@ -70,10 +89,8 @@ impl Frame {
         }
 
         if let Some(lines) = separator_lines(cell.ch) {
-            if lines.vertical {
-                for y in 0..CELL_HEIGHT {
-                    self.set_pixel(left + SEPARATOR_COLUMN, top + y, cell.style.fg);
-                }
+            for y in lines.vertical {
+                self.set_pixel(left + SEPARATOR_COLUMN, top + y, cell.style.fg);
             }
             for x in lines.horizontal {
                 self.set_pixel(left + x, top + SEPARATOR_ROW, cell.style.fg);
@@ -91,7 +108,7 @@ impl Frame {
     }
 
     fn set_pixel(&mut self, x: usize, y: usize, colour: Colour) {
-        let offset = (y * WIDTH + x) * 4;
+        let offset = (y * self.width + x) * 4;
         self.rgba[offset..offset + 4].copy_from_slice(&colour.rgba());
     }
 }

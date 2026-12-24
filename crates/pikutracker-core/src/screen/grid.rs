@@ -35,32 +35,48 @@ pub struct ProgressBar {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grid {
+    columns: usize,
+    rows: usize,
     cells: Vec<Cell>,
 }
 
 impl Grid {
     pub fn new() -> Self {
+        Self::sized(GRID_COLUMNS, GRID_ROWS)
+    }
+
+    pub fn sized(columns: usize, rows: usize) -> Self {
         let blank = Cell {
             ch: ' ',
             style: Style::fg(Colour::LightGrey),
             bar: None,
         };
         Self {
-            cells: vec![blank; GRID_COLUMNS * GRID_ROWS],
+            columns,
+            rows,
+            cells: vec![blank; columns * rows],
         }
+    }
+
+    pub fn columns(&self) -> usize {
+        self.columns
+    }
+
+    pub fn rows(&self) -> usize {
+        self.rows
     }
 
     pub fn cell(&self, column: usize, row: usize) -> Cell {
-        assert!(column < GRID_COLUMNS && row < GRID_ROWS);
-        self.cells[row * GRID_COLUMNS + column]
+        assert!(column < self.columns && row < self.rows);
+        self.cells[row * self.columns + column]
     }
 
     pub fn put(&mut self, column: usize, row: usize, text: &str, style: Style) {
-        if row >= GRID_ROWS {
+        if row >= self.rows {
             return;
         }
-        for (x, ch) in (column..GRID_COLUMNS).zip(text.chars()) {
-            self.cells[row * GRID_COLUMNS + x] = Cell {
+        for (x, ch) in (column..self.columns).zip(text.chars()) {
+            self.cells[row * self.columns + x] = Cell {
                 ch,
                 style,
                 bar: None,
@@ -69,11 +85,11 @@ impl Grid {
     }
 
     pub fn restyle(&mut self, column: usize, row: usize, width: usize, style: Style) {
-        if row >= GRID_ROWS {
+        if row >= self.rows {
             return;
         }
-        for x in column..(column + width).min(GRID_COLUMNS) {
-            self.cells[row * GRID_COLUMNS + x].style = style;
+        for x in column..(column + width).min(self.columns) {
+            self.cells[row * self.columns + x].style = style;
         }
     }
 
@@ -85,13 +101,13 @@ impl Grid {
         (filled, of): (usize, usize),
         colour: Colour,
     ) {
-        if row >= GRID_ROWS || of == 0 {
+        if row >= self.rows || of == 0 {
             return;
         }
         let pixels = width * CELL_WIDTH * filled.min(of) / of;
-        for (index, x) in (column..(column + width).min(GRID_COLUMNS)).enumerate() {
+        for (index, x) in (column..(column + width).min(self.columns)).enumerate() {
             let in_cell = pixels.saturating_sub(index * CELL_WIDTH).min(CELL_WIDTH);
-            self.cells[row * GRID_COLUMNS + x].bar = (in_cell > 0).then_some(ProgressBar {
+            self.cells[row * self.columns + x].bar = (in_cell > 0).then_some(ProgressBar {
                 colour,
                 pixels: in_cell as u8,
             });
@@ -99,12 +115,12 @@ impl Grid {
     }
 
     pub fn fill_row(&mut self, row: usize, style: Style) {
-        self.put(0, row, &" ".repeat(GRID_COLUMNS), style);
+        self.put(0, row, &" ".repeat(self.columns), style);
     }
 
     pub fn text_dump(&self) -> String {
         let mut dump = String::new();
-        for row in self.cells.chunks(GRID_COLUMNS) {
+        for row in self.cells.chunks(self.columns) {
             let line: String = row.iter().map(|cell| cell.ch).collect();
             dump.push_str(line.trim_end());
             dump.push('\n');

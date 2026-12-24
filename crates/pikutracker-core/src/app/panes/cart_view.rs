@@ -18,6 +18,8 @@ const PATTERNS_HEADING_ROW: usize = 5;
 const SFX_MAP_ROW: usize = 8;
 const PATTERN_MAP_ROW: usize = 13;
 const FIRST_CHECK_ROW: usize = 19;
+const ROWS_FOR_CHECKS_BELOW_THE_MAPS: usize = 44;
+const CHECKS_BESIDE_MAPS_COLUMN: usize = 26;
 const MAP_COLUMNS: usize = 16;
 const MAP_COLUMN: usize = 2;
 
@@ -275,7 +277,7 @@ impl CartView {
         needs: &ExportNeeds,
         picks_one: &str,
     ) {
-        draw_title(grid, area.column, 0, "CART", focused);
+        draw_title(grid, area.column, area.row, "CART", focused);
         let claimed = claimed_slots(
             &target
                 .map(|target| target.claim.clone())
@@ -296,6 +298,7 @@ impl CartView {
             ),
         ];
         for (field, row, mut text) in fields {
+            let row = area.row + row;
             let picked = focused && field == self.field;
             if picked {
                 grid.put(area.column, row, ">", POINTER);
@@ -317,7 +320,7 @@ impl CartView {
         for (row, name, count, needed) in headings {
             grid.put(
                 area.column,
-                row,
+                area.row + row,
                 &format!("{name} {count}/{needed}"),
                 HEADING,
             );
@@ -346,7 +349,7 @@ impl CartView {
         ];
         let mut overwritten = Vec::new();
         for (row, name, claimed, used, own) in maps {
-            draw_map(grid, area, row, name, |slot| {
+            draw_map(grid, area, area.row + row, name, |slot| {
                 SlotUse::look(used, own, claimed.contains(&slot), slot)
             });
             overwritten.push(SlotUse::overwritten(used, own, claimed));
@@ -426,20 +429,29 @@ fn draw_map(grid: &mut Grid, area: Area, row: usize, name: &str, look: impl Fn(u
 }
 
 fn draw_checks(grid: &mut Grid, area: Area, checks: &[(Severity, String)]) {
-    let mut row = FIRST_CHECK_ROW;
+    let beside_the_maps = area.rows < ROWS_FOR_CHECKS_BELOW_THE_MAPS;
+    let (first_column, mut row, text_width) = if beside_the_maps {
+        (
+            area.column + CHECKS_BESIDE_MAPS_COLUMN,
+            area.row,
+            area.width - CHECKS_BESIDE_MAPS_COLUMN - TEXT_COLUMN,
+        )
+    } else {
+        (area.column, area.row + FIRST_CHECK_ROW, TEXT_WIDTH)
+    };
     for (severity, text) in checks {
-        let lines = wrapped(text, TEXT_WIDTH);
-        if row + lines.len() > area.rows {
+        let lines = wrapped(text, text_width);
+        if row + lines.len() > area.row + area.rows {
             break;
         }
         grid.put(
-            area.column + TAG_COLUMN,
+            first_column + TAG_COLUMN,
             row,
             tag(*severity),
             tag_style(*severity),
         );
         for line in lines {
-            grid.put(area.column + TEXT_COLUMN, row, &line, VALUE);
+            grid.put(first_column + TEXT_COLUMN, row, &line, VALUE);
             row += 1;
         }
     }

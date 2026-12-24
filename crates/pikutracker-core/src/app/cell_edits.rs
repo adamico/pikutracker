@@ -1,5 +1,6 @@
 use super::edit_target::{EditTarget, NO_STEP_HERE};
 use super::focus::EditPane;
+use super::layout::Layout;
 use super::messages::Report;
 use super::selection::{CellPosition, CellRange};
 use super::{App, Chain, ChainPane, Direction, Focus};
@@ -251,17 +252,14 @@ impl App {
         )
     }
 
-    pub(super) fn draw_selection(&self, grid: &mut Grid) {
+    pub(super) fn draw_selection(&self, grid: &mut Grid, layout: &Layout) {
         let Some(cells) = self.selected_cells() else {
             return;
         };
         match self.focus.edit_pane() {
-            Some(EditPane::Song) => self.song.draw_selection(grid, super::layout::SONG, cells),
-            Some(EditPane::Chain) => self.chain.draw_selection(grid, super::layout::CHAIN, cells),
-            Some(EditPane::Phrase) => {
-                self.phrase
-                    .draw_selection(grid, super::layout::PHRASE, cells)
-            }
+            Some(EditPane::Song) => self.song.draw_selection(grid, layout.song, cells),
+            Some(EditPane::Chain) => self.chain.draw_selection(grid, layout.chain, cells),
+            Some(EditPane::Phrase) => self.phrase.draw_selection(grid, layout.phrase, cells),
             None => {}
         }
     }

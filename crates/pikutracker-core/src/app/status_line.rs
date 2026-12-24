@@ -1,6 +1,6 @@
-use super::layout::STATUS_ROW;
+use super::layout::{Layout, Orientation};
 use super::messages::{Look, Notice};
-use crate::screen::grid::{GRID_COLUMNS, Grid, Style};
+use crate::screen::grid::{Grid, Style};
 use crate::screen::palette::Colour;
 
 const BAR: Style = Style {
@@ -36,24 +36,48 @@ pub enum StatusLine<'a> {
     Idle { project: &'a str, unsaved: bool },
 }
 
-pub fn draw(grid: &mut Grid, status: &StatusLine<'_>) {
+pub fn draw(grid: &mut Grid, layout: &Layout, status: &StatusLine<'_>) {
     match status {
-        StatusLine::Question(text) => draw_bar(grid, text, QUESTION),
-        StatusLine::Notice(notice) => draw_bar(grid, notice.text(), notice_style(notice)),
-        StatusLine::Remark(text) => draw_bar(grid, text, BAR),
-        StatusLine::Hints(text) => draw_bar(grid, text, BAR),
+        StatusLine::Question(text) => draw_bar(grid, layout, text, QUESTION),
+        StatusLine::Notice(notice) => draw_bar(grid, layout, notice.text(), notice_style(notice)),
+        StatusLine::Remark(text) => draw_bar(grid, layout, text, BAR),
+        StatusLine::Hints(text) => draw_bar(grid, layout, text, BAR),
         StatusLine::Idle { project, unsaved } => {
-            draw_bar(grid, "", BAR);
+            draw_bar(grid, layout, "", BAR);
             let name = format!("{project}{}", if *unsaved { "*" } else { "" });
-            let column = GRID_COLUMNS.saturating_sub(name.chars().count());
-            grid.put(column, STATUS_ROW, &name, BAR);
+            let column = layout.columns.saturating_sub(name.chars().count());
+            grid.put(column, layout.rows - 1, &name, BAR);
         }
     }
 }
 
-fn draw_bar(grid: &mut Grid, text: &str, style: Style) {
-    grid.fill_row(STATUS_ROW, style);
-    grid.put(0, STATUS_ROW, text, style);
+fn draw_bar(grid: &mut Grid, layout: &Layout, text: &str, style: Style) {
+    let lines = match layout.orientation {
+        Orientation::Landscape => vec![text.to_owned()],
+        Orientation::Portrait => wrapped(text, layout.columns),
+    };
+    let first = layout.rows - lines.len();
+    for (row, line) in (first..).zip(&lines) {
+        grid.fill_row(row, style);
+        grid.put(0, row, line, style);
+    }
+}
+
+fn wrapped(text: &str, width: usize) -> Vec<String> {
+    let mut rest: Vec<char> = text.chars().collect();
+    let mut lines = Vec::new();
+    while rest.len() > width {
+        let end = rest[..=width]
+            .iter()
+            .rposition(|&ch| ch == ' ')
+            .filter(|&end| end > 0)
+            .unwrap_or(width);
+        lines.push(rest.drain(..end).collect());
+        let spaces = rest.iter().take_while(|&&ch| ch == ' ').count();
+        rest.drain(..spaces);
+    }
+    lines.push(rest.into_iter().collect());
+    lines
 }
 
 fn notice_style(notice: &Notice) -> Style {
