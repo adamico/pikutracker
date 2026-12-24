@@ -656,6 +656,19 @@ fn a_loop_back_before_its_own_tune_makes_the_whole_song_one_looping_file() {
 }
 
 #[test]
+fn a_whole_song_tune_whose_last_row_does_not_jump_back_has_no_loop_comments() {
+    let rows = three_rows_of_different_ticks();
+    for ending in [STOP, SongRowMarks::default()] {
+        let project = marked(rows.clone(), &[(0, STOP), (1, LOOP_BACK), (2, ending)]);
+
+        let audio = exported_only_tune(&project);
+
+        assert_sounds_like(&audio.samples, &render_song(rows.clone(), ALL_ROWS_SAMPLES));
+        assert_eq!(audio.comments, []);
+    }
+}
+
+#[test]
 fn a_reverb_tail_past_the_last_tick_is_cut_off() {
     let mut rows = three_rows_of_different_ticks();
     rows.phrase_mut(PhraseId::new(2))
