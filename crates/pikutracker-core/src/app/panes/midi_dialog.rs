@@ -1,6 +1,8 @@
 use super::help::HelpList;
+use super::log::wrapped;
 use super::{EMPTY, HEADING, INSTRUMENT_NAMES, VALUE, stepped};
 use crate::app::key_hints::{CONFIRM, PICK, UP_DOWN};
+use crate::app::layout::{Layout, Orientation};
 use crate::app::{Action, Direction, KeyContext};
 use crate::keymap::{KeyHint, Keymap};
 use crate::midi_import::{
@@ -20,7 +22,37 @@ const FILE_ROW: usize = 1;
 const TITLE_ROW: usize = 3;
 const FIRST_ROW: usize = 5;
 const LIST_ROWS: usize = 38;
-const SECOND_COLUMN: usize = 58;
+const LANDSCAPE_SIDE: Side = Side {
+    column: 58,
+    title_row: TITLE_ROW,
+};
+const ROWS_UNDER_SIDE_TITLE: usize = FIRST_ROW - TITLE_ROW;
+
+#[derive(Clone, Copy, Debug)]
+struct Side {
+    column: usize,
+    title_row: usize,
+}
+
+impl Side {
+    fn of(layout: &Layout) -> Self {
+        match layout.orientation {
+            Orientation::Landscape => LANDSCAPE_SIDE,
+            Orientation::Portrait => Self {
+                column: layout.right_slot.column,
+                title_row: layout.right_slot.row,
+            },
+        }
+    }
+
+    fn first_row(self) -> usize {
+        self.title_row + ROWS_UNDER_SIDE_TITLE
+    }
+}
+
+fn list_rows(layout: &Layout) -> usize {
+    LIST_ROWS.min(layout.panes.rows - FIRST_ROW)
+}
 
 const CURRENT_PAGE: Style = Style {
     fg: Colour::Black,
@@ -331,13 +363,13 @@ impl MidiDialog {
         self.warning_scroll = stepped(self.warning_scroll, rows, count);
     }
 
-    pub fn draw(&self, grid: &mut Grid) {
+    pub fn draw(&self, grid: &mut Grid, layout: &Layout) {
         self.draw_header(grid);
         match self.page {
-            Page::Voices => self.draw_voices(grid),
+            Page::Voices => self.draw_voices(grid, layout),
             Page::Grid => self.draw_grids(grid),
-            Page::Instruments => self.draw_instruments(grid),
-            Page::Review => self.draw_review(grid),
+            Page::Instruments => self.draw_instruments(grid, layout),
+            Page::Review => self.draw_review(grid, layout),
         }
     }
 
@@ -383,18 +415,20 @@ impl MidiDialog {
         }
     }
 
-    fn draw_voices(&self, grid: &mut Grid) {
+    fn draw_voices(&self, grid: &mut Grid, layout: &Layout) {
+        let side = Side::of(layout);
+        let list_rows = list_rows(layout);
         grid.put(
             2,
             TITLE_ROW,
             "TICK VOICE            CH NOTES PROG TRACK",
             HEADING,
         );
-        grid.put(SECOND_COLUMN, TITLE_ROW, "TRACKS WILL HOLD", HEADING);
+        grid.put(side.column, side.title_row, "TRACKS WILL HOLD", HEADING);
         let tracks = self.choices.tracks();
-        let first = (self.voice + 1).saturating_sub(LIST_ROWS);
+        let first = (self.voice + 1).saturating_sub(list_rows);
         let voices = self.analysis.voices().iter().enumerate();
-        for (row, (index, voice)) in voices.skip(first).take(LIST_ROWS).enumerate() {
+        for (row, (index, voice)) in voices.skip(first).take(list_rows).enumerate() {
             let row = FIRST_ROW + row;
             if index == self.voice {
                 grid.put(0, row, ">", POINTER);
@@ -419,7 +453,7 @@ impl MidiDialog {
                 None => grid.put(track_column, row, "--", EMPTY),
             }
         }
-        self.draw_track_list(grid, SECOND_COLUMN, FIRST_ROW);
+        self.draw_track_list(grid, side.column, side.first_row());
 
         let dropped = self
             .choices
@@ -434,7 +468,7 @@ impl MidiDialog {
             } else {
                 format!("{dropped} VOICES DROPPED: UNTICK OTHERS TO KEEP THEM")
             };
-            grid.put(SECOND_COLUMN, FIRST_ROW + TRACKS + 1, &text, DROPPED);
+            grid.put(side.column, side.first_row() + TRACKS + 1, &text, DROPPED);
         }
     }
 
@@ -465,11 +499,14 @@ impl MidiDialog {
         }
     }
 
-    fn draw_instruments(&self, grid: &mut Grid) {
+    fn draw_instruments(&self, grid: &mut Grid, layout: &Layout) {
+        let side = Side::of(layout);
+        let list_rows = list_rows(layout);
         let table = &self.choices.table;
         grid.put(2, TITLE_ROW, "PROGRAMS IN THIS FILE", HEADING);
-        for (index, program) in self.programs.iter().take(LIST_ROWS).enumerate() {
-            let row = FIRST_ROW + index;
+        let first = (self.program_row + 1).saturating_sub(list_rows);
+        let programs = self.programs.iter().enumerate().skip(first).take(list_rows);
+        for (row, (index, program)) in (FIRST_ROW..).zip(programs) {
             if self.table == Table::Programs && index == self.program_row {
                 grid.put(0, row, ">", POINTER);
             }
@@ -483,13 +520,13 @@ impl MidiDialog {
             grid.put(2, row, &text, VALUE);
         }
 
-        grid.put(SECOND_COLUMN + 2, TITLE_ROW, "DRUM KIT", HEADING);
+        grid.put(side.column + 2, side.title_row, "DRUM KIT", HEADING);
         let columns = "HIT      NOTE FX INSTRUMENT";
-        grid.put(SECOND_COLUMN + 2, TITLE_ROW + 1, columns, HEADING);
+        grid.put(side.column + 2, side.title_row + 1, columns, HEADING);
         for index in 0..DRUM_ROWS {
-            let row = FIRST_ROW + index;
+            let row = side.first_row() + index;
             if self.table == Table::Drums && index == self.drum_row {
-                grid.put(SECOND_COLUMN, row, ">", POINTER);
+                grid.put(side.column, row, ">", POINTER);
             }
             let hit = table.hit(index);
             let name = INSTRUMENT_NAMES[usize::from(hit.instrument)];
@@ -498,39 +535,44 @@ impl MidiDialog {
                 "{:<8} {:02X}   {}  {name}{mark}",
                 hit.name, hit.note, hit.effect
             );
-            grid.put(SECOND_COLUMN + 2, row, &text, VALUE);
+            grid.put(side.column + 2, row, &text, VALUE);
         }
     }
 
-    fn draw_review(&self, grid: &mut Grid) {
+    fn draw_review(&self, grid: &mut Grid, layout: &Layout) {
+        let side = Side::of(layout);
+        let list_rows = list_rows(layout);
         grid.put(0, TITLE_ROW, "TRACKS", HEADING);
         self.draw_track_list(grid, 0, FIRST_ROW);
 
-        grid.put(SECOND_COLUMN, TITLE_ROW, "SETTINGS", HEADING);
+        grid.put(side.column, side.title_row, "SETTINGS", HEADING);
         let chosen = self
             .grids
             .iter()
             .find(|option| option.steps_per_beat == self.choices.steps_per_beat);
         if let Some(option) = chosen {
             let beats = format!("STEPS PER BEAT {}", option.steps_per_beat);
-            grid.put(SECOND_COLUMN, FIRST_ROW, &beats, VALUE);
-            grid.put(SECOND_COLUMN, FIRST_ROW + 1, &readout(option), VALUE);
+            grid.put(side.column, side.first_row(), &beats, VALUE);
+            grid.put(side.column, side.first_row() + 1, &readout(option), VALUE);
         }
         let table = if self.choices.table.is_edited() {
             "TABLE EDITED"
         } else {
             "TABLE FACTORY"
         };
-        grid.put(SECOND_COLUMN, FIRST_ROW + 2, table, VALUE);
+        grid.put(side.column, side.first_row() + 2, table, VALUE);
 
         let warnings = self.preview.as_ref().map_or(&[][..], |p| &p.warnings);
         let title_row = FIRST_ROW + TRACKS + 1;
         let title = format!("WARNINGS ({})", warnings.len());
         grid.put(0, title_row, &title, HEADING);
-        let rows = LIST_ROWS.saturating_sub(TRACKS + 2);
-        let shown = warnings.iter().skip(self.warning_scroll).take(rows);
-        for (offset, warning) in shown.enumerate() {
-            grid.put(0, title_row + 1 + offset, &warning.text, WARNING);
+        let rows = list_rows.saturating_sub(TRACKS + 2);
+        let lines = warnings
+            .iter()
+            .skip(self.warning_scroll)
+            .flat_map(|warning| wrapped(&warning.text, layout.columns));
+        for (row, line) in (title_row + 1..).zip(lines.take(rows)) {
+            grid.put(0, row, &line, WARNING);
         }
     }
 }

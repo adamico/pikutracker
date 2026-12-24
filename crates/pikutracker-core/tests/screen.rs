@@ -175,6 +175,21 @@ fn separator_junctions_join_the_vertical_line_to_one_side() {
     assert_eq!(pixel(&frame, 9, 3), Colour::Black.rgba());
 }
 
+#[test]
+fn a_separator_that_ends_on_a_horizontal_one_stops_there() {
+    let mut grid = Grid::new();
+    grid.put(0, 0, "┴", Style::fg(Colour::White));
+    let frame = Frame::from_grid(&grid);
+
+    for y in 0..8 {
+        let expected = if y <= 3 { Colour::White } else { Colour::Black };
+        assert_eq!(pixel(&frame, 2, y), expected.rgba(), "row {y}");
+    }
+    for x in 0..6 {
+        assert_eq!(pixel(&frame, x, 3), Colour::White.rgba(), "column {x}");
+    }
+}
+
 fn assert_matches_snapshot(frame: &Frame, scale: usize, path: &str) {
     let width = LOGICAL_WIDTH as usize * scale;
     let height = LOGICAL_HEIGHT as usize * scale;

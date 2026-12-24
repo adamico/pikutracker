@@ -53,7 +53,7 @@ use edit_target::{EditTarget, NO_PHRASE_HERE};
 use file_conversations::FileConversations;
 use focus::{EditPane, Focus};
 use history::{CursorPlace, History, Merge};
-use layout::Area;
+use layout::{HelpPlace, Layout};
 use messages::Notice;
 use overlays::{Overlay, Overlays, RightSlotView, Screen};
 use panes::chain::{ChainPane, ChainView};
@@ -929,7 +929,7 @@ impl App {
         self.shown.open_phrase(step.phrase);
     }
 
-    fn shown_help(&self) -> Option<(HelpList, Area)> {
+    fn shown_help(&self) -> Option<(HelpList, HelpPlace)> {
         self.overlays.help(self.focus)
     }
 
@@ -954,13 +954,18 @@ impl App {
     }
 
     pub fn grid(&self) -> Grid {
-        let mut grid = Grid::new();
+        self.grid_in(&Layout::LANDSCAPE)
+    }
+
+    pub fn grid_in(&self, layout: &Layout) -> Grid {
+        let mut grid = Grid::sized(layout.columns, layout.rows);
         match self.overlays.screen() {
             Screen::MidiDialog(dialog) => {
-                dialog.draw(&mut grid);
-                if let Some((keys, area)) = self.shown_help() {
+                dialog.draw(&mut grid, layout);
+                if let Some((keys, place)) = self.shown_help() {
+                    let area = layout.help_area(place);
                     panes::help::draw(&mut grid, area, self.keyboard.keymap(), keys);
-                    layout::draw_the_right_separator(&mut grid);
+                    layout.draw_the_slot_separator(&mut grid);
                 }
                 let project = self.project_name();
                 let status = if self.overlays.midi_dialog_on_top() {
@@ -968,13 +973,13 @@ impl App {
                 } else {
                     self.status_line(&project)
                 };
-                status_line::draw(&mut grid, &status);
+                status_line::draw(&mut grid, layout, &status);
                 return grid;
             }
             Screen::InstrumentView(view) => {
                 view.draw(&mut grid, &self.project);
                 let project = self.project_name();
-                status_line::draw(&mut grid, &self.status_line(&project));
+                status_line::draw(&mut grid, layout, &self.status_line(&project));
                 return grid;
             }
             Screen::Panes => {}
@@ -983,7 +988,7 @@ impl App {
         let project = &self.project;
         self.song.draw(
             &mut grid,
-            layout::SONG,
+            layout.song,
             focus == Some(Focus::Song),
             project,
             self.transport.track_mix(),
@@ -991,7 +996,7 @@ impl App {
         );
         self.chain.draw(
             &mut grid,
-            layout::CHAIN,
+            layout.chain,
             focus == Some(Focus::Chain),
             project,
             ChainView {
@@ -1002,7 +1007,7 @@ impl App {
         let phrase = self.shown_phrase_id();
         self.phrase.draw(
             &mut grid,
-            layout::PHRASE,
+            layout.phrase,
             focus == Some(Focus::Phrase),
             PhraseView {
                 id: phrase,
@@ -1019,15 +1024,18 @@ impl App {
                 ),
             },
         );
-        self.draw_selection(&mut grid);
+        self.draw_selection(&mut grid, layout);
         let right_slot_focused = focus == Some(Focus::RightSlot);
         let help = self.shown_help();
-        let help_in_the_right_slot = help.filter(|(_, area)| *area == layout::RIGHT_SLOT);
-        match (self.overlays.right_slot(), help_in_the_right_slot) {
-            (RightSlotView::FileList(list), _) => list.draw(&mut grid, layout::RIGHT_SLOT),
+        let help_in = |wanted| {
+            help.filter(|(_, place)| *place == wanted)
+                .map(|(keys, place)| (keys, layout.help_area(place)))
+        };
+        match (self.overlays.right_slot(), help_in(HelpPlace::RightSlot)) {
+            (RightSlotView::FileList(list), _) => list.draw(&mut grid, layout.right_slot),
             (RightSlotView::ExportMenu(menu), _) => menu.draw(
                 &mut grid,
-                layout::RIGHT_SLOT,
+                layout.right_slot,
                 self.keyboard.keymap(),
                 |export| self.export_target_name(export),
             ),
@@ -1036,11 +1044,11 @@ impl App {
             }
             (RightSlotView::Log, None) => {
                 self.log
-                    .draw(&mut grid, layout::RIGHT_SLOT, right_slot_focused);
+                    .draw(&mut grid, layout.right_slot, right_slot_focused);
             }
             (RightSlotView::CartView(view), None) => view.draw(
                 &mut grid,
-                layout::RIGHT_SLOT,
+                layout.right_slot,
                 right_slot_focused,
                 self.project.target_cart(),
                 &export::needs(&self.project),
@@ -1050,7 +1058,7 @@ impl App {
                 let timeline = Timeline::of(&self.project);
                 self.multitrack.draw(
                     &mut grid,
-                    layout::RIGHT_SLOT,
+                    layout.right_slot,
                     right_slot_focused,
                     &MultitrackView {
                         project: &self.project,
@@ -1063,13 +1071,13 @@ impl App {
                 );
             }
         }
-        layout::draw_separators(&mut grid);
-        if let Some((keys, area)) = help.filter(|(_, area)| *area == layout::LEFT_AREA) {
+        layout.draw_separators(&mut grid);
+        if let Some((keys, area)) = help_in(HelpPlace::OverThePanes) {
             panes::help::draw(&mut grid, area, self.keyboard.keymap(), keys);
-            layout::draw_the_right_separator(&mut grid);
+            layout.draw_the_slot_separator(&mut grid);
         }
         let project = self.project_name();
-        status_line::draw(&mut grid, &self.status_line(&project));
+        status_line::draw(&mut grid, layout, &self.status_line(&project));
         grid
     }
 

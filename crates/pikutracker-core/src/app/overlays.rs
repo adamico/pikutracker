@@ -3,7 +3,7 @@ use super::change_speed::{self, SpeedEntry};
 use super::files::Question;
 use super::focus::Focus;
 use super::key_hints;
-use super::layout::{self, Area};
+use super::layout::HelpPlace;
 use super::panes::cart_view::CartView;
 use super::panes::export_menu::ExportMenu;
 use super::panes::file_list::FileList;
@@ -49,24 +49,24 @@ impl Overlay {
         }
     }
 
-    fn help(&self, away_from_focus: Area) -> Option<(HelpList, Area)> {
+    fn help(&self, away_from_focus: HelpPlace) -> Option<(HelpList, HelpPlace)> {
         match self {
             Overlay::SpeedEntry(_) => Some((HelpList::SpeedEntry, away_from_focus)),
             Overlay::Question(_) | Overlay::TuneNameEntry(_) | Overlay::InstrumentView(_) => None,
             Overlay::MidiDialog(dialog) => {
                 let keys = dialog.help_list();
                 let area = if keys == HelpList::MidiDrumKit {
-                    layout::LEFT_AREA
+                    HelpPlace::OverThePanes
                 } else {
-                    layout::RIGHT_SLOT
+                    HelpPlace::RightSlot
                 };
                 Some((keys, area))
             }
             Overlay::FileList(list) if list.purpose().takes_a_name() => {
-                Some((HelpList::SaveList, layout::LEFT_AREA))
+                Some((HelpList::SaveList, HelpPlace::OverThePanes))
             }
-            Overlay::FileList(_) => Some((HelpList::OpenList, layout::LEFT_AREA)),
-            Overlay::ExportMenu(_) => Some((HelpList::ExportMenu, layout::LEFT_AREA)),
+            Overlay::FileList(_) => Some((HelpList::OpenList, HelpPlace::OverThePanes)),
+            Overlay::ExportMenu(_) => Some((HelpList::ExportMenu, HelpPlace::OverThePanes)),
         }
     }
 
@@ -291,14 +291,14 @@ impl Overlays {
         self.help_open = !self.help_open;
     }
 
-    pub(super) fn help(&self, focus: Focus) -> Option<(HelpList, Area)> {
+    pub(super) fn help(&self, focus: Focus) -> Option<(HelpList, HelpPlace)> {
         if !self.help_open {
             return None;
         }
         let away_from_focus = if focus == Focus::RightSlot {
-            layout::LEFT_AREA
+            HelpPlace::OverThePanes
         } else {
-            layout::RIGHT_SLOT
+            HelpPlace::RightSlot
         };
         if let Some(overlay) = self.top() {
             return overlay.help(away_from_focus);

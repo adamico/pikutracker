@@ -6,4 +6,4 @@
 
 - CI fails if the core gains a winit, pixels, softbuffer, cpal or wgpu dependency.
 - The Player runs on its own thread and reaches the audio device through lock-free queues, so the UI thread and the device callback never wait for each other. A playback report dropped on a full queue is harmless, because the next report says the same and more.
-- The shell scales the frame by the largest whole number that fits the window, never below ×1, and clears the rest to black.
+- The shell scales the frame by the largest whole number that fits the window, never below ×1, and clears the rest to black. In a window taller than wide the frame also grows to the whole cells that fit ([ADR 0042](0042-a-window-taller-than-wide-gets-a-portrait-layout.md)).

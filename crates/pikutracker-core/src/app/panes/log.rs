@@ -39,14 +39,14 @@ impl LogPane {
     }
 
     pub fn draw(&self, grid: &mut Grid, area: Area, focused: bool) {
-        draw_title(grid, area.column, 0, "LOG", focused);
+        draw_title(grid, area.column, area.row, "LOG", focused);
 
         let blocks: Vec<Vec<String>> = self.items.iter().map(item_lines).collect();
         let rows = area.rows - FIRST_ITEM_ROW;
-        let mut row = FIRST_ITEM_ROW;
+        let mut row = area.row + FIRST_ITEM_ROW;
         let first = first_visible(&blocks, self.picked, rows);
         for (index, lines) in blocks.iter().enumerate().skip(first) {
-            if row + lines.len() > area.rows {
+            if row + lines.len() > area.row + area.rows {
                 break;
             }
             let item = &self.items[index];

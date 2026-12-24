@@ -3,9 +3,9 @@ mod files;
 mod keys;
 
 use audio::AudioOutput;
+use pikutracker_core::app::layout::{Layout, WindowFit};
 use pikutracker_core::app::{Action, App, Launch, SettingsContents};
-use pikutracker_core::screen::frame::{Frame, LOGICAL_HEIGHT, LOGICAL_WIDTH};
-use pikutracker_core::screen::viewport::integer_scale;
+use pikutracker_core::screen::frame::Frame;
 use pixels::{Pixels, SurfaceTexture};
 use std::error::Error;
 use std::path::PathBuf;
@@ -34,6 +34,7 @@ struct Surface {
     window: Arc<Window>,
     pixels: Pixels<'static>,
     title: String,
+    layout: Layout,
 }
 
 impl Surface {
@@ -45,12 +46,26 @@ impl Surface {
 
         let size = window.inner_size();
         let texture = SurfaceTexture::new(size.width, size.height, Arc::clone(&window));
-        let pixels = Pixels::new(LOGICAL_WIDTH, LOGICAL_HEIGHT, texture)?;
+        let layout = WindowFit::of(size.width, size.height).layout;
+        let frame = layout.frame_size();
+        let pixels = Pixels::new(frame.width, frame.height, texture)?;
         Ok(Self {
             window,
             pixels,
             title,
+            layout,
         })
+    }
+
+    fn resize(&mut self, size: PhysicalSize<u32>) -> Result<(), Box<dyn Error>> {
+        self.pixels.resize_surface(size.width, size.height)?;
+        let layout = WindowFit::of(size.width, size.height).layout;
+        if layout != self.layout {
+            let frame = layout.frame_size();
+            self.pixels.resize_buffer(frame.width, frame.height)?;
+            self.layout = layout;
+        }
+        Ok(())
     }
 
     fn draw(&mut self, app: &App) -> Result<(), Box<dyn Error>> {
@@ -59,7 +74,7 @@ impl Surface {
             self.window.set_title(&title);
             self.title = title;
         }
-        let frame = Frame::from_grid(&app.grid());
+        let frame = Frame::sized(&app.grid_in(&self.layout), self.layout.frame_size());
         self.pixels.frame_mut().copy_from_slice(frame.rgba());
         self.pixels.render()?;
         Ok(())
@@ -67,14 +82,15 @@ impl Surface {
 }
 
 fn largest_whole_scale_size(event_loop: &ActiveEventLoop) -> PhysicalSize<u32> {
-    let scale = event_loop
+    let fit = event_loop
         .primary_monitor()
         .or_else(|| event_loop.available_monitors().next())
-        .map_or(1, |monitor| {
+        .map_or(WindowFit::of(0, 0), |monitor| {
             let size = monitor.size();
-            integer_scale(size.width, size.height)
+            WindowFit::of(size.width, size.height)
         });
-    PhysicalSize::new(LOGICAL_WIDTH * scale, LOGICAL_HEIGHT * scale)
+    let frame = fit.layout.frame_size();
+    PhysicalSize::new(frame.width * fit.scale, frame.height * fit.scale)
 }
 
 struct Shell {
@@ -207,9 +223,9 @@ impl ApplicationHandler for Shell {
                 let Some(surface) = self.surface.as_mut() else {
                     return;
                 };
-                match surface.pixels.resize_surface(size.width, size.height) {
+                match surface.resize(size) {
                     Ok(()) => surface.window.request_redraw(),
-                    Err(error) => self.fail(event_loop, error.into()),
+                    Err(error) => self.fail(event_loop, error),
                 }
             }
             WindowEvent::RedrawRequested => {
