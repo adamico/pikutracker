@@ -1,0 +1,96 @@
+name: Site
+
+on:
+  push:
+    paths:
+      - "site/**"
+      - PIKUTRACKER_MANUAL.md
+      - CHANGELOG.md
+      - "docs/images/**"
+      - .github/workflows/site.yml
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild-on-main:
+    name: Rebuild for the new release
+    # The github-pages environment accepts deployments from main, not from a tag.
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site.yml --ref main --repo "$GITHUB_REPOSITORY"
+
+  build:
+    name: Build and test
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.latest.outputs.release }}
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+      - name: Install Chromium
+        run: |
+          npm install --no-save playwright@1.65.1
+          npx playwright install --with-deps chromium
+      - name: Build from this commit
+        run: npm run build
+      - run: npm test
+      - run: npm run test:browser
+      - name: Find the latest release that has a manual
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          if git cat-file -e "$tag:PIKUTRACKER_MANUAL.md"; then
+            echo "release=$tag" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::$tag has no manual, so there is nothing to publish yet"
+          fi
+      - name: Build from the latest release
+        if: steps.latest.outputs.release
+        env:
+          RELEASE: ${{ steps.latest.outputs.release }}
+        run: |
+          npm run build -- --release "$RELEASE"
+          npm test
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.latest.outputs.release
+        with:
+          path: site/dist
+
+  publish:
+    name: Publish
+    needs: build
+    if: needs.build.outputs.release && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

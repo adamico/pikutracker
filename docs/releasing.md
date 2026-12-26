@@ -23,6 +23,8 @@ cargo-about has to be the version `.github/workflows/ci.yml` installs, because a
 4. Pushes both commits and the tag to `main` together.
 5. Waits for the release workflow, which runs CI again, builds the archive and drafts the release, then publishes the draft.
 
+Publishing the release also updates the [website](../site/README.md), which describes the latest release.
+
 ## When it stops
 
 **Before the push**, it undoes its edits, commits and tag. Fix what it reports and run it again.

@@ -1,0 +1,6 @@
+{
+  "title": "Advent calendar 2026",
+  "author": "Andrea D'Amico",
+  "license": "MIT OR Apache-2.0",
+  "description": "The music of a PICO-8 Cart, brought in with Cart Import. It plays its first row once and loops the rest."
+}
