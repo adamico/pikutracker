@@ -1,0 +1,19 @@
+{
+  "name": "pikutracker-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "serve": "node serve.mjs",
+    "test": "node --test test/pages.test.mjs",
+    "test:browser": "node --test test/player.browser.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "marked": "^18.4.4"
+  }
+}

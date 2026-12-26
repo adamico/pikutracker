@@ -4,8 +4,13 @@
 #   cargo fetch --locked
 #   cargo about generate --workspace --frozen --fail about.hbs -o THIRD_PARTY_LICENSES
 
-# Only what ships: the one released platform, without test-only crates.
-targets = ["x86_64-unknown-linux-gnu"]
+# Only what ships: the released platforms, without test-only crates.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+]
 ignore-dev-dependencies = true
 ignore-build-dependencies = true
 

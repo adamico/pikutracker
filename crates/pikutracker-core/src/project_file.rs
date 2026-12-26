@@ -112,8 +112,11 @@ fn version_of(text: &str) -> Result<u32, ProjectFileError> {
 }
 
 pub fn write(project: &Project) -> String {
-    ron::ser::to_string_pretty(&ProjectDocument::from_project(project), PrettyConfig::new())
-        .expect("a Project document always serialises")
+    ron::ser::to_string_pretty(
+        &ProjectDocument::from_project(project),
+        PrettyConfig::new().new_line("\n"),
+    )
+    .expect("a Project document always serialises")
 }
 
 #[derive(Deserialize)]

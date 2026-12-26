@@ -5,50 +5,45 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const NOTES: &str = "- Something new.";
+const RELEASE_FILES: [&str; 7] = [
+    "CHANGELOG.md",
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
+    "PIKUTRACKER_MANUAL.md",
+    "README.md",
+    "THIRD_PARTY_LICENSES",
+    "config.example.ron",
+];
 
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn package(version: &str, out_dir: &Path) -> Output {
-    package_with_changelog(
-        &format!("# Changelog\n\n## {VERSION}\n\n{NOTES}\n\n## 0.0.1\n\n- Older.\n"),
-        version,
-        out_dir,
-    )
-}
-
-fn package_with_changelog(changelog: &str, version: &str, out_dir: &Path) -> Output {
-    let _ = fs::remove_dir_all(out_dir);
-    let changelog_file = out_dir.with_extension("changelog.md");
-    fs::write(&changelog_file, changelog).unwrap();
-    Command::new("bash")
-        .arg(repo_root().join("scripts/package-release.sh"))
-        .args([version, env!("CARGO_BIN_EXE_pikutracker")])
-        .arg(out_dir)
-        .env("CHANGELOG", changelog_file)
-        .current_dir(repo_root())
-        .output()
-        .unwrap()
+fn script(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../scripts")
+        .join(name)
 }
 
 fn out_dir(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_TARGET_TMPDIR")).join(name)
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = fs::remove_dir_all(&out);
+    out
 }
 
-#[test]
-fn the_archive_holds_the_binary_and_every_release_file() {
-    let out = out_dir("archive-contents");
-    let packaged = package(VERSION, &out);
-    assert!(packaged.status.success(), "{packaged:?}");
-
-    let name = format!("pikutracker-{VERSION}-x86_64-linux");
-    let listing = Command::new("tar")
-        .arg("-tzf")
-        .arg(out.join(format!("{name}.tar.gz")))
+fn package(out: &Path) {
+    let windows_binary = out.with_extension("exe");
+    fs::write(&windows_binary, "a Windows binary").unwrap();
+    let linux_binary = env!("CARGO_BIN_EXE_pikutracker");
+    let packaged = Command::new(script("package-release.sh"))
+        .args([VERSION, out.to_str().unwrap()])
+        .arg(format!("x86_64-linux={linux_binary}"))
+        .arg(format!("x86_64-windows={}", windows_binary.display()))
+        .arg(format!("macos={linux_binary}"))
         .output()
         .unwrap();
+    assert!(packaged.status.success(), "{packaged:?}");
+}
+
+fn files_in(lister: &mut Command) -> Vec<String> {
+    let listing = lister.output().unwrap();
+    assert!(listing.status.success(), "{listing:?}");
     let mut files: Vec<String> = String::from_utf8(listing.stdout)
         .unwrap()
         .lines()
@@ -56,29 +51,53 @@ fn the_archive_holds_the_binary_and_every_release_file() {
         .map(str::to_owned)
         .collect();
     files.sort();
+    files
+}
 
-    let mut expected: Vec<String> = [
-        "CHANGELOG.md",
-        "LICENSE-APACHE",
-        "LICENSE-MIT",
-        "PIKUTRACKER_MANUAL.md",
-        "README.md",
-        "THIRD_PARTY_LICENSES",
-        "config.example.ron",
-        "pikutracker",
-    ]
-    .iter()
-    .map(|file| format!("{name}/{file}"))
-    .collect();
-    expected.sort();
-    assert_eq!(files, expected);
+fn release_files_and(binary: &str, folder: &str) -> Vec<String> {
+    let mut files: Vec<String> = RELEASE_FILES
+        .iter()
+        .chain([&binary])
+        .map(|file| format!("{folder}/{file}"))
+        .collect();
+    files.sort();
+    files
 }
 
 #[test]
-fn sha256sums_verifies_the_archive() {
+fn the_linux_and_macos_archives_hold_the_binary_and_every_release_file() {
+    let out = out_dir("archive-tar");
+    package(&out);
+
+    for platform in ["x86_64-linux", "macos"] {
+        let name = format!("pikutracker-{VERSION}-{platform}");
+        let files = files_in(
+            Command::new("tar")
+                .arg("-tzf")
+                .arg(out.join(format!("{name}.tar.gz"))),
+        );
+        assert_eq!(files, release_files_and("pikutracker", &name));
+    }
+}
+
+#[test]
+fn the_windows_archive_is_a_zip_with_an_exe() {
+    let out = out_dir("archive-zip");
+    package(&out);
+
+    let name = format!("pikutracker-{VERSION}-x86_64-windows");
+    let files = files_in(
+        Command::new("unzip")
+            .arg("-Z1")
+            .arg(out.join(format!("{name}.zip"))),
+    );
+    assert_eq!(files, release_files_and("pikutracker.exe", &name));
+}
+
+#[test]
+fn sha256sums_verifies_every_archive() {
     let out = out_dir("archive-checksums");
-    let packaged = package(VERSION, &out);
-    assert!(packaged.status.success(), "{packaged:?}");
+    package(&out);
 
     let check = Command::new("sha256sum")
         .args(["--check", "SHA256SUMS"])
@@ -88,37 +107,42 @@ fn sha256sums_verifies_the_archive() {
     assert!(check.status.success(), "{check:?}");
     assert_eq!(
         String::from_utf8(check.stdout).unwrap(),
-        format!("pikutracker-{VERSION}-x86_64-linux.tar.gz: OK\n")
+        format!(
+            "pikutracker-{VERSION}-macos.tar.gz: OK\n\
+             pikutracker-{VERSION}-x86_64-linux.tar.gz: OK\n\
+             pikutracker-{VERSION}-x86_64-windows.zip: OK\n"
+        )
     );
+}
+
+fn release_notes(name: &str, changelog: &str) -> Output {
+    let changelog_file = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    fs::write(&changelog_file, changelog).unwrap();
+    Command::new(script("release-notes.sh"))
+        .arg("0.2.0")
+        .env("CHANGELOG", changelog_file)
+        .output()
+        .unwrap()
 }
 
 #[test]
 fn release_notes_are_the_changelog_section_for_the_version() {
-    let out = out_dir("archive-notes");
-    let packaged = package(VERSION, &out);
-    assert!(packaged.status.success(), "{packaged:?}");
+    let notes = release_notes(
+        "notes.md",
+        "# Changelog\n\n## 0.2.0\n\n- Something new.\n\n## 0.1.0\n\n- Older.\n",
+    );
 
-    let notes = fs::read_to_string(out.join("RELEASE_NOTES.md")).unwrap();
-    assert_eq!(notes.trim(), NOTES);
+    assert!(notes.status.success(), "{notes:?}");
+    assert_eq!(
+        String::from_utf8(notes.stdout).unwrap().trim(),
+        "- Something new."
+    );
 }
 
 #[test]
 fn a_version_without_a_changelog_section_is_refused() {
-    let out = out_dir("archive-no-section");
-    let packaged = package_with_changelog("## Unreleased\n\n- Something new.\n", VERSION, &out);
+    let notes = release_notes("no-notes.md", "## Unreleased\n\n- Something new.\n");
 
-    assert!(!packaged.status.success());
-    assert!(!out.join("RELEASE_NOTES.md").exists());
-}
-
-#[test]
-fn a_version_that_differs_from_the_binary_is_refused() {
-    let out = out_dir("archive-wrong-version");
-    let packaged = package("99.99.99", &out);
-
-    assert!(!packaged.status.success());
-    assert!(
-        !out.join("pikutracker-99.99.99-x86_64-linux.tar.gz")
-            .exists()
-    );
+    assert!(!notes.status.success());
+    assert!(notes.stdout.is_empty());
 }

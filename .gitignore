@@ -7,6 +7,7 @@ dist/
 !crates/**/tests/**/*.p8
 !crates/**/tests/**/*.p8.png
 !crates/**/tests/**/*.ptrk
+!site/tunes/**/*.ptrk
 
 # Reference manuals: keep local copies, never commit them. Official downloads:
 #   PICO-8 manual: https://www.lexaloffle.com/dl/docs/pico-8_manual.html
@@ -14,3 +15,4 @@ dist/
 docs/sources/
 __pycache__/
 /probe/
+node_modules/

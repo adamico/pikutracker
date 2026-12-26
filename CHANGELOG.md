@@ -9,26 +9,27 @@ Each release has a `## X.Y.Z` section. The release workflow uses that section as
 - Projects saved by 0.1.0 don't open: the Song now has 4 Tracks, one per PICO-8 channel, in place of 8 Tracks and Export Tracks.
 - In `config.ron`, the `Export` action is now `ExportMenu`.
 - A Project holds at most 8 Custom Instruments, numbered 8 to F, and Custom Instrument 8 always Exports to SFX 0, 9 to SFX 1 and so on.
-- Fill is gone. A Phrase has a loop start and end instead, read as PICO-8 reads an SFX's.
+- I removed Fill. A Phrase now has a loop start and end, which work like those of a PICO-8 SFX.
 
 ### New
 
-- One screen shows the Phrase, Chain and Song panes beside the Multitrack, which lays out the Song's Steps in time as it plays.
+- pikutracker now has builds for Windows and macOS (Apple Silicon and Intel).
+- The Phrase, Chain and Song panes are on one screen, next to the new Multitrack, which shows the Song's Steps as they play.
 - Windows taller than wide get a portrait layout, with the Multitrack below the other panes.
 - The Export menu (Ctrl+E) lists every Export and reopens on the last one you chose.
 - Picotron Export writes each Tune to a music file in a `.p64` Cart, and unused Phrases as sound effects.
 - C64 Export writes a GoatTracker song (`.sng`) for the SID's 3 Voices.
 - Audio Export writes each Tune, and each Phrase no Chain uses, as an Ogg Vorbis file with loop points.
 - Nekomata Export writes songs for the nekomata game engine.
-- Song rows carry Loop start, Loop back and Stop marks, in any mix.
-- Tunes can be named (Alt+N). Picotron, Audio and Nekomata Exports use the names.
-- PICO-8 Export can create a New Cart, and names the place or the fix for everything that stops it.
+- You can mark Song rows with Loop start, Loop back and Stop, and combine them.
+- You can name Tunes (Alt+N). Picotron, Audio and Nekomata Exports use the names.
+- PICO-8 Export can create a New Cart. When it can't export, it tells you where the problem is or how to fix it.
 - Cart Import brings in all of a Cart's music as one Song, and keeps SFX loops as Phrase loops.
-- Help (Ctrl+H) lists the keys of the pane, list or dialog you are in, as you have bound them.
-- The Pen keeps the instrument, volume and effect for new notes, as well as the octave.
+- Help (Ctrl+H) shows the keys for the pane, list or dialog you're in, including the ones you changed.
+- The Pen remembers the instrument, volume and effect for new notes, and not only the octave.
 - Shift+Arrows select, and Alt+Up and Alt+Down move the selected rows.
 - Change Speed sets one Speed everywhere, and Scale Speed (Alt+T) multiplies Speeds by a ratio.
-- The manual, `PIKUTRACKER_MANUAL.md`, covers all of this and comes with each release.
+- There's now a manual, `PIKUTRACKER_MANUAL.md`, and each release includes it.
 
 ### Fixed
 

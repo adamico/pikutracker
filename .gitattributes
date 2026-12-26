@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.png binary
+*.p8 -text
+*.p64 -text
+*.ogg binary
+*.woff2 binary
+THIRD_PARTY_LICENSES -text

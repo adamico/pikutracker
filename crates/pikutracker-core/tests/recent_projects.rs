@@ -11,6 +11,7 @@ use support::{pane_text, state_ron};
 
 const DOWN: Action = Action::Move(Direction::Down);
 const HOME: &str = "/home/user";
+const WINDOWS_SEPARATOR_IN_RON: &str = r"\\";
 const STATE_FILE: &str = "/state/state.ron";
 
 fn right_slot(app: &App, line: usize) -> String {
@@ -194,6 +195,7 @@ fn recent_projects_written(app: &mut App) -> String {
         .step_by(2)
         .collect::<Vec<_>>()
         .join(" ")
+        .replace(WINDOWS_SEPARATOR_IN_RON, "/")
 }
 
 #[test]

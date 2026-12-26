@@ -4,7 +4,7 @@ use super::importing::TEXT_CART_EXTENSION;
 use super::messages::Report;
 use super::overlays::Overlay;
 use super::panes::file_list::{Choice, FileList, Purpose};
-use super::paths::{relative_path, resolved};
+use super::paths::{portable_text, relative_path, resolved};
 use super::picotron_exporting::PendingPicotronExport;
 use super::{Action, App, Focus};
 use crate::c64_export::GOATTRACKER_SONG_EXTENSION;
@@ -450,8 +450,7 @@ impl App {
             return project;
         }
         let rebased = |path: &str| {
-            relative_path(folder, &self.target_cart_path(path))
-                .map(|path| path.to_string_lossy().into_owned())
+            relative_path(folder, &self.target_cart_path(path)).map(|path| portable_text(&path))
         };
         if let Some(target) = moved(self.project.target_cart(), rebased) {
             project.set_target_cart(Some(target));

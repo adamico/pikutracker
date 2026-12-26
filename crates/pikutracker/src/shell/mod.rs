@@ -16,6 +16,8 @@ use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
+#[cfg(target_os = "macos")]
+use winit::platform::macos::{OptionAsAlt, WindowAttributesExtMacOS};
 use winit::window::{Window, WindowId};
 
 const PLAYBACK_REFRESH: Duration = Duration::from_millis(16);
@@ -42,6 +44,8 @@ impl Surface {
         let attributes = Window::default_attributes()
             .with_title(title.clone())
             .with_inner_size(largest_whole_scale_size(event_loop));
+        #[cfg(target_os = "macos")]
+        let attributes = attributes.with_option_as_alt(OptionAsAlt::Both);
         let window = Arc::new(event_loop.create_window(attributes)?);
 
         let size = window.inner_size();

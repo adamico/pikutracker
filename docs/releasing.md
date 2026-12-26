@@ -21,7 +21,9 @@ cargo-about has to be the version `.github/workflows/ci.yml` installs, because a
 2. Sets the version, renames `## Unreleased` to the version, and runs CI's licence, format, lint and test checks on the result.
 3. Commits `Release 0.2.0` and tags it `v0.2.0`, then commits `Start 0.3.0-dev` with an empty `## Unreleased`.
 4. Pushes both commits and the tag to `main` together.
-5. Waits for the release workflow, which runs CI again, builds the archive and drafts the release, then publishes the draft.
+5. Waits for the release workflow, which runs CI again, builds the archives for Linux, Windows and macOS and drafts the release, then publishes the draft.
+
+Publishing the release also updates the [website](../site/README.md), which describes the latest release.
 
 ## When it stops
 

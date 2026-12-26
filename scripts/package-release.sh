@@ -1,56 +1,46 @@
 #!/usr/bin/env bash
-# Builds the release archive, SHA256SUMS and the release notes.
+# Builds a release archive for each platform, and SHA256SUMS.
 #
-# Usage: scripts/package-release.sh VERSION [BINARY] [OUT_DIR]
+# Usage: scripts/package-release.sh VERSION OUT_DIR PLATFORM=BINARY...
 #
-# Set CHANGELOG to package another changelog file than CHANGELOG.md.
-# Set CHECK_LINKS=1 to also require that glibc and libasound are linked dynamically.
+# A binary that ends in .exe goes into a .zip, any other into a .tar.gz.
 set -euo pipefail
 
 # The one place that names the app in the release.
 readonly APP_NAME=pikutracker
 
-version=${1:?usage: package-release.sh VERSION [BINARY] [OUT_DIR]}
-binary=$(realpath "${2:-target/release/$APP_NAME}")
-changelog=$(realpath "${CHANGELOG:-$(dirname "${BASH_SOURCE[0]}")/../CHANGELOG.md}")
-out_dir=$(realpath --canonicalize-missing "${3:-dist}")
+usage="usage: package-release.sh VERSION OUT_DIR PLATFORM=BINARY..."
+version=${1:?$usage}
+out_dir=$(realpath --canonicalize-missing "${2:?$usage}")
+shift 2
+[[ $# -gt 0 ]] || { echo "$usage" >&2; exit 1; }
+
+declare -A binaries
+for pair in "$@"; do
+    binaries[${pair%%=*}]=$(realpath --canonicalize-existing "${pair#*=}")
+done
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-reported=$("$binary" --version)
-if [[ $reported != "$APP_NAME $version" ]]; then
-    echo "error: expected '$APP_NAME $version' but the binary reports '$reported'" >&2
-    exit 1
-fi
+mkdir -p "$out_dir"
+for platform in "${!binaries[@]}"; do
+    binary=${binaries[$platform]}
+    name="$APP_NAME-$version-$platform"
+    folder="$out_dir/$name"
+    extension=
+    if [[ $binary == *.exe ]]; then extension=.exe; fi
 
-if [[ ${CHECK_LINKS:-0} == 1 ]]; then
-    needed=$(readelf --dynamic "$binary" | grep NEEDED)
-    for library in libc.so.6 libasound.so.2; do
-        if ! grep --quiet --fixed-strings "[$library]" <<<"$needed"; then
-            echo "error: $library is not linked dynamically" >&2
-            exit 1
-        fi
-    done
-fi
+    mkdir "$folder"
+    install -m 755 "$binary" "$folder/$APP_NAME$extension"
+    install -m 644 README.md PIKUTRACKER_MANUAL.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE \
+        THIRD_PARTY_LICENSES config.example.ron "$folder/"
 
-notes=$(awk -v version="$version" '
-    /^## / { if (found) exit; if ($2 == version) { found = 1; next } }
-    found
-' "$changelog")
-if [[ -z ${notes//[[:space:]]/} ]]; then
-    echo "error: CHANGELOG.md has no '## $version' section" >&2
-    exit 1
-fi
+    if [[ -n $extension ]]; then
+        (cd "$out_dir" && zip --quiet --recurse-paths "$name.zip" "$name")
+    else
+        tar --create --gzip --sort=name --owner=0 --group=0 --numeric-owner \
+            --file "$folder.tar.gz" --directory "$out_dir" "$name"
+    fi
+    rm -r "${folder:?}"
+done
 
-name="$APP_NAME-$version-x86_64-linux"
-mkdir -p "$out_dir/$name"
-install -m 755 "$binary" "$out_dir/$name/$APP_NAME"
-install -m 644 README.md PIKUTRACKER_MANUAL.md LICENSE-MIT LICENSE-APACHE \
-    THIRD_PARTY_LICENSES config.example.ron "$out_dir/$name/"
-install -m 644 "$changelog" "$out_dir/$name/CHANGELOG.md"
-
-tar --create --gzip --sort=name --owner=0 --group=0 --numeric-owner \
-    --file "$out_dir/$name.tar.gz" --directory "$out_dir" "$name"
-rm -r "${out_dir:?}/$name"
-
-(cd "$out_dir" && sha256sum "$name.tar.gz" >SHA256SUMS)
-printf '%s\n' "$notes" >"$out_dir/RELEASE_NOTES.md"
+(cd "$out_dir" && sha256sum "$APP_NAME-$version"-* >SHA256SUMS)

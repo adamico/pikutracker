@@ -1,0 +1,122 @@
+name: Archives
+
+on:
+  workflow_call:
+  push:
+    branches: ["**"]
+    paths:
+      - .github/workflows/archives.yml
+      - scripts/package-release.sh
+      - Cargo.lock
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Ubuntu LTS that GitHub's runners support, so that the binary asks
+          # for the oldest glibc.
+          - platform: x86_64-linux
+            os: ubuntu-22.04
+            targets: x86_64-unknown-linux-gnu
+          - platform: x86_64-windows
+            os: windows-latest
+            targets: x86_64-pc-windows-msvc
+          - platform: macos
+            os: macos-latest
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGETS: ${{ matrix.targets }}
+      # The Windows binary carries its C runtime, so it runs without the redistributable.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the ALSA headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes libasound2-dev
+      - name: Build
+        run: |
+          mkdir binary
+          for target in $TARGETS; do
+            rustup target add "$target"
+            cargo build --release --locked --package pikutracker --target "$target"
+          done
+      - name: Collect the binary
+        if: runner.os != 'macOS'
+        run: cp target/$TARGETS/release/pikutracker* binary/ && rm -f binary/*.d binary/*.pdb
+      - name: Join both Mac architectures into one binary
+        if: runner.os == 'macOS'
+        run: |
+          lipo -create -output binary/pikutracker target/*-apple-darwin/release/pikutracker
+          lipo binary/pikutracker -verify_arch arm64 x86_64
+          # The linker signs only the Apple Silicon half. An ad hoc signature covers both.
+          codesign --sign - --force binary/pikutracker
+          codesign --verify --strict --all-architectures binary/pikutracker
+      - name: The binary runs and reports the version in Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          reported=$(binary/pikutracker --version | tr -d '\r')
+          [[ $reported == "pikutracker $version" ]] || { echo "reported '$reported'"; exit 1; }
+      - name: Only glibc and ALSA are linked from the system
+        if: runner.os == 'Linux'
+        run: |
+          needed=$(readelf --dynamic binary/pikutracker | grep NEEDED)
+          grep --fixed-strings '[libc.so.6]' <<<"$needed"
+          grep --fixed-strings '[libasound.so.2]' <<<"$needed"
+      - name: The window opens and stays open
+        if: runner.os != 'Linux'
+        run: |
+          binary/pikutracker &
+          app=$!
+          sleep 10
+          if [[ $RUNNER_OS == macOS ]]; then
+            screencapture -x window.png || true
+          else
+            powershell -NoProfile -Command '
+              Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+              $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+              [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+              $picture.Save("$PWD\window.png")' || true
+          fi
+          kill -0 "$app"
+          kill "$app"
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os != 'Linux'
+        with:
+          name: window-${{ matrix.platform }}
+          path: window.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.platform }}
+          path: binary
+
+  package:
+    name: Package
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binary-*
+          path: binaries
+      - name: Package
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          scripts/package-release.sh "$version" dist \
+            x86_64-linux=binaries/binary-x86_64-linux/pikutracker \
+            x86_64-windows=binaries/binary-x86_64-windows/pikutracker.exe \
+            macos=binaries/binary-macos/pikutracker
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archives
+          path: dist
