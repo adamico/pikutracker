@@ -2,6 +2,8 @@
 
 A keyboard-driven desktop tracker for writing PICO-8 music. You compose in a Project with more room than a Cart has, then Export the music into a PICO-8 Cart.
 
+You can listen to a Tune and read the manual on the [website](https://adamico.github.io/pikutracker/).
+
 What pikutracker does:
 
 - Song, Chain and Phrase panes on one screen, with 4 Tracks, one per PICO-8 channel.
