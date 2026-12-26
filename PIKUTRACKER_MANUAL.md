@@ -4,14 +4,37 @@ pikutracker is a desktop tracker for making PICO-8 music with the keyboard. This
 
 ## Install
 
-Releases are for Linux x86_64 and need ALSA (`libasound`). Download the archive from [GitHub Releases](https://github.com/adamico/pikutracker/releases), then:
+Download the archive for your system from [GitHub Releases](https://github.com/adamico/pikutracker/releases).
+
+### Linux
+
+The build is for x86_64 and needs ALSA (`libasound`).
 
 ```sh
 tar -xzf pikutracker-X.Y.Z-x86_64-linux.tar.gz
 ./pikutracker-X.Y.Z-x86_64-linux/pikutracker
 ```
 
-To build from source, run `cargo run --release -p pikutracker`. You also need a C compiler for the Ogg Vorbis encoder.
+### Windows
+
+Unzip `pikutracker-X.Y.Z-x86_64-windows.zip` and run `pikutracker.exe`. The app isn't signed, so Windows may show a warning the first time. Click "More info", then "Run anyway".
+
+### macOS
+
+The build works on Apple Silicon and Intel Macs. The app isn't signed, so you have to remove the quarantine flag before you run it:
+
+```sh
+tar -xzf pikutracker-X.Y.Z-macos.tar.gz
+cd pikutracker-X.Y.Z-macos
+xattr -d com.apple.quarantine pikutracker
+./pikutracker
+```
+
+The shortcuts use Ctrl, not Cmd. Option works as Alt, and you may need to hold fn for the F keys.
+
+### From source
+
+Run `cargo run --release -p pikutracker`. You also need a C compiler for the Ogg Vorbis encoder.
 
 ## How a Song is built
 
@@ -183,6 +206,12 @@ These are the keys of the default PcTracker preset. The M8-style column applies 
 
 ## Settings
 
-You don't need a settings file. To use the M8-style key preset or rebind keys, copy `config.example.ron` to `~/.config/pikutracker/config.ron` (or `$XDG_CONFIG_HOME`) and edit the copy. The file explains each option.
+You don't need a settings file. To use the M8-style key preset or rebind keys, copy `config.example.ron` to the path for your system, name it `config.ron` and edit it. The file explains each option.
 
-pikutracker keeps Follow, the Pen (octave, instrument, volume and effect for new notes), MIDI table edits and your recent Projects in `~/.local/state/pikutracker/state.ron` (or `$XDG_STATE_HOME`).
+| System | Settings file |
+| --- | --- |
+| Linux | `~/.config/pikutracker/config.ron` (or `$XDG_CONFIG_HOME`) |
+| Windows | `%APPDATA%\pikutracker\config\config.ron` |
+| macOS | `~/Library/Application Support/pikutracker/config.ron` |
+
+pikutracker keeps Follow, the Pen (octave, instrument, volume and effect for new notes), MIDI table edits and your recent Projects in `state.ron`. It's in `~/.local/state/pikutracker` (or `$XDG_STATE_HOME`) on Linux, in `%LOCALAPPDATA%\pikutracker\data` on Windows, and next to `config.ron` on macOS.

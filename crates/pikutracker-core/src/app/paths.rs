@@ -1,4 +1,4 @@
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, MAIN_SEPARATOR, Path, PathBuf};
 
 pub(super) fn resolved(path: &Path) -> Option<PathBuf> {
     let mut resolved = PathBuf::new();
@@ -29,4 +29,8 @@ pub(super) fn relative_path(folder: &Path, file: &Path) -> Option<PathBuf> {
         .skip(shared)
         .map(|_| Component::ParentDir);
     Some(climbs.chain(file.components().skip(shared)).collect())
+}
+
+pub(super) fn portable_text(path: &Path) -> String {
+    path.to_string_lossy().replace(MAIN_SEPARATOR, "/")
 }

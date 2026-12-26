@@ -4,7 +4,7 @@ use super::focus::Focus;
 use super::messages::Report;
 use super::panes::cart_view::{CartField, CartView};
 use super::panes::file_list::Purpose;
-use super::paths::relative_path;
+use super::paths::{portable_text, relative_path};
 use super::{Action, App, Direction};
 use crate::cart::Cart;
 use crate::export;
@@ -135,9 +135,7 @@ impl App {
 
     pub(super) fn path_from_project(&self, path: &Path) -> String {
         relative_path(self.target_cart_folder(), path)
-            .unwrap_or_else(|| path.to_path_buf())
-            .to_string_lossy()
-            .into_owned()
+            .map_or_else(|| portable_text(path), |relative| portable_text(&relative))
     }
 
     pub(super) fn finish_picking_cart(&mut self, path: &Path, contents: &[u8]) {

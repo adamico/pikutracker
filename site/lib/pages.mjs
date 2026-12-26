@@ -46,16 +46,22 @@ ${unbroken(body)}
 `;
 }
 
-const archive = (version) =>
-  version ? `${REPOSITORY}/releases/download/v${version}/pikutracker-${version}-x86_64-linux.tar.gz` : `${REPOSITORY}/releases/latest`;
+const ARCHIVES = [
+  ["Linux", "x86_64-linux.tar.gz"],
+  ["Windows", "x86_64-windows.zip"],
+  ["macOS", "macos.tar.gz"],
+];
+
+const archive = (version, suffix) =>
+  version ? `${REPOSITORY}/releases/download/v${version}/pikutracker-${version}-${suffix}` : `${REPOSITORY}/releases/latest`;
 
 function hero({ version, screenshot }) {
   return html`<section class="hero">
 <div>
 <h1>Make music for PICO-8</h1>
 <p class="lead">pikutracker is a desktop tracker you use with the keyboard. It gives you more room than a cart, and you can export the music to PICO-8 when it's ready.</p>
-<p class="actions"><a class="button" href="${archive(version)}">Download for Linux</a> <a class="button quiet" href="manual.html">Read the manual</a></p>
-<p class="note">${version && `Version ${version}. `}For x86_64, and you need ALSA.</p>
+<p class="actions"><span>Download for</span> ${ARCHIVES.map(([system, suffix]) => html`<a class="button" href="${archive(version, suffix)}">${system}</a> `)}</p>
+<p class="note">${version && `Version ${version}. `}The Windows and macOS builds aren't signed, so <a href="manual.html#install">read how to open them</a>.</p>
 </div>
 <img class="screen" src="images/song-chain-phrase.png" width="1280" height="720" alt="${screenshot}">
 </section>`;
@@ -157,7 +163,7 @@ const fit = html`<section id="fit">
 <div><h2>Who it's for</h2>
 <p>It's for people who make PICO-8 games and want a bigger music editor. It's also a good fit if you're used to the M8 or other trackers, or if you want to use the same music in different engines.</p></div>
 <div><h2>What it's not for</h2>
-<p>It only plays PICO-8 sounds, so there are no samples or plugins. You can't use the mouse or a MIDI keyboard, and there are no builds for Windows or macOS.</p></div>
+<p>It only plays PICO-8 sounds, so there are no samples or plugins. You can't use the mouse or a MIDI keyboard.</p></div>
 </div>
 </section>`;
 

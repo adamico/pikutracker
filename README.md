@@ -11,12 +11,14 @@ What pikutracker does:
 
 ## Install
 
-Releases are for Linux x86_64 and need ALSA (`libasound`). Download the archive from [GitHub Releases](https://github.com/adamico/pikutracker/releases), then:
+Download the archive for Linux, Windows or macOS from [GitHub Releases](https://github.com/adamico/pikutracker/releases) and run `pikutracker` from it. On Linux:
 
 ```sh
 tar -xzf pikutracker-X.Y.Z-x86_64-linux.tar.gz
 ./pikutracker-X.Y.Z-x86_64-linux/pikutracker
 ```
+
+The Windows and macOS builds aren't signed. The manual explains [how to open them](PIKUTRACKER_MANUAL.md#install).
 
 To build from source, run `cargo run --release -p pikutracker`. You need a C compiler, which builds the bundled Ogg Vorbis encoder.
 

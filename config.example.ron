@@ -3,9 +3,11 @@
 // pikutracker runs without this file, because its defaults are built in, and it never
 // creates or changes this file. To rebind keys, copy it to:
 //
-//     $XDG_CONFIG_HOME/pikutracker/config.ron
+//     Linux    ~/.config/pikutracker/config.ron (or $XDG_CONFIG_HOME)
+//     Windows  %APPDATA%\pikutracker\config\config.ron
+//     macOS    ~/Library/Application Support/pikutracker/config.ron
 //
-// which is usually ~/.config/pikutracker/config.ron, then edit the copy.
+// then edit the copy.
 (
     // The version of this file's format. Leave it as it is.
     version: 1,

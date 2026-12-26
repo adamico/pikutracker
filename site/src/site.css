@@ -59,7 +59,7 @@ section > :last-child, li > :last-child { margin-bottom: 0; }
 .screen { width: 100%; image-rendering: pixelated; border: 2px solid var(--dark-blue); }
 
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) var(--screen-width); gap: 48px; align-items: center; border: 0; }
-.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 24px 16px; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-block: 24px 16px; }
 .button { display: inline-block; padding: 14px 16px; border: 0; background: var(--yellow); color: var(--black); font-size: 16px; line-height: 16px; text-decoration: none; cursor: pointer; }
 .button:hover { background: var(--white); color: var(--black); }
 .button.quiet { background: var(--dark-blue); color: var(--white); }

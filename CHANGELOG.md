@@ -13,6 +13,7 @@ Each release has a `## X.Y.Z` section. The release workflow uses that section as
 
 ### New
 
+- pikutracker now has builds for Windows and macOS (Apple Silicon and Intel).
 - The Phrase, Chain and Song panes are on one screen, next to the new Multitrack, which shows the Song's Steps as they play.
 - Windows taller than wide get a portrait layout, with the Multitrack below the other panes.
 - The Export menu (Ctrl+E) lists every Export and reopens on the last one you chose.
