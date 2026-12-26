@@ -3,6 +3,7 @@
 #
 # Usage: scripts/package-release.sh VERSION [BINARY] [OUT_DIR]
 #
+# Set CHANGELOG to package another changelog file than CHANGELOG.md.
 # Set CHECK_LINKS=1 to also require that glibc and libasound are linked dynamically.
 set -euo pipefail
 
@@ -11,6 +12,7 @@ readonly APP_NAME=pikutracker
 
 version=${1:?usage: package-release.sh VERSION [BINARY] [OUT_DIR]}
 binary=$(realpath "${2:-target/release/$APP_NAME}")
+changelog=$(realpath "${CHANGELOG:-$(dirname "${BASH_SOURCE[0]}")/../CHANGELOG.md}")
 out_dir=$(realpath --canonicalize-missing "${3:-dist}")
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -33,7 +35,7 @@ fi
 notes=$(awk -v version="$version" '
     /^## / { if (found) exit; if ($2 == version) { found = 1; next } }
     found
-' CHANGELOG.md)
+' "$changelog")
 if [[ -z ${notes//[[:space:]]/} ]]; then
     echo "error: CHANGELOG.md has no '## $version' section" >&2
     exit 1
@@ -42,8 +44,9 @@ fi
 name="$APP_NAME-$version-x86_64-linux"
 mkdir -p "$out_dir/$name"
 install -m 755 "$binary" "$out_dir/$name/$APP_NAME"
-install -m 644 README.md PIKUTRACKER_MANUAL.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE \
+install -m 644 README.md PIKUTRACKER_MANUAL.md LICENSE-MIT LICENSE-APACHE \
     THIRD_PARTY_LICENSES config.example.ron "$out_dir/$name/"
+install -m 644 "$changelog" "$out_dir/$name/CHANGELOG.md"
 
 tar --create --gzip --sort=name --owner=0 --group=0 --numeric-owner \
     --file "$out_dir/$name.tar.gz" --directory "$out_dir" "$name"

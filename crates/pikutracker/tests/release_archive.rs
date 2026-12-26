@@ -5,17 +5,29 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+const NOTES: &str = "- Something new.";
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 fn package(version: &str, out_dir: &Path) -> Output {
+    package_with_changelog(
+        &format!("# Changelog\n\n## {VERSION}\n\n{NOTES}\n\n## 0.0.1\n\n- Older.\n"),
+        version,
+        out_dir,
+    )
+}
+
+fn package_with_changelog(changelog: &str, version: &str, out_dir: &Path) -> Output {
     let _ = fs::remove_dir_all(out_dir);
+    let changelog_file = out_dir.with_extension("changelog.md");
+    fs::write(&changelog_file, changelog).unwrap();
     Command::new("bash")
         .arg(repo_root().join("scripts/package-release.sh"))
         .args([version, env!("CARGO_BIN_EXE_pikutracker")])
         .arg(out_dir)
+        .env("CHANGELOG", changelog_file)
         .current_dir(repo_root())
         .output()
         .unwrap()
@@ -87,13 +99,16 @@ fn release_notes_are_the_changelog_section_for_the_version() {
     assert!(packaged.status.success(), "{packaged:?}");
 
     let notes = fs::read_to_string(out.join("RELEASE_NOTES.md")).unwrap();
-    assert!(!notes.trim().is_empty());
-    assert!(!notes.contains(&format!("## {VERSION}")));
-    assert!(
-        fs::read_to_string(repo_root().join("CHANGELOG.md"))
-            .unwrap()
-            .contains(notes.trim())
-    );
+    assert_eq!(notes.trim(), NOTES);
+}
+
+#[test]
+fn a_version_without_a_changelog_section_is_refused() {
+    let out = out_dir("archive-no-section");
+    let packaged = package_with_changelog("## Unreleased\n\n- Something new.\n", VERSION, &out);
+
+    assert!(!packaged.status.success());
+    assert!(!out.join("RELEASE_NOTES.md").exists());
 }
 
 #[test]

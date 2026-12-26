@@ -33,6 +33,10 @@ One idea has one name. A rename covers every identifier, field, helper, test nam
 
 Each constant, format string and helper is defined once and imported where needed. Flag a second definition of the same value (a pitch limit, the SFX layout) or the same small logic (plural wording, a warning's place prefix).
 
+## The changelog keeps up
+
+A change that someone using pikutracker would notice adds a line under `## Unreleased` in `CHANGELOG.md`, in the same pull request. Write what they can now do or what now works, in the glossary's terms. Flag a missing line, and a line for a fix to something that has not been released.
+
 ## Tests
 
 Tests exercise behaviour through a seam, in the domain's language: actions, Projects, Carts, warnings and samples. Refactoring without a behaviour change keeps every test green.
