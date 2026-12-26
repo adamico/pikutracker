@@ -3539,8 +3539,8 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 MIT License (MIT)
 Used by:
-  pikutracker 0.2.0
-  pikutracker-core 0.2.0
+  pikutracker 0.3.0-dev
+  pikutracker-core 0.3.0-dev
   block2 0.5.1
   block2 0.6.2
   dasp_sample 0.11.0

@@ -2,6 +2,8 @@
 
 Each release has a `## X.Y.Z` section. The release workflow uses that section as the release notes. Changes since the last release are listed under `## Unreleased`, which `scripts/release.sh` renames.
 
+## Unreleased
+
 ## 0.2.0
 
 ### Breaking changes
