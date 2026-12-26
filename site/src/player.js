@@ -63,7 +63,7 @@ for (const player of players) {
     try {
       await play(player, button, bar);
     } catch {
-      problem.textContent = "This browser could not play the Tune, which is an Ogg Vorbis file.";
+      problem.textContent = "Your browser can't play this .ogg file.";
     } finally {
       button.disabled = false;
       button.focus();

@@ -41,7 +41,7 @@ test("a Tune that can't be fetched says so", async () => {
   await page.route("**/*.ogg", (route) => route.abort());
   await page.goto(address("index.html"));
   await page.locator(".player button").first().click();
-  await page.getByText("could not play the Tune").waitFor();
+  await page.getByText("can't play this .ogg file").waitFor();
 });
 
 test("no page scrolls sideways on a phone", async () => {

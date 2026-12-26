@@ -1,7 +1,7 @@
 import { html, raw } from "./html.mjs";
 import { REPOSITORY } from "./source.mjs";
 
-const DESCRIPTION = "A keyboard-driven desktop tracker for writing PICO-8 music, with Exports to PICO-8, Picotron, the C64, audio files and Nekomata.";
+const DESCRIPTION = "A tracker for making PICO-8 music with the keyboard. It exports to PICO-8, Picotron, the C64, .ogg files and Nekomata.";
 
 export const LANDSCAPE = { width: 640, height: 360 };
 
@@ -38,8 +38,8 @@ ${script && html`<script type="module" src="${script}"></script>`}
 ${unbroken(body)}
 </main>
 <footer>
-<p>${version ? `pikutracker ${version}` : "Preview of the next release"}. Open source under <a href="${REPOSITORY}/blob/main/LICENSE-MIT">MIT</a> or <a href="${REPOSITORY}/blob/main/LICENSE-APACHE">Apache-2.0</a>. Found a problem? <a href="${REPOSITORY}/issues">Report it on GitHub</a>.</p>
-<p>pikutracker is an independent project. It is not affiliated with or endorsed by Lexaloffle or Dirtywave, and it includes no PICO-8 code.</p>
+<p>${version ? `pikutracker ${version}` : "pikutracker (preview of the next release)"} is open source, under <a href="${REPOSITORY}/blob/main/LICENSE-MIT">MIT</a> or <a href="${REPOSITORY}/blob/main/LICENSE-APACHE">Apache-2.0</a>. <a href="${REPOSITORY}/issues">Report a bug</a></p>
+<p>It's not affiliated with Lexaloffle or Dirtywave, and it doesn't include any PICO-8 code.</p>
 </footer>
 </body>
 </html>
@@ -52,10 +52,10 @@ const archive = (version) =>
 function hero({ version, screenshot }) {
   return html`<section class="hero">
 <div>
-<h1>Write PICO-8 music from the keyboard</h1>
-<p class="lead">pikutracker is a desktop tracker with more room to compose than a Cart has. When the music is ready, Export it into your Cart.</p>
+<h1>Make music for PICO-8</h1>
+<p class="lead">pikutracker is a desktop tracker you use with the keyboard. It gives you more room than a cart, and you can export the music to PICO-8 when it's ready.</p>
 <p class="actions"><a class="button" href="${archive(version)}">Download for Linux</a> <a class="button quiet" href="manual.html">Read the manual</a></p>
-<p class="note">${version && `Version ${version}, `}x86_64, needs ALSA. Free and open source.</p>
+<p class="note">${version && `Version ${version}. `}For x86_64, and you need ALSA.</p>
 </div>
 <img class="screen" src="images/song-chain-phrase.png" width="1280" height="720" alt="${screenshot}">
 </section>`;
@@ -66,7 +66,7 @@ const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seco
 function tune({ name, title, author, description, seconds, loop }) {
   const audio = `tunes/${name}.ogg`;
   return html`<article class="tune">
-<img class="screen" src="tunes/${name}.png" width="${LANDSCAPE.width}" height="${LANDSCAPE.height}" loading="lazy" alt="${title} playing in pikutracker: the Phrase, Chain and Song panes beside the Multitrack.">
+<img class="screen" src="tunes/${name}.png" width="${LANDSCAPE.width}" height="${LANDSCAPE.height}" loading="lazy" alt="${title} playing in pikutracker, with the phrase, chain and song on the left and the multitrack on the right">
 <div>
 <h3>${title}</h3>
 <p>By ${author}. ${description}</p>
@@ -77,15 +77,15 @@ function tune({ name, title, author, description, seconds, loop }) {
 <p class="problem" role="status"></p>
 </div>
 <noscript><audio controls preload="none" src="${audio}"></audio></noscript>
-<p><a href="tunes/${name}.ptrk" download>Download the Project (.ptrk)</a> and open it with Ctrl+O to see how it is made. MIT or Apache-2.0, like the app.</p>
+<p><a href="tunes/${name}.ptrk" download>Download the project (.ptrk)</a> and open it with Ctrl+O to see how it's made. You can reuse it under MIT or Apache-2.0.</p>
 </div>
 </article>`;
 }
 
 function tunes(list) {
   return html`<section id="tunes">
-<h2>Hear it</h2>
-<p class="lead">This is pikutracker's own Audio Export. The synth behind it is checked against recordings of real PICO-8.</p>
+<h2>Listen</h2>
+<p class="lead">I made the .ogg file with pikutracker's audio export. The built-in synth is tested against recordings of the real PICO-8.</p>
 ${list.map(tune)}
 </section>`;
 }
@@ -123,50 +123,41 @@ function pane(title, [columns, ...rows], text) {
 }
 
 const structure = html`<section id="structure">
-<h2>Song, Chain, Phrase</h2>
-<p class="lead">The workflow is modelled on the Dirtywave M8. All three panes share one screen with the Multitrack, which lays out the Song in time as it plays.</p>
+<h2>Songs, chains and phrases</h2>
+<p class="lead">The workflow comes from the Dirtywave M8, but you see the song, chain and phrase on one screen. The multitrack next to them shows all the notes as they play.</p>
 <ol class="panes">
-${pane("SONG", SONG_PANE, "Rows of Chains on 4 Tracks, one per PICO-8 channel. Marks on a row loop or stop the music.")}
-${pane("CHAIN 00", CHAIN_PANE, "A list of Phrases, each with its own transpose. Use a Chain as often as you like.")}
-${pane("PHRASE 01", PHRASE_PANE, "Up to 32 Steps. Each is one PICO-8 note: pitch, instrument, volume and effect.")}
+${pane("SONG", SONG_PANE, "A song has 4 tracks, one for each PICO-8 channel. Each row plays one chain per track, and you can mark the rows where the music loops or stops.")}
+${pane("CHAIN 00", CHAIN_PANE, "A chain is a list of phrases. You can use the same phrase many times and transpose it.")}
+${pane("PHRASE 01", PHRASE_PANE, "This is where you write the notes. A phrase has up to 32 steps, each with a pitch, an instrument, a volume and an effect.")}
 </ol>
 </section>`;
 
 const EXPORTS = [
-  ["PICO-8", ".p8, .p8.png", "Writes only the SFX and Patterns the Project claims. The Cart's code, graphics, map and other sounds stay as they are."],
-  ["Picotron", ".p64", "One music file per Tune, and unused Phrases as sound effects."],
-  ["C64", ".sng", "A GoatTracker song. Tracks 1 to 3 play on the SID's 3 Voices, and Track 4 is not heard."],
-  ["Audio", ".ogg", "One Ogg Vorbis file per Tune, with loop points a game engine can read."],
-  ["Nekomata", ".lua", "Songs for the Nekomata game engine, written into your game's folder."],
+  ["PICO-8", ".p8, .p8.png", "It only writes the SFX and patterns you reserve for the project. Your code, graphics, map and other sounds don't change."],
+  ["Picotron", ".p64", "One music file per tune. The phrases you don't use in a chain become sound effects."],
+  ["C64", ".sng", "A GoatTracker song. The C64 has 3 voices, so you lose track 4."],
+  ["Audio", ".ogg", "One Ogg Vorbis file per tune, with loop points your game engine can read."],
+  ["Nekomata", ".lua", html`Songs for <a href="https://nekomata-engine.github.io/">Nekomata</a>, my game engine. It saves them in your game's folder.`],
 ];
 
 const exportsAndImport = html`<section id="exports">
-<h2>One Project, five Exports</h2>
+<h2>Exports</h2>
 <dl class="exports">
 ${EXPORTS.map(([name, extension, text]) => html`<div><dt>${name} <span class="extension">${extension}</span></dt><dd>${text}</dd></div>`)}
 </dl>
-<p>Picotron, C64 and Nekomata can't hold everything a Project can. Those Exports list each thing they had to leave out. <a href="manual.html#export">More about each Export</a></p>
+<p>Some things can't be exported to Picotron, the C64 or Nekomata. The log tells you what's missing. <a href="manual.html#export">Read more about the exports</a></p>
 </section>
 <section id="import">
-<h2>Start from what you have</h2>
-<p>Import the music of a <code>.p8</code> or <code>.p8.png</code> Cart, or a Standard MIDI File, and carry on from there.</p>
+<h2>Import</h2>
+<p>You can import the music from a <code>.p8</code> or <code>.p8.png</code> cart, or from a MIDI file.</p>
 </section>`;
 
 const fit = html`<section id="fit">
-<h2>Is it for you?</h2>
 <div class="columns">
-<div><h3>A good fit</h3>
-<ul>
-<li>You make PICO-8 games and have outgrown the built-in music editor.</li>
-<li>You know the M8 or another tracker and want your hands to stay on the keys. An M8-style key preset is included.</li>
-<li>You want one piece of music in several engines.</li>
-</ul></div>
-<div><h3>Not yet</h3>
-<ul>
-<li>There are no Windows or macOS builds.</li>
-<li>There is no mouse editing. Everything is a key, and Ctrl+H lists them.</li>
-<li>It plays PICO-8's sounds. It has no samples, plugins or MIDI keyboard input.</li>
-</ul></div>
+<div><h2>Who it's for</h2>
+<p>It's for people who make PICO-8 games and want a bigger music editor. It's also a good fit if you're used to the M8 or other trackers, or if you want to use the same music in different engines.</p></div>
+<div><h2>What it's not for</h2>
+<p>It only plays PICO-8 sounds, so there are no samples or plugins. You can't use the mouse or a MIDI keyboard, and there are no builds for Windows or macOS.</p></div>
 </div>
 </section>`;
 

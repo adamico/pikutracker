@@ -1,6 +1,6 @@
 # pikutracker manual
 
-pikutracker is a keyboard-driven desktop tracker for writing PICO-8 music. This manual covers how a Song is built, every Export, the default shortcuts and the settings. The [README](README.md) has a short introduction.
+pikutracker is a desktop tracker for making PICO-8 music with the keyboard. This manual explains how a Song is built, how each Export works, the default shortcuts and the settings. For a short introduction, see the [README](README.md).
 
 ## Install
 
@@ -11,49 +11,49 @@ tar -xzf pikutracker-X.Y.Z-x86_64-linux.tar.gz
 ./pikutracker-X.Y.Z-x86_64-linux/pikutracker
 ```
 
-To build from source, run `cargo run --release -p pikutracker`. You need a C compiler, which builds the bundled Ogg Vorbis encoder.
+To build from source, run `cargo run --release -p pikutracker`. You also need a C compiler for the Ogg Vorbis encoder.
 
 ## How a Song is built
 
 ![The pikutracker screen. On the left, the Phrase pane shows the 8 Steps of Phrase 01, from A-2 down to D-2 and back up to G-2, under its settings and the NOTE, INST, VOL and FX column headers. In the middle, the Chain pane shows Chain 00, which lists Phrases 00, 00 and 01; below it, the Song pane: in row 00, Track 1 plays Chain 00 and Track 2 plays Chain 02; in row 01 they play Chains 01 and 03. On the right, the Multitrack shows the Song as it plays: Track 1's and Track 2's Steps in time order, with Song rows 00 and 01 numbered in its gutter.](https://raw.githubusercontent.com/adamico/pikutracker/main/docs/images/song-chain-phrase.png)
 
-The screen has three sections: the Phrase pane on the left, the Chain pane over the Song pane in the middle, and the Multitrack on the right, where the file list, the Log and the Cart view open over it.
+The Phrase pane is on the left, the Chain and Song panes are in the middle, and the Multitrack is on the right. The file list, the Log and the Cart view open over the Multitrack.
 
-When the window is taller than wide, the Multitrack moves below the other panes, and what opens over it opens there too. Extra height goes to the Multitrack. Every key works as before, and resizing the window keeps your cursor and open views.
+When the window is taller than wide, the Multitrack moves below the other panes and gets the extra height. The keys stay the same, and you keep your cursor and open views when you resize the window.
 
 The panes are:
 
-- **Multitrack**: the Song as it plays. Its columns, TRACK 1 to TRACK 4, show each Track's Steps in time order with their transposes applied, spaced by Ticks so that Steps side by side start together; a Step that lasts longer than its neighbours has a tail (`|`). Phrase loops repeat until their Chain row ends. Song row numbers and marks run down its gutter, and its title shows the Song row in view. While the Song plays it tracks the Playhead, and moving the Song cursor scrolls it to that Song row. Focus it to browse with a cursor that moves from Step to Step: Up and Down go to a Track's previous or next Step, Left and Right to the Step sounding at that time on the next Track over. The Song, Chain and Phrase panes show where the cursor is, and Tab takes you to that Step in the Phrase pane to edit it.
-- **Song**: the whole piece, read from top to bottom. Each Song row names one Chain for each Track, or none. A Song has up to 256 rows.
-  - **Loop start, Loop back and Stop**: marks on a Song row, shown beside its number, which become PICO-8's flags of the same name. After a Loop back row (`<`), playback returns to the nearest Loop start (`>`) at or before it, or to row 00 if there is none. Playback ends after a Stop row (`|`), at an empty row, or after the last row. A row can carry any mix of the three: Loop start and Loop back show `=`, Loop start and Stop `/`, Loop back and Stop `[`, and all three `#`. When a row has both Loop back and Stop, Stop wins.
+- **Multitrack**: the Song as it plays. Its columns, TRACK 1 to TRACK 4, show each Track's Steps in time order with their transposes applied, spaced by Ticks so that Steps side by side start together. A Step that lasts longer than its neighbours has a tail (`|`). Phrase loops repeat until their Chain row ends. Song row numbers and marks run down its gutter, and its title shows the Song row in view. It follows the Playhead while the Song plays, and it scrolls when you move the Song cursor to another row. When you focus it, the cursor moves from Step to Step. Up and Down go to the previous or next Step of a Track, and Left and Right go to the Step playing at that time on the next Track. The Song, Chain and Phrase panes show where the cursor is, and Tab takes you to that Step in the Phrase pane to edit it.
+- **Song**: the whole piece, from top to bottom. Each Song row has one Chain per Track, or none. A Song has up to 256 rows.
+  - **Loop start, Loop back and Stop**: marks on a Song row, shown beside its number, which become PICO-8's flags of the same name. After a Loop back row (`<`), playback returns to the nearest Loop start (`>`) at or before it, or to row 00 if there is none. Playback ends after a Stop row (`|`), at an empty row, or after the last row. You can put more than one mark on a row: Loop start and Loop back show `=`, Loop start and Stop `/`, Loop back and Stop `[`, and all three `#`. When a row has both Loop back and Stop, Stop wins.
   - **Track**: one of the Song's 4 columns (T1 to T4), played by one voice. Track n Exports to PICO-8's channel n − 1.
 - **Chain**: a list of up to 16 Phrases, played in order. The same Phrase can appear more than once, and each entry can transpose it.
   - **Chain row**: entry K of every Track's Chain in the same Song row. They start together and become one PICO-8 Pattern.
-- **Phrase**: 1 to 32 Steps (16 by default) with its own speed. This is where you write notes. A Phrase becomes roughly one PICO-8 SFX; when a Chain transposes it, the transposed copy is exported as its own SFX.
-  - **Phrase loop**: set with the LOOP start and end beside the speed, read exactly as PICO-8 reads an SFX's. With end 00, the start is the length and nothing loops. With start below end, Steps start to end − 1 repeat until the Chain row ends, after the Steps before them play once. Any other pair plays all 32 Steps. A `<` beside the row label marks where the loop starts.
+- **Phrase**: 1 to 32 Steps (16 by default) with its own speed. This is where you write notes. A Phrase usually becomes one PICO-8 SFX. If a Chain transposes it, the transposed copy is exported as another SFX.
+  - **Phrase loop**: set with the LOOP start and end beside the speed, which work like those of a PICO-8 SFX. With end 00, the start is the length and nothing loops. With start below end, Steps start to end − 1 repeat until the Chain row ends, after the Steps before them play once. Any other pair plays all 32 Steps. A `<` beside the row label marks where the loop starts.
   - **Step**: one row of a Phrase: a note, its instrument, volume and effect. It is the same as one note of a PICO-8 SFX.
 
 In the screenshot, Song row 00 plays Chain 00 on Track 1 and Chain 02 on Track 2. Chain 00 plays Phrase 00 twice, then Phrase 01. The cursor is on that Phrase 01, so the Phrase pane shows its 8 Steps.
 
 ### Writing bottom-up
 
-To write bottom-up, move the cursor onto the number in the Chain or Phrase pane's title and type another: the pane shows that Chain or Phrase without placing it anywhere. Moving the cursor in the Song or Chain pane shows what it points at again.
+You can also write the Phrases first and arrange them later. Move the cursor to the number in the title of the Chain or Phrase pane and type another one. The pane shows that Chain or Phrase, even if you don't use it anywhere yet. When you move the cursor in the Song or Chain pane, you go back to what's under the cursor.
 
 ### Coming from the M8
 
-The workflow and the optional M8-style keys come from the Dirtywave M8; its [operation manual](https://dirtywave.com/pages/resources-downloads) explains them further. Some things work differently from the M8:
+The workflow and the optional M8-style keys come from the Dirtywave M8. You can read more about them in its [operation manual](https://dirtywave.com/pages/resources-downloads). Some things are different:
 
 - The Song, Chain and Phrase panes are all on one screen.
 - Each Chain row starts on every Track at once, because PICO-8 plays its 4 channels that way.
-- There is no note-off or hold marker. To hold a note, repeat it on the next Steps, as in PICO-8.
+- There's no note-off or hold marker. To hold a note, repeat it on the next Steps, as in PICO-8.
 
 ## Saving and the status line
 
-When nothing else is shown, the status line at the bottom shows the Project's name, with `*` while it has unsaved changes. Questions, lists and dialogs on the status line name the keys that answer them, as bound under the active Preset and `config.ron`. Ctrl+S saves the Project as one `.ptrk` file.
+Ctrl+S saves the Project as a `.ptrk` file. The status line at the bottom shows the Project's name, with a `*` if you have unsaved changes. When pikutracker asks you something, the status line shows the keys you can use, including the ones you changed in `config.ron`.
 
 ## Export
 
-Ctrl+E opens the Export menu, which lists every Export with the file or folder it writes to: pick one with the arrows and press Enter. The menu reopens on the Export you chose last, so Ctrl+E then Enter repeats it. Any Export can also be given a key of its own in `config.ron`.
+Ctrl+E opens the Export menu, with all the Exports and the file or folder they write to. Pick one with the arrows and press Enter. The menu remembers your last choice, so you can repeat an Export with Ctrl+E then Enter. You can also give each Export its own key in `config.ron`.
 
 ### PICO-8 Export
 
@@ -65,7 +65,7 @@ Picotron Export writes into a Picotron Cart. The first one opens the File list t
 
 #### Playing exported music in Picotron
 
-Picotron Export writes PICO-8's triangle, tilted saw, saw, square, pulse and organ into every music file as wavetables of their own, and the Built-in Instruments read them. Picotron finds a wavetable by an absolute address, so these instruments only sound right while the music file sits at `0x30000`. That is where Picotron's tracker loads it, and where a cart's `sfx/0.sfx` is loaded on run. Load a music file anywhere else, and they read whatever is at `0x38000`–`0x40000`.
+Picotron Export writes PICO-8's triangle, tilted saw, saw, square, pulse and organ into every music file as wavetables of their own, and the Built-in Instruments read them. Picotron finds a wavetable by an absolute address, so these instruments only sound right while the music file sits at `0x30000`. That is where Picotron's tracker loads it, and where a cart's `sfx/0.sfx` is loaded on run. If you load a music file somewhere else, they read whatever is at `0x38000`–`0x40000`.
 
 If you load a music file at another address, point its instruments at their tables again:
 
@@ -183,6 +183,6 @@ These are the keys of the default PcTracker preset. The M8-style column applies 
 
 ## Settings
 
-No settings file is needed. To use the M8-style key preset or rebind keys, copy `config.example.ron` to `~/.config/pikutracker/config.ron` (or `$XDG_CONFIG_HOME`) and edit the copy. The file explains each option.
+You don't need a settings file. To use the M8-style key preset or rebind keys, copy `config.example.ron` to `~/.config/pikutracker/config.ron` (or `$XDG_CONFIG_HOME`) and edit the copy. The file explains each option.
 
 pikutracker keeps Follow, the Pen (octave, instrument, volume and effect for new notes), MIDI table edits and your recent Projects in `~/.local/state/pikutracker/state.ron` (or `$XDG_STATE_HOME`).

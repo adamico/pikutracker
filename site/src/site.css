@@ -89,7 +89,7 @@ progress::-moz-progress-bar { background: var(--blue); }
 .exports dt { font-size: 24px; line-height: 28px; color: var(--yellow); }
 .extension { font-size: 16px; color: var(--light-grey); white-space: nowrap; }
 .exports dd { margin: 0; max-width: 68ch; }
-.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 48px; margin-top: 24px; }
+.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 48px; }
 
 .manual { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 56px; align-items: start; padding: 40px var(--gutter); }
 .contents { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; font-size: 16px; line-height: 1.35; }
