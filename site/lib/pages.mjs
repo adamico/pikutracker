@@ -61,6 +61,7 @@ function hero({ version, screenshot }) {
 <h1>Make music for PICO-8</h1>
 <p class="lead">pikutracker is a desktop tracker you use with the keyboard. It gives you more room than a cart, and you can export the music to PICO-8 when it's ready.</p>
 <p class="actions"><span>Download for</span> ${ARCHIVES.map(([system, suffix]) => html`<a class="button" href="${archive(version, suffix)}">${system}</a> `)}</p>
+<p class="actions"><a class="button quiet" href="manual.html">Read the manual</a></p>
 <p class="note">${version && `Version ${version}. `}The Windows and macOS builds aren't signed, so <a href="manual.html#install">read how to open them</a>.</p>
 </div>
 <img class="screen" src="images/song-chain-phrase.png" width="1280" height="720" alt="${screenshot}">

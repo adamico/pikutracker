@@ -56,7 +56,9 @@ jobs:
         run: |
           lipo -create -output binary/pikutracker target/*-apple-darwin/release/pikutracker
           lipo binary/pikutracker -verify_arch arm64 x86_64
-          codesign --verify binary/pikutracker
+          # The linker signs only the Apple Silicon half. An ad hoc signature covers both.
+          codesign --sign - --force binary/pikutracker
+          codesign --verify --strict --all-architectures binary/pikutracker
       - name: The binary runs and reports the version in Cargo.toml
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
@@ -85,6 +87,8 @@ jobs:
               $picture.Save("$PWD\window.png")' || true
           fi
           kill -0 "$app"
+          if [[ $RUNNER_OS == macOS ]]; then sips -Z 1024 window.png >/dev/null; fi
+          echo "PICTURE $(base64 <window.png | tr -d '\r\n')"
           kill "$app"
       - uses: actions/upload-artifact@v4
         if: always() && runner.os != 'Linux'
