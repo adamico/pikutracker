@@ -87,8 +87,6 @@ jobs:
               $picture.Save("$PWD\window.png")' || true
           fi
           kill -0 "$app"
-          if [[ $RUNNER_OS == macOS ]]; then sips -Z 1024 window.png >/dev/null; fi
-          echo "PICTURE $(base64 <window.png | tr -d '\r\n')"
           kill "$app"
       - uses: actions/upload-artifact@v4
         if: always() && runner.os != 'Linux'
