@@ -238,7 +238,7 @@ The one GoatTracker song file (`.sng`) a Project Exports into, if any. The Proje
 _Avoid_: SID file (it is not one)
 
 **Nekomata Export**:
-The Export of the Song into one Nekomata song, in which a game starts each Tune at its own row, and of each Loose Phrase into a Nekomata song of its own. It writes into a nekomata project folder picked at its first Export and remembered for the Project in `state.ron` (Nekomata Export To picks another), and refuses a folder that is not a nekomata project. Like Picotron Export, it keeps the Project's structure where nekomata has an equivalent and lists what it lost, without promising the same sound. The engine is not changed to fit it.
+The Export of the Song into one Nekomata song, in which a game starts each Tune at its own row, and of each Loose Phrase into a Nekomata song of its own. It writes into a nekomata project folder picked at its first Export and remembered for the Project in `state.ron` (Nekomata Export To picks another), and refuses a folder that is not a nekomata project. It keeps the Project's structure where nekomata has an equivalent. Unlike Picotron Export, it promises that each Tune sounds as it does in the tracker, except for the Losses it lists. The engine is not changed to fit it.
 _Avoid_: nekomata import, conversion
 
 **Audio Export**:
@@ -246,7 +246,7 @@ The Export of each Tune and each Loose Phrase into its own audio file, sounding 
 _Avoid_: Render, bounce, Ogg Export
 
 **Loss**:
-Something a Picotron Export, a C64 Export or a Nekomata Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. A Nekomata Export lists each filter as a Loss of its own, and also: a Custom Instrument written as a stand-in built like its nearest Built-in Instrument; an arpeggio that no one `ARP` can play, or whose repeats in a Phrase loop start out of phase; a Tune listed under a suffixed name because its Tune name is taken; and a looping Loose Phrase that replays its lead-in on every repeat. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
+Something a Picotron Export, a C64 Export or a Nekomata Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. A Nekomata Export carries over Custom Instruments and every filter but REVERB. Its Losses are: a Phrase's REVERB; a slide into a note on an SFX Instrument; a Tune listed under a suffixed name because its Tune name is taken; and a looping Loose Phrase that replays its lead-in on every repeat. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
 _Avoid_: Error, failure (those stop an Export)
 
 **Target Cart**:

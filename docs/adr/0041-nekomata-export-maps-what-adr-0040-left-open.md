@@ -1,4 +1,5 @@
 # Nekomata Export: the mapping rules and Losses that ADR 0040 left open
+_Partly superseded by [ADR 0044](0044-nekomata-export-plays-samples-of-our-synth.md): Custom Instruments, fades, arpeggios and most filters are now carried over, so the Losses are fewer._
 
 This ADR records the rules Nekomata Export follows where [ADR 0040](0040-nekomata-export-writes-each-chain-row-as-a-nekomata-row.md) said nothing, and the places where it differs from ADR 0040. It partly supersedes ADR 0040 on the name and length of cut copies, the tick rate and the Losses, and amends [ADR 0009](0009-config-is-hand-edited-and-state-is-app-written.md), since `state.ron` now also holds a Nekomata Export folder for each Project.
 
