@@ -3,7 +3,8 @@ mod picotron_support;
 mod support;
 
 use nekomata_support::instrument::NekomataInstrument;
-use nekomata_support::song::{NekomataSong, PlayedStep, TimedStep};
+use nekomata_support::projects::one_phrase;
+use nekomata_support::song::{NekomataSong, PlayedStep, TIE, TimedStep};
 use nekomata_support::{Disk, exported, in_game};
 use picotron_support::{note, project_playing};
 use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, Step};
@@ -299,7 +300,8 @@ fn slides_vibrato_and_drops_are_written_on_noise() {
     ]));
 
     let song = song(&disk);
-    let steps = &song.phrase_at(0, 0).unwrap().steps;
+    let mut steps = song.phrase_at(0, 0).unwrap().steps.clone();
+    steps.retain(|step| step.note != TIE);
 
     for (step, (note, command)) in
         steps[1..]
@@ -334,7 +336,7 @@ fn held_in_the_tracker(pitch: u8, effect: u8) -> Vec<f64> {
 fn a_noise_drop_gets_quieter_by_as_much_as_the_trackers() {
     for pitch in [12, 36, 60] {
         let drop = Step::new(pitch, NOISE, LOUDEST, DROP).unwrap();
-        let disk = exported(&playing(&[note(pitch, NOISE, LOUDEST), drop]));
+        let disk = exported(&one_phrase(16, &[note(pitch, NOISE, LOUDEST), drop]));
 
         let steps = sounding(&disk, 0);
 
@@ -342,7 +344,9 @@ fn a_noise_drop_gets_quieter_by_as_much_as_the_trackers() {
             loudness(&held_in_the_tracker(pitch, DROP)),
             loudness(&held_in_the_tracker(pitch, 0)),
         );
-        let heard = decibels(steps[1].volume, steps[0].volume);
+        let (steady, falling) = steps.split_at(steps.len() / 2);
+        let volumes: Vec<f64> = falling.iter().map(|step| step.volume).collect();
+        let heard = decibels(loudness(&volumes), steady[0].volume);
         assert!(
             (heard - expected).abs() < LARGEST_DROP_ERROR_DB,
             "pitch {pitch}: {heard} against {expected} dB"

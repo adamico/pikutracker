@@ -8,7 +8,8 @@ use crate::synth::{
 };
 use std::collections::BTreeMap;
 
-const BEND_UNITS_PER_SEMITONE: i32 = 16;
+const BEND_UNITS_PER_SEMITONE: f64 = 16.0;
+const LOWEST_BEND_IN_SEMITONES: f64 = -48.0;
 const VIBRATO_DEPTH_UNITS_PER_SEMITONE: f32 = 8.0;
 const VIBRATO_CYCLE_UNITS: f64 = 64.0;
 const ARPEGGIO_UP_AND_DOWN: u8 = 2;
@@ -56,20 +57,24 @@ impl Effect {
                     digit(split.nekomata_ticks(start.ticks_per_pitch as f64))
                 )),
             ],
-            _ => [self.tie_command(split), None],
+            _ => [self.tie_command(split, 0), None],
         }
     }
 
-    pub(super) fn tie_command(self, split: Split) -> Option<String> {
+    pub(super) fn tie_command(self, split: Split, part: usize) -> Option<String> {
         match self {
-            Self::Vibrato => Some(vibrato(split)),
-            Self::Drop => Some(drop(split)),
+            Self::Vibrato => (part == 0).then(|| vibrato(split)),
+            Self::Drop => drop(split, part),
             Self::Plain
             | Self::Glide
             | Self::StartsArpeggio(_)
             | Self::ArpeggioGoesOn
             | Self::ArpeggioNotes { .. } => None,
         }
+    }
+
+    pub(super) const fn changes_across_its_step(self) -> bool {
+        matches!(self, Self::Drop)
     }
 
     pub(super) fn speed_at(self, progress: f64) -> f64 {
@@ -82,7 +87,6 @@ impl Effect {
     pub(super) fn timing_error(self, split: Split) -> f64 {
         match self {
             Self::Vibrato => heard_error(digit(vibrato_rate(split)), vibrato_rate(split)),
-            Self::Drop => heard_error(drop_bend(split).round(), drop_bend(split)),
             _ => 0.0,
         }
     }
@@ -92,13 +96,26 @@ fn glide(split: Split) -> String {
     format!("PSL{:02X}", split.nekomata_ticks_per_step())
 }
 
-fn drop_bend(split: Split) -> f64 {
-    let ticks_to_halfway = f64::from(split.nekomata_ticks_per_step()) / 2.0;
-    -f64::from(SEMITONES_PER_OCTAVE * BEND_UNITS_PER_SEMITONE) / ticks_to_halfway
+fn semitones_fallen_before(split: Split, part: usize) -> f64 {
+    let left = 1.0 - split.progress_before(part);
+    (f64::from(SEMITONES_PER_OCTAVE) * left.log2()).max(LOWEST_BEND_IN_SEMITONES)
 }
 
-fn drop(split: Split) -> String {
-    format!("PBN{:02X}", drop_bend(split).round() as i8 as u8)
+fn bend_in(split: Split, part: usize) -> i8 {
+    let units_per_semitone = BEND_UNITS_PER_SEMITONE / split.nekomata_ticks_per_part();
+    let mut fallen = 0.0;
+    let mut bend = 0;
+    for part in 0..=part {
+        let wanted = (semitones_fallen_before(split, part + 1) - fallen) * units_per_semitone;
+        bend = wanted.round().clamp(f64::from(i8::MIN), 0.0) as i8;
+        fallen += f64::from(bend) / units_per_semitone;
+    }
+    bend
+}
+
+fn drop(split: Split, part: usize) -> Option<String> {
+    let bend = bend_in(split, part);
+    (bend != 0).then(|| format!("PBN{:02X}", bend as u8))
 }
 
 fn digit(value: f64) -> u8 {

@@ -1,6 +1,5 @@
 mod arpeggio;
 mod effects;
-mod fade;
 mod filtered_instrument;
 mod held_notes;
 mod instruments;
@@ -20,6 +19,7 @@ mod split;
 mod steps;
 mod timing;
 mod tune_list;
+mod volume_change;
 mod wav;
 
 pub use losses::NekomataLoss;

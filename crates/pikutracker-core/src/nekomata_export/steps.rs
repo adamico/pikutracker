@@ -1,5 +1,4 @@
 use super::effects::{Effect, Plan};
-use super::fade::Fade;
 use super::filtered_instrument::FilteredInstrument;
 use super::held_notes::{HeldNotes, Pass};
 use super::instruments;
@@ -8,10 +7,9 @@ use super::lua::Lua;
 use super::played::{self, first_instrument_heard};
 use super::slices::{Cue, FilledSlices, SlicedProject, Slices};
 use super::split::Split;
+use super::volume_change::VolumeChange;
 use crate::midi_import::MIDI_KEY_OF_PITCH_0;
-use crate::player::built_in_note;
-use crate::project::{MAX_VOLUME, NOTE_NAMES, Phrase, Project, SEMITONES_PER_OCTAVE, Step};
-use crate::synth::slides_down_to_silence;
+use crate::project::{NOTE_NAMES, Phrase, Project, SEMITONES_PER_OCTAVE, Step};
 use std::collections::BTreeSet;
 use std::ops::Range;
 
@@ -54,38 +52,29 @@ const FULL_VOLUME: f64 = 1.0;
 struct Sounding {
     pitch: u8,
     instrument: u8,
-    volume: u8,
-    fade: Option<Fade>,
+    volume: VolumeChange,
     effect: Effect,
 }
 
 impl Sounding {
-    fn of(step: Step, previous_volume: u8, effect: Effect) -> Option<Self> {
-        let volume = if slides_down_to_silence(built_in_note(step), f32::from(previous_volume)) {
-            previous_volume
-        } else {
-            step.volume()
-        };
+    fn of(step: Step, volume_before: u8, effect: Effect) -> Option<Self> {
+        let volume = VolumeChange::across(step, volume_before);
         let pitch = match effect {
             Effect::StartsArpeggio(start) => start.pitch,
             _ => step.pitch(),
         };
-        (volume > 0).then_some(Self {
+        (!volume.is_silent()).then_some(Self {
             pitch,
             instrument: step.instrument(),
             volume,
-            fade: Fade::of(step),
             effect,
         })
     }
 
     fn volume_in(self, levels: Levels<'_>, split: Split, part: usize) -> f64 {
         let progress = split.mean_progress(part);
-        let faded = self
-            .fade
-            .map_or(FULL_VOLUME, |fade| fade.volume_at(progress));
         let level = levels.volume(self.instrument, self.pitch, self.effect.speed_at(progress));
-        f64::from(self.volume) / f64::from(MAX_VOLUME) * level * faded
+        self.volume.volume_at(progress) * level
     }
 
     fn holds(self, held: Self) -> bool {
@@ -277,8 +266,8 @@ impl<'a> PassWriter<'a> {
         let PhraseWriting { sounds, phrase, .. } = self.writing;
         let effect = self.plan.effect(index);
         FilteredInstrument::heard_at(sounds.project, phrase, index)?;
-        let previous_volume = self.pass.volume_before(phrase, index);
-        let mut sounding = Sounding::of(phrase.step(index), previous_volume, effect)?;
+        let volume_before = self.pass.volume_before(phrase, index);
+        let mut sounding = Sounding::of(phrase.step(index), volume_before, effect)?;
         if let Some(previous) = previous.filter(|_| effect.goes_on_with_an_arpeggio()) {
             sounding.pitch = previous.pitch;
         }
@@ -315,9 +304,7 @@ impl<'a> PassWriter<'a> {
                     NekomataStep::note(note.pitch, volume, [command, note.delay_command()])
                 }
                 None => {
-                    let command = (part == 0)
-                        .then(|| sounding.effect.tie_command(split))
-                        .flatten();
+                    let command = sounding.effect.tie_command(split, part);
                     NekomataStep::tie(volume, self.held_volume, command)
                 }
             };

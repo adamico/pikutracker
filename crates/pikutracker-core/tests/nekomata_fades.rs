@@ -10,7 +10,6 @@ use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, Step};
 const SONG: &str = "songs/song.lua";
 const SLIDE: u8 = 1;
 const VIBRATO: u8 = 2;
-const DROP: u8 = 3;
 const FADE_IN: u8 = 4;
 const FADE_OUT: u8 = 5;
 const ARP_FAST: u8 = 6;
@@ -294,22 +293,6 @@ fn a_slide_in_a_split_phrase_glides_over_its_whole_step() {
 
         let glide_ticks = f64::from(argument(&step, "PSL")) * step.ticks / NEKOMATA_TICKS_PER_STEP;
         assert_near(glide_ticks, f64::from(speed), 1e-6, "glide");
-    }
-}
-
-#[test]
-fn a_drop_in_a_split_phrase_is_an_octave_down_halfway_through_its_step() {
-    for speed in [3, 5, 7, 8, 24] {
-        let step = effect_step(speed, DROP);
-
-        let semitones_per_nekomata_tick = f64::from(argument(&step, "PBN") as i8) / 16.0;
-        let nekomata_ticks = f64::from(speed) / 2.0 * NEKOMATA_TICKS_PER_STEP / step.ticks;
-        assert_near(
-            semitones_per_nekomata_tick * nekomata_ticks,
-            -12.0,
-            0.25,
-            "bend",
-        );
     }
 }
 

@@ -102,6 +102,8 @@ impl HeldNote {
 }
 
 impl Pass {
+    pub(super) const BOTH: [Self; 2] = [Self::First, Self::Repeat];
+
     pub(super) fn volume_before(self, phrase: &Phrase, index: usize) -> u8 {
         let before = if self.repeats_from(phrase, index) {
             phrase.phrase_loop().map(|repeats| repeats.end - 1)
@@ -121,7 +123,7 @@ impl Pass {
 
 impl<'a> HeldNotes<'a> {
     pub(super) fn of_both_passes(project: &Project, phrase: &'a Phrase) -> [Self; 2] {
-        [Pass::First, Pass::Repeat].map(|pass| Self::of(project, phrase, pass))
+        Pass::BOTH.map(|pass| Self::of(project, phrase, pass))
     }
 
     pub(super) fn of(project: &Project, phrase: &'a Phrase, pass: Pass) -> Self {

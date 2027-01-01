@@ -1,7 +1,8 @@
 use super::effects::{self, Effect, Plan};
-use super::fade::Fade;
+use super::held_notes::Pass;
 use super::names::MOST_STEPS_IN_A_CUT_NAME;
 use super::steps::{self, HOP_STOP};
+use super::volume_change::VolumeChange;
 use crate::project::{Phrase, Project};
 use std::cmp::Ordering;
 
@@ -26,8 +27,9 @@ impl Split {
         let unsplit_plan = Plan::of(project, phrase, unsplit);
         let plays_arpeggio_notes =
             unsplit_plan.writes_arpeggio_notes() || !unsplit_plan.lost_arpeggios.is_empty();
-        let fades = holds_a_fade(phrase);
-        if !fades && !plays_arpeggio_notes {
+        let moves_within_a_step =
+            volume_changes(phrase) || unsplit_plan.effects().any(Effect::changes_across_its_step);
+        if !moves_within_a_step && !plays_arpeggio_notes {
             return unsplit;
         }
         let few_parts = UNSPLIT..=MOST_PARTS.min(phrase.speed());
@@ -36,7 +38,7 @@ impl Split {
         } else {
             MOST_PARTS
         };
-        let preferred: Vec<u8> = if fades {
+        let preferred: Vec<u8> = if moves_within_a_step {
             few_parts.rev().chain(many_parts).collect()
         } else {
             few_parts.chain(many_parts).collect()
@@ -44,7 +46,7 @@ impl Split {
         let mut candidates: Vec<(Self, (f64, bool))> = preferred
             .into_iter()
             .map(|parts| Self { parts, ..unsplit })
-            .map(|split| (split, split.misfit(project, phrase, fades)))
+            .map(|split| (split, split.misfit(project, phrase, moves_within_a_step)))
             .collect();
         candidates
             .sort_by(|(_, left), (_, right)| left.partial_cmp(right).unwrap_or(Ordering::Equal));
@@ -64,16 +66,16 @@ impl Split {
             || (reaches(repeats.start) && !steps::repeats_differ(project, phrase, self))
     }
 
-    fn misfit(self, project: &Project, phrase: &Phrase, fades: bool) -> (f64, bool) {
+    fn misfit(self, project: &Project, phrase: &Phrase, moves_within_a_step: bool) -> (f64, bool) {
         let plan = Plan::of(project, phrase, self);
-        let flat_fade = if fades && !self.is_split() && self.speed > 1 {
+        let unmoved = if moves_within_a_step && !self.is_split() && self.speed > 1 {
             effects::LOST
         } else {
             0.0
         };
         (
-            plan.timing_error.max(flat_fade),
-            fades && plan.writes_arpeggio_notes(),
+            plan.timing_error.max(unmoved),
+            moves_within_a_step && plan.writes_arpeggio_notes(),
         )
     }
 
@@ -116,8 +118,18 @@ impl Split {
         NEKOMATA_TICKS_PER_NEKOMATA_STEP * u32::from(self.parts)
     }
 
+    pub(super) fn nekomata_ticks_per_part(self) -> f64 {
+        f64::from(NEKOMATA_TICKS_PER_NEKOMATA_STEP)
+    }
+
     pub(super) fn nekomata_ticks(self, ticks: f64) -> f64 {
         f64::from(self.nekomata_ticks_per_step()) * ticks / f64::from(self.speed)
+    }
+
+    pub(super) fn progress_before(self, part: usize) -> f64 {
+        let speed = f64::from(self.speed);
+        let middle_of_the_tick = part as f64 / f64::from(self.parts) - 0.5 / speed;
+        middle_of_the_tick.clamp(0.0, (speed - 1.0) / speed)
     }
 
     pub(super) fn mean_progress(self, part: usize) -> f64 {
@@ -145,8 +157,8 @@ fn most_parts_for_an_arpeggio(phrase: &Phrase, plan: &Plan) -> u8 {
         .min(usize::from(phrase.speed())) as u8
 }
 
-fn holds_a_fade(phrase: &Phrase) -> bool {
+fn volume_changes(phrase: &Phrase) -> bool {
     (0..phrase.length())
-        .map(|index| phrase.step(index))
-        .any(|step| !step.is_silent() && Fade::of(step).is_some())
+        .flat_map(|index| Pass::BOTH.map(|pass| (index, pass.volume_before(phrase, index))))
+        .any(|(index, before)| !VolumeChange::across(phrase.step(index), before).is_steady())
 }

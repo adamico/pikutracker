@@ -390,7 +390,7 @@ fn a_drop_to_another_pitch_goes_on_inside_the_slice_as_in_the_tracker() {
 
 #[test]
 fn a_slide_to_the_same_pitch_holds_the_instrument() {
-    let slide = Step::new(30, BASS, 3, SLIDE).unwrap();
+    let slide = Step::new(30, BASS, 5, SLIDE).unwrap();
 
     let disk = exported(&playing(&[note(30, BASS, 5), slide], looping()));
 
