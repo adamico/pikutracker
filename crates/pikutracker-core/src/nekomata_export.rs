@@ -5,10 +5,12 @@ mod lua;
 mod names;
 mod played;
 mod row_marks;
+mod samples;
 mod song;
 mod steps;
 mod timing;
 mod tune_list;
+mod wav;
 
 pub use losses::NekomataLoss;
 pub use names::file_prefix;
@@ -20,8 +22,10 @@ use std::path::{Path, PathBuf};
 
 pub const MAIN_FILE: &str = "main.lua";
 pub const INSTRUMENTS_FOLDER: &str = "instruments";
+pub const SAMPLES_FOLDER: &str = "sfx";
 const SONGS_FOLDER: &str = "songs";
 const LUA_EXTENSION: &str = "lua";
+const SAMPLE_EXTENSION: &str = "wav";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NekomataFile {
@@ -53,10 +57,28 @@ impl NekomataFile {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NekomataSample {
+    pub path: PathBuf,
+    pub contents: Vec<u8>,
+}
+
+impl NekomataSample {
+    fn of_built_in(prefix: &str, built_in: u8) -> Self {
+        Self {
+            path: Path::new(SAMPLES_FOLDER)
+                .join(names::sample_name(prefix, built_in))
+                .with_extension(SAMPLE_EXTENSION),
+            contents: samples::looping_sample(built_in),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NekomataExported {
     pub songs: Vec<NekomataFile>,
     pub tune_list: Option<NekomataFile>,
     pub instruments: Vec<NekomataFile>,
+    pub samples: Vec<NekomataSample>,
     pub losses: Vec<NekomataLoss>,
 }
 
@@ -94,13 +116,21 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
     }
     losses.extend(losses::stand_in_losses(project, &played_instruments));
     losses.extend(tune_list_losses);
+    let sampled: BTreeSet<u8> = played_instruments
+        .iter()
+        .filter_map(|&instrument| instruments::sampled_built_in(project, instrument))
+        .collect();
+    let samples = sampled
+        .into_iter()
+        .map(|built_in| NekomataSample::of_built_in(prefix, built_in))
+        .collect();
     let instruments = played_instruments
         .into_iter()
         .map(|instrument| {
             NekomataFile::new(
                 INSTRUMENTS_FOLDER,
                 &names::instrument_file_name(prefix, project, instrument),
-                instruments::instrument_file(project, instrument),
+                instruments::instrument_file(project, instrument, prefix),
             )
         })
         .collect();
@@ -108,6 +138,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
         songs,
         tune_list,
         instruments,
+        samples,
         losses,
     })
 }

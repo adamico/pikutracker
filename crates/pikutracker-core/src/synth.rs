@@ -107,7 +107,7 @@ pub const fn packed_filters(noiz: bool, buzz: bool, detune: u8, reverb: u8, damp
     (noiz as u8) * 2 + (buzz as u8) * 4 + detune * 8 + reverb * 24 + dampen * 72
 }
 
-fn pitch_increment(pitch: i16) -> f32 {
+pub(crate) fn pitch_increment(pitch: i16) -> f32 {
     let octaves_up = i32::from(pitch.div_euclid(12)) - TABLE_OCTAVE;
     let phase_units = u64::from(OCTAVE_PHASE_UNITS[pitch.rem_euclid(12) as usize]);
     let phase_units = if octaves_up >= 0 {
@@ -450,6 +450,27 @@ fn synth_sample(p: &mut SynthParam, rng: &mut Rng) -> f32 {
         };
     }
     (wave * p.volume).clamp(-1.0, 1.0)
+}
+
+pub(crate) fn built_in_wave(instrument: u8, frames_per_cycle: u32) -> Vec<f32> {
+    let (second_wave_cycles, cycles) = second_wave_ratio(instrument, 0);
+    let second_wave = f64::from(second_wave_cycles) / f64::from(cycles);
+    let mut rng = Rng(NOISE_SEED);
+    (0..cycles * frames_per_cycle)
+        .map(|frame| {
+            let main = f64::from(frame) / f64::from(frames_per_cycle);
+            let mut held = SynthParam {
+                instrument,
+                volume: 1.0,
+                phi: Phase {
+                    main,
+                    second: main * second_wave,
+                },
+                ..SynthParam::default()
+            };
+            OUTPUT_GAIN * synth_sample(&mut held, &mut rng)
+        })
+        .collect()
 }
 
 fn dampen_keep(dampen: u8) -> f32 {

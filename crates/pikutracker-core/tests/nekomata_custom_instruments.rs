@@ -116,10 +116,25 @@ fn two_custom_instruments() -> Project {
 
 #[test]
 fn a_waveform_instrument_gets_a_stand_in_named_after_it_built_like_its_nearest_shape() {
-    for (sound, built_in, built_in_file_name) in [
-        (square_wave(), SQUARE, "instruments/song_square.lua"),
-        (rising_saw_wave(), SAW, "instruments/song_saw.lua"),
-        (triangle_wave(), TRIANGLE, "instruments/song_triangle.lua"),
+    for (sound, built_in, built_in_file_name, built_in_sample) in [
+        (
+            square_wave(),
+            SQUARE,
+            "instruments/song_square.lua",
+            "song_square.wav",
+        ),
+        (
+            rising_saw_wave(),
+            SAW,
+            "instruments/song_saw.lua",
+            "song_saw.wav",
+        ),
+        (
+            triangle_wave(),
+            TRIANGLE,
+            "instruments/song_triangle.lua",
+            "song_triangle.wav",
+        ),
     ] {
         let project = with_custom(playing(&[note(30, BASS, 7)]), BASS, Some("Lo-Fi"), sound);
 
@@ -133,6 +148,11 @@ fn a_waveform_instrument_gets_a_stand_in_named_after_it_built_like_its_nearest_s
         assert_eq!(
             instrument_table(&disk, "instruments/song_inst9_lo_fi.lua"),
             built_in_file(built_in, built_in_file_name),
+            "{built_in_file_name}"
+        );
+        assert_eq!(
+            disk.written_in("sfx"),
+            [built_in_sample],
             "{built_in_file_name}"
         );
     }
@@ -153,6 +173,7 @@ fn an_sfx_instrument_gets_a_stand_in_built_like_the_built_in_instrument_of_its_f
         instrument_table(&disk, "instruments/song_inst9_bass.lua"),
         built_in_file(PULSE, "instruments/song_pulse.lua")
     );
+    assert_eq!(disk.written_in("sfx"), ["song_pulse.wav"]);
 }
 
 #[test]

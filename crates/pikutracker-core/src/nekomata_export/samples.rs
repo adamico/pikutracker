@@ -1,0 +1,16 @@
+use super::wav::mono_wav;
+use crate::synth::{MIDDLE_KEY, SAMPLE_RATE, built_in_wave, pitch_increment};
+
+const FRAMES_PER_CYCLE: u32 = 256;
+
+fn rate_playing_c4_at_its_pitch() -> u32 {
+    let cycles_per_second = f64::from(pitch_increment(MIDDLE_KEY)) * f64::from(SAMPLE_RATE);
+    (cycles_per_second * f64::from(FRAMES_PER_CYCLE)).round() as u32
+}
+
+pub(super) fn looping_sample(built_in: u8) -> Vec<u8> {
+    mono_wav(
+        rate_playing_c4_at_its_pitch(),
+        &built_in_wave(built_in, FRAMES_PER_CYCLE),
+    )
+}

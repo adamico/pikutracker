@@ -1,5 +1,6 @@
 use super::App;
 use super::exporting::refusal_report;
+use super::file_queue::FileQueue;
 use super::files::{FileRequest, shown_name};
 use super::key_hints::export_failure_hints;
 use super::messages::Report;
@@ -36,6 +37,6 @@ impl App {
             path: folder.join(file.name),
             contents: file.contents,
         });
-        self.write_files_then_report(writes, report);
+        self.write_next_file(FileQueue::new(writes, report));
     }
 }

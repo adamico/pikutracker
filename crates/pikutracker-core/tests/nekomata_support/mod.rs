@@ -5,6 +5,7 @@ pub mod plain_data;
 pub mod song;
 
 use crate::support::pane_text;
+use crate::support::wav::{self, Recording};
 use instrument::{NekomataInstrument, read_instrument};
 use pikutracker_core::app::{
     Action, App, Direction, DirectoryEntry, FileRequest, FileResponse, layout,
@@ -97,6 +98,20 @@ impl Disk {
     pub fn instrument(&self, path: &Path) -> NekomataInstrument {
         read_instrument(self.written_file(path))
             .unwrap_or_else(|problem| panic!("{}: {problem}", path.display()))
+    }
+
+    pub fn sample(&self, path: &Path) -> Recording {
+        wav::read(self.written_bytes(path))
+            .unwrap_or_else(|problem| panic!("{}: {problem}", path.display()))
+    }
+
+    pub fn written_in(&self, folder: &str) -> Vec<String> {
+        let folder = in_game(folder);
+        self.written
+            .iter()
+            .filter_map(|path| path.strip_prefix(&folder).ok())
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect()
     }
 
     pub fn serve(&mut self, app: &mut App) {

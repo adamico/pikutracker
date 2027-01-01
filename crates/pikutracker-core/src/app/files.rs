@@ -280,9 +280,11 @@ impl App {
             | Asked::C64Reading
             | Asked::C64Writing(_)
             | Asked::C64Adopting(_)
-            | Asked::NekomataInstruments(_)
-            | Asked::QueueWriting(_) => {
+            | Asked::NekomataInstruments(_) => {
                 format!("CANNOT EXPORT TO {name}: {reason}")
+            }
+            Asked::QueueWriting(queue) => {
+                format!("CANNOT EXPORT TO {}: {reason}", queue.failed_name(path))
             }
             Asked::NekomataChecking => {
                 self.overlays.close_file_list();
