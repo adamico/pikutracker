@@ -208,11 +208,11 @@ One step of a nekomata phrase. Each Step of ours becomes one nekomata step, writ
 _Avoid_: Step (that is ours), row
 
 **Sliced sample**:
-A sample that Nekomata Export writes for an SFX Instrument, cut into 88 slices of equal length, one per semitone from nekomata's C0, so pitch 0 is slice 24. The note picks the slice, which plays once at its own speed. The slices from the lowest to the highest pitch played are filled and the others are silent.
+A sample that Nekomata Export writes for an SFX Instrument, or for noise with NOIZ, cut into 88 slices of equal length, one per semitone from nekomata's C0, so pitch 0 is slice 24. The note picks the slice, which plays once at its own speed. The slices from the lowest to the highest pitch played are filled and the others are silent.
 _Avoid_: Multisample, drum kit
 
 **Split Phrase**:
-A Phrase that Nekomata Export writes with several nekomata steps per Step, the same number for every Step, because it holds a fade, or an arpeggio that one `ARP` can't play exactly, such as any on a sliced sample. It lasts as long as before, but its step numbers differ from the tracker's.
+A Phrase that Nekomata Export writes with several nekomata steps per Step, the same number for every Step, because it holds a fade, or an arpeggio that one `ARP` can't play exactly, such as any on an SFX Instrument. It lasts as long as before, but its step numbers differ from the tracker's.
 _Avoid_: Subdivided Phrase, fine Phrase
 
 **Filtered Instrument**:

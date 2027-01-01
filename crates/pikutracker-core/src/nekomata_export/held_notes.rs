@@ -36,7 +36,9 @@ impl HeldNote {
             last_pitch: step.pitch(),
             instrument_ticks: sfx_instrument(project, sampled.instrument())
                 .and_then(|sfx| sfx_instrument_ticks(&sfx)),
-            ticks_before_it_starts: u32::from(step.effect() == FX_FADE_IN),
+            ticks_before_it_starts: u32::from(
+                step.effect() == FX_FADE_IN && !sampled.is_noise_with_noiz(),
+            ),
             starts_before_its_step: pass.repeats_from(phrase, index),
         })
     }
@@ -57,6 +59,7 @@ impl HeldNote {
         let step = phrase.step(index);
         let same_pitch = self.last_pitch == step.pitch();
         let goes_on_to_pitch = match step.effect() {
+            _ if self.sampled.is_noise_with_noiz() => same_pitch,
             FX_DROP => !same_pitch,
             FX_FADE_IN => false,
             _ => same_pitch,
@@ -83,12 +86,13 @@ impl HeldNote {
         self.steps
             .clone()
             .flat_map(|index| {
-                let heard = if phrase.step(index).plays_arpeggio() {
-                    let group = arpeggio_group_start(index);
-                    group..group + ARPEGGIO_GROUP
-                } else {
-                    index..index + 1
-                };
+                let heard =
+                    if phrase.step(index).plays_arpeggio() && !self.sampled.is_noise_with_noiz() {
+                        let group = arpeggio_group_start(index);
+                        group..group + ARPEGGIO_GROUP
+                    } else {
+                        index..index + 1
+                    };
                 heard.map(|index| phrase.step(index).pitch())
             })
             .collect()

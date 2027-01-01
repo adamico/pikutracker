@@ -3,7 +3,7 @@ use super::instruments::{sfx_instrument, waveform_instrument};
 use super::noise;
 use super::slices::Slices;
 use super::wav::mono_wav;
-use crate::player::{packed, sfx_instrument_note, waveform};
+use crate::player::{built_in_instrument_note, packed, sfx_instrument_note, waveform};
 use crate::project::{Project, WaveformInstrument};
 use crate::synth::{
     INST_NOISE, MIDDLE_KEY, SAMPLE_RATE, built_in_wave, drawn_wave, pitch_increment,
@@ -19,6 +19,11 @@ fn rate_playing_c4_at(pitch_factor: f64) -> u32 {
 }
 
 pub(super) fn sample(project: &Project, sampled: FilteredInstrument, slices: &Slices) -> Vec<u8> {
+    if sampled.is_noise_with_noiz() {
+        return slices.filled_for(sampled).sample(|pitch, samples| {
+            built_in_instrument_note(INST_NOISE, sampled.filters(), pitch, samples)
+        });
+    }
     sfx_instrument(project, sampled.instrument()).map_or_else(
         || looping_sample(project, sampled),
         |mut sfx| {

@@ -1,4 +1,4 @@
-use super::instruments::plays_from_slices;
+use super::instruments::sfx_instrument;
 use crate::project::{Phrase, Project};
 use crate::synth::{FX_SLIDE, MIDDLE_KEY};
 
@@ -13,7 +13,7 @@ pub(super) fn steps_losing_a_slide(
     (0..phrase.length())
         .filter(|&index| index as u32 * u32::from(phrase.speed()) < ticks)
         .filter(|&index| phrase.sounds_at(index) && phrase.step(index).effect() == FX_SLIDE)
-        .filter(|&index| plays_from_slices(project, phrase, phrase.step(index).instrument()))
+        .filter(|&index| sfx_instrument(project, phrase.step(index).instrument()).is_some())
         .filter(|&index| {
             let on_the_first_pass = index.checked_sub(1).map_or(MIDDLE_KEY, to_pitch);
             let on_a_repeat = phrase

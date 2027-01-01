@@ -1,4 +1,5 @@
 use super::arpeggio::{self, ArpeggioNote, ArpeggioRun, ArpeggioStart, ArpeggioStep};
+use super::filtered_instrument::FilteredInstrument;
 use super::instruments::{is_custom, plays_from_slices};
 use super::split::{LARGEST_DIGIT, Split};
 use crate::project::{Phrase, Project, SEMITONES_PER_OCTAVE, Step};
@@ -142,7 +143,11 @@ impl Plan {
             lost_arpeggios: Vec::new(),
             timing_error: 0.0,
         };
-        for run in arpeggio::runs(project, phrase) {
+        let heard_runs = arpeggio::runs(project, phrase).into_iter().filter(|run| {
+            let instrument = phrase.step(run.steps.start).instrument();
+            !ignores_pitch_effects(project, phrase, instrument)
+        });
+        for run in heard_runs {
             plan.add_arpeggio(phrase, split, &run);
         }
         let errors = plan.effects.iter().map(|effect| effect.timing_error(split));
@@ -191,7 +196,14 @@ impl Plan {
     }
 }
 
+fn ignores_pitch_effects(project: &Project, phrase: &Phrase, instrument: u8) -> bool {
+    FilteredInstrument::in_phrase(project, phrase.filters(), instrument).is_noise_with_noiz()
+}
+
 fn single_step_effect(project: &Project, phrase: &Phrase, step: Step) -> Effect {
+    if ignores_pitch_effects(project, phrase, step.instrument()) {
+        return Effect::Plain;
+    }
     match step.effect() {
         FX_SLIDE if plays_from_slices(project, phrase, step.instrument()) => Effect::Plain,
         FX_SLIDE => Effect::Glide,

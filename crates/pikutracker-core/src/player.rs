@@ -736,22 +736,41 @@ pub(crate) fn sfx_instrument_ticks(sfx: &SfxInstrument) -> Option<u32> {
 }
 
 pub(crate) fn sfx_instrument_note(sfx: &SfxInstrument, pitch: i16, samples: usize) -> Vec<f32> {
-    let note = Note {
-        pitch,
-        instrument: FIRST_CUSTOM_INSTRUMENT,
-        custom: true,
-        volume: MAX_VOLUME as u8,
-        effect: 0,
-    };
     let mut voice = Voice::new();
     voice.set_instrument(
         FIRST_CUSTOM_INSTRUMENT,
         Instrument::Sfx(sfx_instrument_sound(sfx)),
     );
+    let note = loudest_note(pitch, FIRST_CUSTOM_INSTRUMENT, true);
+    held_note(voice, note, Filters::default(), samples)
+}
+
+pub(crate) fn built_in_instrument_note(
+    instrument: u8,
+    filters: Filters,
+    pitch: i16,
+    samples: usize,
+) -> Vec<f32> {
+    let note = loudest_note(pitch, instrument, false);
+    held_note(Voice::new(), note, filters, samples)
+}
+
+const fn loudest_note(pitch: i16, instrument: u8, custom: bool) -> Note {
+    Note {
+        pitch,
+        instrument,
+        custom,
+        volume: MAX_VOLUME as u8,
+        effect: 0,
+    }
+}
+
+fn held_note(mut voice: Voice, note: Note, filters: Filters, samples: usize) -> Vec<f32> {
     voice.play(
         Sound {
             notes: [note; MAX_STEPS],
             speed: u8::MAX,
+            filters: packed(filters),
             ..Sound::default()
         },
         0,

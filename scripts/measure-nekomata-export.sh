@@ -16,8 +16,7 @@ Project is over its limit. With Project names, measures only those.
   bands dB   the mean difference per third-octave band from 100 Hz to 8 kHz, over short windows
   level dB   the median difference in level: below 0, nekomata is quieter
 
-The limits, and the Projects whose feature isn't built yet, are in
-crates/pikutracker-core/tests/nekomata_fidelity/limits.rs.
+The limits are in crates/pikutracker-core/tests/nekomata_fidelity/limits.rs.
 EOF
 }
 

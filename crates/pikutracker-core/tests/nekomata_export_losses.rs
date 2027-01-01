@@ -42,13 +42,12 @@ fn exported_in_app(project: &Project) -> (App, Disk) {
 }
 
 #[test]
-fn noiz_and_reverb_are_the_only_filter_losses_and_each_names_its_phrase() {
+fn reverb_is_the_only_filter_loss_and_each_names_its_phrase() {
     let (mut app, _) = exported_in_app(&playing_filters());
 
     assert_eq!(
         log_items(&mut app),
         [
-            "PHRASE 00 LOSES NOIZ ENTER GO TO PHRASE",
             "PHRASE 00 LOSES REVERB ENTER GO TO PHRASE",
             "PHRASE 01 LOSES REVERB ENTER GO TO PHRASE",
         ]
@@ -61,7 +60,7 @@ fn losses_do_not_stop_the_export_and_the_done_message_counts_them() {
 
     disk.song(&in_game(SONG));
     assert!(
-        status_line(&app).starts_with("! EXPORTED TO GAME: 3 LOSSES."),
+        status_line(&app).starts_with("! EXPORTED TO GAME: 2 LOSSES."),
         "{}",
         status_line(&app)
     );
@@ -72,9 +71,7 @@ fn selecting_a_filter_loss_jumps_to_its_phrase() {
     let (mut app, _) = exported_in_app(&playing_filters());
     log_items(&mut app);
     app.apply(Action::FocusNext);
-    for _ in 0..2 {
-        app.apply(Action::Move(Direction::Down));
-    }
+    app.apply(Action::Move(Direction::Down));
 
     app.apply(Action::Confirm);
 

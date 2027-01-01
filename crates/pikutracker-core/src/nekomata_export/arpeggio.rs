@@ -68,7 +68,7 @@ pub(super) fn runs(project: &Project, phrase: &Phrase) -> Vec<ArpeggioRun> {
                     ),
                     speed: usize::from(phrase.speed()),
                     repeats: phrase.phrase_loop(),
-                    needs_notes: follows_pitch(project, key.instrument)
+                    needs_notes: follows_pitch(project, phrase.filters(), key.instrument)
                         || plays_from_slices(project, phrase, key.instrument),
                     instrument_starts: (0..phrase.length()).filter(starts_an_instrument).collect(),
                 },

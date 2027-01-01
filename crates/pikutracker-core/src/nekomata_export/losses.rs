@@ -120,7 +120,6 @@ fn first_plays(project: &Project, tunes: &[Tune]) -> Vec<PlayedEntry> {
 
 fn lost_filters(phrase_filters: Filters) -> Filters {
     let mut lost = Filters::default();
-    lost.set_noiz(phrase_filters.noiz());
     lost.set_reverb(phrase_filters.reverb().into());
     lost
 }

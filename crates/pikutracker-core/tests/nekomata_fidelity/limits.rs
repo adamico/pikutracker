@@ -2,17 +2,10 @@ use crate::comparison::Difference;
 use std::fmt;
 
 #[derive(Clone, Copy, Debug)]
-pub enum Limit {
-    Within(Difference),
-    NotBuiltYet { ticket: u16 },
-}
+pub struct Limit(Difference);
 
 const fn within(bands_db: f64, level_db: f64) -> Limit {
-    Limit::Within(Difference { bands_db, level_db })
-}
-
-const fn not_built_yet(ticket: u16) -> Limit {
-    Limit::NotBuiltYet { ticket }
+    Limit(Difference { bands_db, level_db })
 }
 
 pub const LIMITS: &[(&str, Limit)] = &[
@@ -25,7 +18,9 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("noise", within(1.9, 0.5)),
     ("phaser", within(0.6, 0.9)),
     ("noise_transposed", within(2.0, 0.5)),
-    ("noiz", not_built_yet(239)),
+    ("noiz", within(2.2, 0.7)),
+    ("noiz_dampen_2", within(2.1, 0.4)),
+    ("noiz_effects", within(3.0, 0.3)),
     ("noise_dampen_1", within(2.0, 0.3)),
     ("noise_dampen_2", within(2.8, 0.2)),
     ("square_buzz", within(0.8, 0.3)),
@@ -62,14 +57,12 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("sfx_held_arpeggio", within(0.7, 0.4)),
     ("sfx_long_note", within(0.7, 0.4)),
     ("sfx_held_into_loop", within(0.8, 0.4)),
-    ("advent26", within(1.1, 0.3)),
+    ("advent26", within(0.8, 0.3)),
 ];
 
 impl Limit {
     pub fn excesses(self, measured: Difference) -> Vec<String> {
-        let Self::Within(limit) = self else {
-            return Vec::new();
-        };
+        let Self(limit) = self;
         [
             ("band", measured.bands_db, limit.bands_db),
             ("level", measured.level_db.abs(), limit.level_db),
@@ -86,14 +79,12 @@ impl Limit {
 
 impl fmt::Display for Limit {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Within(limit) => write!(
-                formatter,
-                "limits {:.1} and {:.1}",
-                limit.bands_db, limit.level_db
-            ),
-            Self::NotBuiltYet { ticket } => write!(formatter, "not built yet (#{ticket})"),
-        }
+        let Self(limit) = self;
+        write!(
+            formatter,
+            "limits {:.1} and {:.1}",
+            limit.bands_db, limit.level_db
+        )
     }
 }
 
@@ -119,10 +110,5 @@ mod tests {
                 "0.40 dB over its level limit of 0.5 dB"
             ]
         );
-    }
-
-    #[test]
-    fn a_project_whose_feature_is_not_built_has_no_excess() {
-        assert!(not_built_yet(1).excesses(MEASURED).is_empty());
     }
 }
