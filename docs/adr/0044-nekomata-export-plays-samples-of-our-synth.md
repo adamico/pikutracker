@@ -60,6 +60,7 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 - Near-silent windows: no band counts as quieter than 40 dB below the loudest band the Project reaches in the tracker. A window where both sides stay below that is left out. So a faded tail or a rest doesn't drown the rest of the Project, but a sound that nekomata adds where the tracker is silent still counts. Leaving out every window where the tracker is near-silent would miss it. Moving the floor to 30 or 60 dB changes `advent26` by 0.2 dB at most, and the drops by 0.5 dB.
 - The level is the median over the windows where the tracker isn't near-silent, because the phaser's two waves drift in and out of step.
 - A limit starts 0.2 dB above what was measured, for the bands and for the level. A Project whose feature isn't built yet is reported without a limit. The limits are in `crates/pikutracker-core/tests/nekomata_fidelity/limits.rs`.
+- Noise differs by 1.7 dB over 16 Ticks and by 3.0 dB over 4, steady notes included, because two stretches of noise are never alike. So the arpeggio on noise, at 3.1 dB, is as close as a steady note.
 - REVERB has a limit although it is a Loss, so that it doesn't get further away.
 
 ## Considered Options
