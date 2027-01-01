@@ -14,6 +14,7 @@ use pikutracker_core::synth::{
     Instrument, NOTES, Note, SAMPLE_RATE, Sound, Voice, Waveform, packed_filters,
 };
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use support::status_line;
 use support::wav::Recording;
 
@@ -270,7 +271,11 @@ fn a_sample_that_cannot_be_written_is_shown_in_the_log_with_its_path_and_reason(
 
     nekomata_export_into(&mut app, &mut disk, GAME);
 
-    let failure = format!("CANNOT EXPORT TO {}: PERMISSION DENIED", sample.display());
+    let native_path: PathBuf = sample.components().collect();
+    let failure = format!(
+        "CANNOT EXPORT TO {}: PERMISSION DENIED",
+        native_path.display()
+    );
     assert!(
         status_line(&app).starts_with(&format!("! {failure}")),
         "{}",
