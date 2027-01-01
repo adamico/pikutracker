@@ -1,4 +1,5 @@
 use super::arpeggio::{self, ArpeggioNote, ArpeggioRun, ArpeggioStart, ArpeggioStep};
+use super::filtered_instrument::FilteredInstrument;
 use super::instruments::is_custom;
 use super::split::{LARGEST_DIGIT, Split};
 use crate::project::{Phrase, Project, SEMITONES_PER_OCTAVE, Step};
@@ -136,13 +137,22 @@ impl Plan {
     pub(super) fn of(project: &Project, phrase: &Phrase, split: Split) -> Self {
         let mut plan = Self {
             effects: (0..phrase.length())
-                .map(|index| single_step_effect(phrase.step(index)))
+                .map(|index| {
+                    if ignores_its_pitch_effect(project, phrase, index) {
+                        Effect::Plain
+                    } else {
+                        single_step_effect(phrase.step(index))
+                    }
+                })
                 .collect(),
             arpeggio_steps: BTreeMap::new(),
             lost_arpeggios: Vec::new(),
             timing_error: 0.0,
         };
-        for run in arpeggio::runs(project, phrase) {
+        let heard_runs = arpeggio::runs(project, phrase)
+            .into_iter()
+            .filter(|run| !ignores_its_pitch_effect(project, phrase, run.steps.start));
+        for run in heard_runs {
             plan.add_arpeggio(phrase, split, &run);
         }
         let errors = plan.effects.iter().map(|effect| effect.timing_error(split));
@@ -184,6 +194,12 @@ impl Plan {
     pub(super) fn writes_arpeggio_notes(&self) -> bool {
         !self.arpeggio_steps.is_empty()
     }
+}
+
+fn ignores_its_pitch_effect(project: &Project, phrase: &Phrase, index: usize) -> bool {
+    let step = phrase.step(index);
+    FilteredInstrument::in_phrase(project, phrase.filters(), step.instrument()).is_noise_with_noiz()
+        && step.effect() != FX_SLIDE
 }
 
 fn single_step_effect(step: Step) -> Effect {

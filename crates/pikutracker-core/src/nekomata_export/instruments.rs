@@ -78,7 +78,7 @@ pub(super) fn sfx_instrument(project: &Project, instrument: u8) -> Option<SfxIns
 }
 
 pub(super) fn is_sliced(project: &Project, sampled: FilteredInstrument) -> bool {
-    sfx_instrument(project, sampled.instrument()).is_some()
+    sampled.is_noise_with_noiz() || sfx_instrument(project, sampled.instrument()).is_some()
 }
 
 pub(super) fn waveform_instrument(
@@ -136,7 +136,7 @@ pub(super) fn instrument_file(
     prefix: &str,
 ) -> String {
     let sampled = played.undampened();
-    let amp = if sampled.instrument() == INST_NOISE {
+    let amp = if sampled.instrument() == INST_NOISE && !sampled.is_noise_with_noiz() {
         noise::AMP
     } else {
         SYNTH_LEVEL

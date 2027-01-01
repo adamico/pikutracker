@@ -2,6 +2,9 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
+use nekomata_support::slices::{
+    CROSSFADE_SAMPLES, SLICES, assert_plays, filled_pitches, is_silent, slice,
+};
 use nekomata_support::song::{NekomataStep, TIE};
 use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export_into, opened};
 use picotron_support::{fill_steps, note, project_playing};
@@ -11,7 +14,6 @@ use pikutracker_core::project::{
     ChainEntry, ChainId, CustomInstrument, InstrumentSound, PhraseId, Project, SfxInstrument, Step,
 };
 use pikutracker_core::synth::{SAMPLE_RATE, SAMPLES_PER_TICK};
-use support::wav::Recording;
 use support::{pane_text, render_play, status_line};
 
 const SONG: &str = "songs/song.lua";
@@ -21,16 +23,12 @@ const BASS: u8 = 9;
 const SAW: u8 = 2;
 const PULSE: u8 = 4;
 const LOUDEST: u8 = 7;
-const SLICES: usize = 88;
-const SLICE_OF_PITCH_0: i32 = 24;
 const SPEED: u8 = 16;
 const SLIDE: u8 = 1;
 const VIBRATO: u8 = 2;
 const DROP: u8 = 3;
 const FADE_IN: u8 = 4;
 const SAMPLES_THE_TRACKER_STARTS_A_REPEAT_EARLY: usize = 1;
-const CROSSFADE_SAMPLES: usize = 64;
-const LARGEST_ERROR: f32 = 1.0 / 32_768.0;
 
 fn plucked() -> SfxInstrument {
     SfxInstrument {
@@ -100,42 +98,10 @@ fn in_the_tracker(sfx: SfxInstrument, pitch: u8, transpose: i8, steps: usize) ->
     )
 }
 
-fn slice(recording: &Recording, pitch: i32) -> &[f32] {
-    let frames = recording.samples.len() / SLICES;
-    let from = (pitch + SLICE_OF_PITCH_0) as usize * frames;
-    &recording.samples[from..from + frames]
-}
-
-fn is_silent(samples: &[f32]) -> bool {
-    samples.iter().all(|&sample| sample == 0.0)
-}
-
-fn filled_pitches(recording: &Recording) -> Vec<i32> {
-    (0..SLICES as i32)
-        .map(|slice| slice - SLICE_OF_PITCH_0)
-        .filter(|&pitch| !is_silent(slice(recording, pitch)))
-        .collect()
-}
-
 fn slice_length(disk: &Disk) -> usize {
     let recording = disk.sample(&in_game(SAMPLE));
     assert!(recording.samples.len().is_multiple_of(SLICES));
     recording.samples.len() / SLICES
-}
-
-fn assert_plays(slice: &[f32], tracker: &[f32]) {
-    assert!(
-        slice.len() >= tracker.len(),
-        "{} < {}",
-        slice.len(),
-        tracker.len()
-    );
-    for (index, (heard, expected)) in slice.iter().zip(tracker).enumerate() {
-        assert!(
-            (heard - expected).abs() <= LARGEST_ERROR,
-            "sample {index}: {heard} against {expected}"
-        );
-    }
 }
 
 fn nekomata_steps(disk: &Disk) -> Vec<NekomataStep> {

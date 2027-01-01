@@ -87,6 +87,10 @@ fn filters() -> Vec<TestProject> {
     };
     vec![
         filtered("noiz", NOISE, &|filters| filters.set_noiz(true)),
+        filtered("noiz_dampen_2", NOISE, &|filters| {
+            filters.set_noiz(true);
+            filters.set_dampen(2);
+        }),
         filtered("noise_dampen_1", NOISE, &|filters| filters.set_dampen(1)),
         filtered("noise_dampen_2", NOISE, &|filters| filters.set_dampen(2)),
         filtered("square_buzz", SQUARE, &|filters| filters.set_buzz(true)),
@@ -142,8 +146,29 @@ fn effects() -> Vec<TestProject> {
                 &steps(&[24, 31, 36, 48, 24, 31, 36, 48], NOISE, FAST_ARPEGGIO),
             ),
         ),
+        TestProject::moving("noiz_effects", noiz_effects()),
         TestProject::moving("triangle_effects", playing(16, &on_the_triangle)),
     ]
+}
+
+fn noiz_effects() -> Project {
+    let on_noiz = [
+        (24, NONE),
+        (36, VIBRATO),
+        (36, DROP),
+        (43, DROP),
+        (24, FADE_IN),
+        (24, FADE_OUT),
+        (24, FAST_ARPEGGIO),
+        (48, FAST_ARPEGGIO),
+    ]
+    .map(|(pitch, effect)| step(pitch, NOISE, effect));
+    let mut project = playing(16, &on_noiz);
+    project
+        .phrase_mut(PhraseId::new(0))
+        .filters_mut()
+        .set_noiz(true);
+    project
 }
 
 fn custom_instruments() -> Vec<TestProject> {

@@ -21,7 +21,7 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 - A Waveform Instrument's loop holds 1 cycle, 200 with its own DETUNE 1 and 199 with DETUNE 2. Bass halves the sample's rate, so the same note plays an octave lower. Its sample has the same name as its instrument file, without the Phrase's DAMPEN. Measured with Bass, DETUNE and DAMPEN, it stays within 0.3 dB of the tracker.
 - DAMPEN 1 is a cutoff of 0.82 and DAMPEN 2 one of 0.69, both with no resonance. Over the seven Built-in Instruments other than noise they are 0.35 dB and 0.43 dB from the tracker, and nearby cutoffs are no closer without changing the level more.
 - Saw phrases measured 1.8 dB with BUZZ, 1.4 dB with DETUNE and about 3 dB with both. The tracker starts counting BUZZ's alternate cycles again at each Tick, and its second wave starts each note wherever it has got to, which a loop can't follow.
-- A filter that doesn't change an Instrument's sound makes no other file. BUZZ and DETUNE do nothing to noise or to a Custom Instrument, and a Phrase's DAMPEN does nothing to a Custom Instrument whose own is as high. A Custom Instrument's own DAMPEN is in its file without being in the name.
+- A filter that doesn't change an Instrument's sound makes no other file. BUZZ and DETUNE do nothing to noise or to a Custom Instrument, NOIZ does nothing to any Instrument but noise, and a Phrase's DAMPEN does nothing to a Custom Instrument whose own is as high. A Custom Instrument's own DAMPEN is in its file without being in the name.
 
 **Noise** is a looping sample too, 10 seconds long at C4, so its repeat takes at least a second at PICO-8's highest pitch. It is written at 44 100 Hz, so low notes keep their high frequencies. Playing it faster makes it brighter, as in the tracker, but not louder, and nothing in nekomata makes a level follow pitch. So the sample plays at the level of pitch 63, the loudest, and each Step's volume is lowered to the level its own pitch has in our synth. A pitch above 63 plays at the level of 63. A drop on noise also gets the volume it has halfway down.
 
@@ -40,7 +40,10 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 - Where the tracker goes on but nekomata needs a new note, after a vibrato or on a drop to another pitch, `STA` starts it at the same place in its slice. `STA` counts in 255ths of a slice.
 - A note whose pitch is above 63 or below -24 once transposed has no slice. It is silent and a Loss.
 - A Custom Instrument that the Project doesn't define is silent in the tracker, so its sample is silent.
-- Measured against the tracker: 0.4 dB, 0.6 dB with a loop, 0.6 dB with DAMPEN 2, and 0.8 dB with vibrato.
+- Noise with NOIZ has the same level at every pitch in the tracker, so its Steps keep their volumes and its Phrases are written once for all transposes.
+- NOIZ holds each level for a time set by the Step's own pitch, whatever its effect. So vibrato, drops and arpeggios on it are not written, and aren't Losses. A fade or a drop on the same pitch goes on with the same noise; only a Phrase loop starts the slice again, so that a slice has an end.
+- Noise with NOIZ measured 2.0 dB over 16 Ticks, 1.9 dB with DAMPEN 2, and 2.8 dB with effects over 4 Ticks. Plain noise measures 1.7, 2.6 and 3.0 dB.
+- SFX Instruments measured against the tracker: 0.4 dB, 0.6 dB with a loop, 0.6 dB with DAMPEN 2, and 0.8 dB with vibrato.
 
 **Steps split only where they must.** A Step stays one nekomata step, unless its Phrase holds a fade or an arpeggio that one `ARP` can't play. That Phrase is written with several nekomata steps per Step, at a faster `steps_per_beat`: a fade is a run of ties at changing volumes, and an arpeggio is a run of notes joined by `PSL01`, which moves the pitch without a new attack. Its Phrase loop and any cut are counted in the smaller steps.
 
@@ -56,7 +59,7 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 **Losses.** These are no longer Losses: Custom Instrument stand-ins, NOIZ, BUZZ, DETUNE, DAMPEN, and arpeggios, except the few below. These are:
 
 - REVERB, on a Phrase or on a Custom Instrument. nekomata's delay comes close, but it is set once for the whole game in `sends.lua`, which belongs to the game. The Export never writes that file.
-- A slide into a note on an SFX Instrument. nekomata glides on the voice already playing and doesn't start the new note's slice, so the note can be silent. It is written as a new note at its own pitch.
+- A slide into a note on an SFX Instrument or on noise with NOIZ. nekomata glides on the voice already playing and doesn't start the new note's slice, so the note can be silent. It is written as a new note at its own pitch.
 - A note on a sliced sample transposed past its slices, as above.
 - An arpeggio above Speed 32 that would need too large a split, as above.
 - Suffixed Tunes and looping Loose Phrases that replay their lead-in, as before.

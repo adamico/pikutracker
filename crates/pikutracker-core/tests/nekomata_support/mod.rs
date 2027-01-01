@@ -2,6 +2,7 @@
 
 pub mod instrument;
 pub mod plain_data;
+pub mod slices;
 pub mod song;
 
 use crate::support::pane_text;

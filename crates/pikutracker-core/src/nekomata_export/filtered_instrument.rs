@@ -9,13 +9,6 @@ pub(super) struct FilteredInstrument {
 }
 
 impl FilteredInstrument {
-    pub(super) fn unfiltered(instrument: u8) -> Self {
-        Self {
-            instrument,
-            filters: Filters::default(),
-        }
-    }
-
     pub(super) fn in_phrase(project: &Project, phrase_filters: Filters, instrument: u8) -> Self {
         Self {
             instrument,
@@ -35,6 +28,10 @@ impl FilteredInstrument {
         self.filters
     }
 
+    pub(super) const fn is_noise_with_noiz(self) -> bool {
+        self.instrument == INST_NOISE && self.filters.noiz()
+    }
+
     pub(super) fn undampened(self) -> Self {
         let mut filters = self.filters;
         filters.set_dampen(0);
@@ -48,10 +45,11 @@ impl FilteredInstrument {
     }
 
     pub(super) fn named_after(self, name: &str) -> String {
-        let buzz = self.filters.buzz().then(|| "buzz".to_owned());
+        let switch = |filter: &str, is_on: bool| is_on.then(|| filter.to_owned());
         let level = |filter: &str, level: u8| (level > 0).then(|| format!("{filter}{level}"));
         std::iter::once(name.to_owned())
-            .chain(buzz)
+            .chain(switch("noiz", self.filters.noiz()))
+            .chain(switch("buzz", self.filters.buzz()))
             .chain(level("detune", self.filters.detune()))
             .chain(level("dampen", self.filters.dampen()))
             .collect::<Vec<_>>()
@@ -62,7 +60,9 @@ impl FilteredInstrument {
 fn heard_on_built_in_instrument(phrase_filters: Filters, instrument: u8) -> Filters {
     let mut heard = Filters::default();
     heard.set_dampen(phrase_filters.dampen().into());
-    if instrument != INST_NOISE {
+    if instrument == INST_NOISE {
+        heard.set_noiz(phrase_filters.noiz());
+    } else {
         heard.set_buzz(phrase_filters.buzz());
         heard.set_detune(phrase_filters.detune().into());
     }

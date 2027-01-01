@@ -63,7 +63,7 @@ pub(super) fn runs(project: &Project, phrase: &Phrase) -> Vec<ArpeggioRun> {
                     ),
                     speed: usize::from(phrase.speed()),
                     repeats: phrase.phrase_loop(),
-                    changes_level: follows_pitch(project, key.instrument),
+                    changes_level: follows_pitch(project, phrase.filters(), key.instrument),
                 },
             )),
         }

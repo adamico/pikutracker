@@ -95,7 +95,7 @@ impl PhraseCopy {
                 Ending::of(phrase, split),
             ),
         };
-        let levels = Levels::at_transpose(project, self.levels_at);
+        let levels = Levels::at_transpose(project, phrase, self.levels_at);
         steps::phrase(
             sounds,
             phrase,
