@@ -229,17 +229,23 @@ fn a_custom_instrument_only_a_loose_phrase_plays_is_still_a_loss() {
 const ARP_FAST: u8 = 6;
 
 #[test]
-fn a_loose_phrase_arpeggio_that_does_not_fit_one_arp_is_a_loss_that_jumps_to_its_note() {
-    let mut steps = rising(2);
+fn a_loose_phrase_arpeggio_too_fine_for_its_loop_is_a_loss_that_jumps_to_its_note() {
+    let mut steps = rising(16);
     steps.extend([12, 16, 19, 24].map(|pitch| Step::new(pitch, 0, 5, ARP_FAST).unwrap()));
-    let project = with_loose_phrase(Project::new(), 7, &steps);
+    let mut project = with_loose_phrase(Project::new(), 7, &steps);
+    let phrase = project.phrase_mut(PhraseId::new(7));
+    phrase.set_speed(64);
+    phrase.set_loop(16, 20);
     let mut disk = Disk::nekomata_project();
     let mut app = opened(&project, "song.ptrk", &mut disk);
     nekomata_export_into(&mut app, &mut disk, GAME);
 
     assert_eq!(
         log_items(&mut app),
-        ["PHRASE 07 STEP 02 LOSES ITS ARPEGGIO ENTER GO TO NOTE"]
+        [
+            "PHRASE 07 STEP 10 LOSES ITS ARPEGGIO ENTER GO TO NOTE",
+            "PHRASE 07 REPLAYS ITS LEAD-IN ENTER GO TO PHRASE",
+        ]
     );
     app.apply(Action::FocusNext);
     app.apply(Action::Confirm);
@@ -254,7 +260,7 @@ fn a_loose_phrase_arpeggio_that_does_not_fit_one_arp_is_a_loss_that_jumps_to_its
     let changed: Vec<usize> = (0..steps.len())
         .filter(|&index| phrase.step(index) != steps[index])
         .collect();
-    assert_eq!(changed, [2]);
+    assert_eq!(changed, [16]);
 }
 
 fn exported_in_app(project: &Project) -> pikutracker_core::app::App {

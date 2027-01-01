@@ -1,3 +1,4 @@
+mod arpeggio;
 mod effects;
 mod fade;
 mod filtered_instrument;

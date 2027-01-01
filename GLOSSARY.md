@@ -204,11 +204,11 @@ The Lua data for the nekomata game engine that a nekomata game plays, under `son
 _Avoid_: Song (that is the whole arrangement), song file
 
 **Nekomata step**:
-One step of a nekomata phrase. Each Step of ours becomes one nekomata step, written at the steps per beat its Speed needs, so it lasts as long as the Step. In a split Phrase, each Step becomes 2 to 8 nekomata steps that share its length. nekomata counts 6 of its own ticks in every nekomata step, whatever the tempo, where a Step lasts Speed Ticks.
+One step of a nekomata phrase. Each Step of ours becomes one nekomata step, written at the steps per beat its Speed needs, so it lasts as long as the Step. In a split Phrase, each Step becomes several nekomata steps that share its length. nekomata counts 6 of its own ticks in every nekomata step, whatever the tempo, where a Step lasts Speed Ticks.
 _Avoid_: Step (that is ours), row
 
 **Split Phrase**:
-A Phrase that Nekomata Export writes with several nekomata steps per Step, the same number for every Step, because it holds a fade. It lasts as long as before, but its step numbers differ from the tracker's.
+A Phrase that Nekomata Export writes with several nekomata steps per Step, the same number for every Step, because it holds a fade, or an arpeggio that one `ARP` can't play exactly. It lasts as long as before, but its step numbers differ from the tracker's.
 _Avoid_: Subdivided Phrase, fine Phrase
 
 **Filtered Instrument**:
@@ -254,7 +254,7 @@ The Export of each Tune and each Loose Phrase into its own audio file, sounding 
 _Avoid_: Render, bounce, Ogg Export
 
 **Loss**:
-Something a Picotron Export, a C64 Export or a Nekomata Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. A Nekomata Export carries over Custom Instruments and every filter but REVERB. Its Losses are: a Phrase's REVERB; a slide into a note on an SFX Instrument; a Tune listed under a suffixed name because its Tune name is taken; and a looping Loose Phrase that replays its lead-in on every repeat. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
+Something a Picotron Export, a C64 Export or a Nekomata Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. A Nekomata Export carries over Custom Instruments and every filter but REVERB. Its Losses are: a Phrase's REVERB; a slide into a note on an SFX Instrument; a Tune listed under a suffixed name because its Tune name is taken; an arpeggio above Speed 32 whose Phrase loop starts out of `HOP`'s reach; and a looping Loose Phrase that replays its lead-in on every repeat. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
 _Avoid_: Error, failure (those stop an Export)
 
 **Target Cart**:

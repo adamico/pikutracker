@@ -1,24 +1,18 @@
+use super::arpeggio::{self, ArpeggioNote, ArpeggioRun, ArpeggioStart, ArpeggioStep};
 use super::instruments::is_custom;
-use super::split::Split;
-use crate::project::{ARPEGGIO_GROUP, Phrase, SEMITONES_PER_OCTAVE, Step, arpeggio_group_start};
+use super::split::{LARGEST_DIGIT, Split};
+use crate::project::{Phrase, SEMITONES_PER_OCTAVE, Step};
 use crate::synth::{
     FX_DROP, FX_SLIDE, FX_VIBRATO, VIBRATO_SEMITONES, VIBRATO_STEPS, VIBRATO_TICKS_PER_STEP,
-    arpeggio_ticks_per_pitch,
 };
+use std::collections::BTreeMap;
 
-const LARGEST_DIGIT: u8 = 0xF;
 const BEND_UNITS_PER_SEMITONE: i32 = 16;
 const VIBRATO_DEPTH_UNITS_PER_SEMITONE: f32 = 8.0;
 const VIBRATO_CYCLE_UNITS: f64 = 64.0;
 const ARPEGGIO_UP_AND_DOWN: u8 = 2;
-const UNHEARD_VIBRATO_RATE_ERROR: f64 = 1.0 / 12.0;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct ArpeggioStart {
-    pub(super) pitch: u8,
-    arp: u8,
-    ticks_per_pitch: usize,
-}
+const UNHEARD_RATE_ERROR: f64 = 1.0 / 12.0;
+pub(super) const LOST: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Effect {
@@ -28,6 +22,7 @@ pub(super) enum Effect {
     Drop,
     StartsArpeggio(ArpeggioStart),
     ArpeggioGoesOn,
+    ArpeggioNotes { starts_run: bool },
 }
 
 impl Effect {
@@ -36,8 +31,18 @@ impl Effect {
             Self::Vibrato => matches!(next, Self::Vibrato),
             Self::Drop => false,
             Self::StartsArpeggio(_) | Self::ArpeggioGoesOn => matches!(next, Self::ArpeggioGoesOn),
-            Self::Plain | Self::Glide => !matches!(next, Self::StartsArpeggio(_)),
+            Self::ArpeggioNotes { .. } => matches!(next, Self::ArpeggioNotes { starts_run: false }),
+            Self::Plain | Self::Glide => {
+                !matches!(next, Self::StartsArpeggio(_) | Self::ArpeggioNotes { .. })
+            }
         }
+    }
+
+    pub(super) const fn goes_on_with_an_arpeggio(self) -> bool {
+        matches!(
+            self,
+            Self::ArpeggioGoesOn | Self::ArpeggioNotes { starts_run: false }
+        )
     }
 
     pub(super) fn note_commands(self, split: Split) -> [Option<String>; 2] {
@@ -58,23 +63,18 @@ impl Effect {
         match self {
             Self::Vibrato => Some(vibrato(split)),
             Self::Drop => Some(drop(split)),
-            Self::Plain | Self::Glide | Self::StartsArpeggio(_) | Self::ArpeggioGoesOn => None,
+            Self::Plain
+            | Self::Glide
+            | Self::StartsArpeggio(_)
+            | Self::ArpeggioGoesOn
+            | Self::ArpeggioNotes { .. } => None,
         }
     }
 
     pub(super) fn timing_error(self, split: Split) -> f64 {
         match self {
-            Self::Vibrato => {
-                let error = digit_error(vibrato_rate(split));
-                if error > UNHEARD_VIBRATO_RATE_ERROR {
-                    error
-                } else {
-                    0.0
-                }
-            }
-            Self::StartsArpeggio(start) => {
-                digit_error(split.nekomata_ticks(start.ticks_per_pitch as f64))
-            }
+            Self::Vibrato => heard_error(digit(vibrato_rate(split)), vibrato_rate(split)),
+            Self::Drop => heard_error(drop_bend(split).round(), drop_bend(split)),
             _ => 0.0,
         }
     }
@@ -84,18 +84,26 @@ fn glide(split: Split) -> String {
     format!("PSL{:02X}", split.nekomata_ticks_per_step())
 }
 
-fn drop(split: Split) -> String {
+fn drop_bend(split: Split) -> f64 {
     let ticks_to_halfway = f64::from(split.nekomata_ticks_per_step()) / 2.0;
-    let bend = -f64::from(SEMITONES_PER_OCTAVE * BEND_UNITS_PER_SEMITONE) / ticks_to_halfway;
-    format!("PBN{:02X}", bend.round() as i8 as u8)
+    -f64::from(SEMITONES_PER_OCTAVE * BEND_UNITS_PER_SEMITONE) / ticks_to_halfway
+}
+
+fn drop(split: Split) -> String {
+    format!("PBN{:02X}", drop_bend(split).round() as i8 as u8)
 }
 
 fn digit(value: f64) -> u8 {
     value.round().clamp(1.0, f64::from(LARGEST_DIGIT)) as u8
 }
 
-fn digit_error(wanted: f64) -> f64 {
-    (f64::from(digit(wanted)) / wanted - 1.0).abs()
+fn heard_error(written: impl Into<f64>, wanted: f64) -> f64 {
+    let error = (written.into() / wanted - 1.0).abs();
+    if error > UNHEARD_RATE_ERROR {
+        error
+    } else {
+        0.0
+    }
 }
 
 fn vibrato_rate(split: Split) -> f64 {
@@ -110,103 +118,64 @@ fn vibrato(split: Split) -> String {
     format!("PVB{rate:X}{depth:X}")
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct ArpeggioKey {
-    effect: u8,
-    instrument: u8,
-    cycle: [u8; ARPEGGIO_GROUP],
-}
-
-fn arpeggio_key(phrase: &Phrase, index: usize) -> Option<ArpeggioKey> {
-    let step = phrase.step(index);
-    let group = arpeggio_group_start(index);
-    step.plays_arpeggio().then(|| ArpeggioKey {
-        effect: step.effect(),
-        instrument: step.instrument(),
-        cycle: std::array::from_fn(|offset| phrase.step(group + offset).pitch()),
-    })
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Verdict {
-    Fits,
-    Holds,
-    Lost,
-}
-
-fn arpeggio_start(phrase: &Phrase, index: usize, key: ArpeggioKey) -> Option<ArpeggioStart> {
-    let speed = usize::from(phrase.speed().max(1));
-    let ticks_per_pitch = arpeggio_ticks_per_pitch(key.effect, i32::from(phrase.speed()).max(1));
-    let phase = index * speed / ticks_per_pitch;
-    let heard: [u8; ARPEGGIO_GROUP] =
-        std::array::from_fn(|offset| key.cycle[(phase + offset) % ARPEGGIO_GROUP]);
-    let [base, up, top, back] = heard;
-    let above = |pitch: u8| {
-        pitch
-            .checked_sub(base)
-            .filter(|&interval| interval <= LARGEST_DIGIT)
-    };
-    if back != heard[1] {
-        return None;
-    }
-    let (up, top) = (above(up)?, above(top)?);
-    Some(ArpeggioStart {
-        pitch: base,
-        arp: (up << 4) | top,
-        ticks_per_pitch,
-    })
-}
-
-fn verdict(start: Option<ArpeggioStart>, key: ArpeggioKey) -> Verdict {
-    if key.cycle.iter().all(|&pitch| pitch == key.cycle[0]) {
-        Verdict::Holds
-    } else if start.is_some() {
-        Verdict::Fits
-    } else {
-        Verdict::Lost
-    }
-}
-
-struct Planned {
+pub(super) struct Plan {
     effects: Vec<Effect>,
-    lost_arpeggios: Vec<usize>,
+    arpeggio_steps: BTreeMap<usize, ArpeggioStep>,
+    pub(super) lost_arpeggios: Vec<usize>,
+    pub(super) timing_error: f64,
 }
 
-fn plan(phrase: &Phrase, length: usize) -> Planned {
-    let mut effects = Vec::with_capacity(length);
-    let mut lost_arpeggios = Vec::new();
-    let mut run: Option<(ArpeggioKey, Verdict)> = None;
-    for index in 0..length {
-        let step = phrase.step(index);
-        let key = arpeggio_key(phrase, index);
-        let effect = match key {
-            Some(key) => match run.filter(|&(running, _)| running == key) {
-                Some((_, Verdict::Fits)) => Effect::ArpeggioGoesOn,
-                Some(_) => Effect::Plain,
-                None => {
-                    let start = arpeggio_start(phrase, index, key);
-                    let verdict = verdict(start, key);
-                    run = Some((key, verdict));
-                    match (verdict, start) {
-                        (Verdict::Fits, Some(start)) => Effect::StartsArpeggio(start),
-                        (Verdict::Lost, _) => {
-                            lost_arpeggios.push(index);
-                            Effect::Plain
-                        }
-                        _ => Effect::Plain,
-                    }
-                }
-            },
-            None => single_step_effect(step),
+impl Plan {
+    pub(super) fn of(phrase: &Phrase, split: Split) -> Self {
+        let mut plan = Self {
+            effects: (0..phrase.length())
+                .map(|index| single_step_effect(phrase.step(index)))
+                .collect(),
+            arpeggio_steps: BTreeMap::new(),
+            lost_arpeggios: Vec::new(),
+            timing_error: 0.0,
         };
-        if key.is_none() {
-            run = None;
+        for run in arpeggio::runs(phrase) {
+            plan.add_arpeggio(phrase, split, &run);
         }
-        effects.push(effect);
+        let errors = plan.effects.iter().map(|effect| effect.timing_error(split));
+        plan.timing_error = errors.fold(plan.timing_error, f64::max);
+        plan
     }
-    Planned {
-        effects,
-        lost_arpeggios,
+
+    fn add_arpeggio(&mut self, phrase: &Phrase, split: Split, run: &ArpeggioRun) {
+        if run.holds_one_pitch() {
+            return;
+        }
+        if let Some(start) = run.one_arp(split) {
+            self.effects[run.steps.clone()].fill(Effect::ArpeggioGoesOn);
+            self.effects[run.steps.start] = Effect::StartsArpeggio(start);
+            return;
+        }
+        let Some(steps) = run.notes(phrase, split) else {
+            self.lost_arpeggios.push(run.steps.start);
+            self.timing_error = self.timing_error.max(LOST);
+            return;
+        };
+        self.timing_error = self.timing_error.max(run.timing_error(&steps));
+        for (index, step) in run.steps.clone().zip(steps) {
+            self.effects[index] = Effect::ArpeggioNotes {
+                starts_run: step.starts_run,
+            };
+            self.arpeggio_steps.insert(index, step);
+        }
+    }
+
+    pub(super) fn effects(&self) -> impl Iterator<Item = Effect> + '_ {
+        self.effects.iter().copied()
+    }
+
+    pub(super) fn arpeggio_note(&self, index: usize, part: usize) -> Option<ArpeggioNote> {
+        self.arpeggio_steps.get(&index)?.note_in(part)
+    }
+
+    pub(super) fn writes_arpeggio_notes(&self) -> bool {
+        !self.arpeggio_steps.is_empty()
     }
 }
 
@@ -217,31 +186,4 @@ fn single_step_effect(step: Step) -> Effect {
         FX_DROP if !is_custom(step.instrument()) => Effect::Drop,
         _ => Effect::Plain,
     }
-}
-
-pub(super) fn effects(phrase: &Phrase) -> Vec<Effect> {
-    plan(phrase, phrase.length()).effects
-}
-
-pub(super) fn lost_arpeggios(phrase: &Phrase) -> Vec<usize> {
-    plan(phrase, phrase.length()).lost_arpeggios
-}
-
-pub(super) fn arpeggio_lost_on_repeats(phrase: &Phrase) -> Option<usize> {
-    let repeats = phrase.phrase_loop()?;
-    let effects = plan(phrase, repeats.end).effects;
-    let carried_over = effects[repeats.clone()]
-        .iter()
-        .all(|&effect| effect == Effect::ArpeggioGoesOn);
-    let key = arpeggio_key(phrase, repeats.start)?;
-    let in_phase = carried_over && repeats_in_phase(phrase, key, repeats.len());
-    (effects[repeats.start] == Effect::ArpeggioGoesOn && !in_phase).then_some(repeats.start)
-}
-
-fn repeats_in_phase(phrase: &Phrase, key: ArpeggioKey, loop_steps: usize) -> bool {
-    let speed = usize::from(phrase.speed().max(1));
-    let ticks_per_pitch = arpeggio_ticks_per_pitch(key.effect, i32::from(phrase.speed()).max(1));
-    let nekomata_ticks_per_pitch = Split::of(phrase).nekomata_ticks(ticks_per_pitch as f64);
-    let exact_rate = digit_error(nekomata_ticks_per_pitch) == 0.0;
-    exact_rate && (loop_steps * speed).is_multiple_of(ARPEGGIO_GROUP * ticks_per_pitch)
 }

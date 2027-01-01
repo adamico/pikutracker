@@ -26,16 +26,20 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 
 **Steps split only where they must.** A Step stays one nekomata step, unless its Phrase holds a fade or an arpeggio that one `ARP` can't play. That Phrase is written with several nekomata steps per Step, at a faster `steps_per_beat`: a fade is a run of ties at changing volumes, and an arpeggio is a run of notes joined by `PSL01`, which moves the pitch without a new attack. Its Phrase loop and any cut are counted in the smaller steps.
 
-- The split is at most 8, and never more than the Phrase's Speed, so no nekomata step is shorter than a Tick. The last Step a loop can start on is 31, so its `HOP` target is at most 248, and `HOP` reaches 254. Measured on fades at Speeds 24 and 32, the level strayed by 0.5 dB with 8 and by 2 to 3 dB with 4.
+- The split is at most 8 for a fade, and never more than the Phrase's Speed, so no nekomata step is shorter than a Tick. The last Step a loop can start on is 31, so its `HOP` target is at most 248, and `HOP` reaches 254. Measured on fades at Speeds 24 and 32, the level strayed by 0.5 dB with 8 and by 2 to 3 dB with 4.
 - A fade's nekomata step has the mean volume the tracker reaches in it. At Speed 1 a fade has one volume, so its Phrase isn't split.
-- `PVB` and `ARC` rates are single digits, so some splits would change the speed of a vibrato or an arpeggio. The Export takes the split with the least timing error, and the largest of those that are equal. A vibrato within a twelfth of its rate counts as exact. So a Phrase at Speed 16 is split in 8, but in 5 when it also holds a vibrato. At Speed 2, a fade beside a vibrato or a slow arpeggio isn't split, and is written at the volume it reaches halfway.
+- `PVB` and `ARC` rates are single digits, so some splits would change the speed of a vibrato or an arpeggio. The Export takes the split with the least timing error, and the largest of those that are equal. A vibrato within a twelfth of its rate counts as exact. So a Phrase at Speed 16 is split in 8, but in 5 when it also holds a vibrato. At Speed 2, a fade beside a vibrato is split in 2 although the vibrato is then half as fast again: that measured 1.1 dB, against 1.6 dB with the fade at one volume.
+- One `ARP` plays an arpeggio exactly when it holds the pitches, a whole number of nekomata ticks from 1 to 15 fits the Ticks per pitch, and every repeat of the Phrase loop starts in phase. At Speed 8 or 16 a fast arpeggio needs 1.5 nekomata ticks per pitch, so its Phrase is split in 2, where `ARP` takes 3. Rounding to 2 measured 3.8 dB at Speed 16, against 0.3 dB.
+- Any other arpeggio is written as notes. Each change of pitch is a `PSL01` note, with a `DEL` when it falls inside a nekomata step, and the Phrase loop's first Step always names its pitch. A change within a quarter of a Tick counts as exact. Without a fade, the Phrase gets the smallest split that is exact. Measured at Speeds 11 to 64: 0.4 dB, against 6 dB for plain notes.
+- A nekomata step holds one change of pitch, so an arpeggio above Speed 32 can need a split of more than 8. It gets one unless the loop's `HOP` target would pass 254, a cut copy's name would pass 999 steps, or a slide would pass `PSLFF`. Then the arpeggio is a Loss, and its Steps play at their own pitches.
 - A cut copy of a split Phrase is named by its whole nekomata steps, as in `p0a_c76`. It then hops to the next nekomata step, which the row's end cuts, so it plays up to the row's last Tick without making the row longer. Other cut copies still end in silence, as ADR 0041 says.
 - A tie that starts the Phrase loop of a split Phrase names its volume, since a fade may end the loop.
 
-**Losses.** These are no longer Losses: Custom Instrument stand-ins, NOIZ, BUZZ, DETUNE, DAMPEN, and arpeggios. These are:
+**Losses.** These are no longer Losses: Custom Instrument stand-ins, NOIZ, BUZZ, DETUNE, DAMPEN, and arpeggios, except the few below. These are:
 
 - REVERB. nekomata's delay comes close, but it is set once for the whole game in `sends.lua`, which belongs to the game. The Export never writes that file.
 - A slide into a note on an SFX Instrument. nekomata glides on the voice already playing and doesn't start the new note's slice, so the note can be silent. It is written as a new note at its own pitch.
+- An arpeggio above Speed 32 that would need too large a split, as above.
 - Suffixed Tunes and looping Loose Phrases that replay their lead-in, as before.
 
 **Files.** Samples go in the game's `sfx/` folder with the Project's prefix and, like songs, are rewritten by every Export. Instrument files are still written only when missing, so edits made in nekomata survive. There is no migration: instrument files from earlier Exports keep their Plaits sound until they are deleted.
@@ -63,5 +67,5 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 
 - A note added in nekomata on a sliced instrument is silent if its pitch is outside the range the Project played.
 - A sliced sample grows with its longest note: about 1 MB at a quarter of a second.
-- Phrases that hold a fade or a 4-note arpeggio no longer have the tracker's step numbers.
+- Phrases that hold a fade, or an arpeggio one `ARP` can't play exactly, no longer have the tracker's step numbers.
 - Not measured yet: a slide written as a new note, DAMPEN and DETUNE on Custom Instruments, and arpeggios on SFX Instruments. Any that can't be carried over becomes a Loss.

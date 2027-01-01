@@ -7,6 +7,7 @@ Each release has a `## X.Y.Z` section. The release workflow uses that section as
 - Nekomata Export plays PICO-8's own waves for every Built-in Instrument except noise, from samples it writes to the game's `sfx/` folder. Exported songs now need nekomata 4.0 or later. Instrument files from earlier Exports keep their old sound: delete them from the game's `instruments/` folder, then export again.
 - Nekomata Export carries over BUZZ, DETUNE and DAMPEN. Phrases that play one Instrument with different filters each get their own instrument file, such as `song_saw_buzz`.
 - Nekomata Export plays fades in and out across the Step. A Phrase with a fade gets several nekomata steps per Step.
+- Nekomata Export plays every arpeggio at its own pitches and rate, on every repeat of a Phrase loop. A Phrase with an arpeggio that one nekomata command can't play exactly gets several nekomata steps per Step.
 
 ## 0.2.0
 
