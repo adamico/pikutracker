@@ -1,6 +1,7 @@
-use super::effects::{arpeggio_lost_on_repeats, lost_arpeggios};
+use super::effects::Plan;
 use super::instruments::{is_custom, stand_in};
 use super::played::{PlayedEntry, played_entries};
+use super::split::Split;
 use super::tune_list::ListedTune;
 use crate::export::first_in_song_order;
 use crate::picotron_export::{BUILT_IN_INSTRUMENTS, LossPlace, filter_names};
@@ -21,11 +22,6 @@ pub enum NekomataLoss {
         stand_in: u8,
     },
     Arpeggio {
-        phrase: PhraseId,
-        step: usize,
-        first_play: LossPlace,
-    },
-    ArpeggioOnRepeats {
         phrase: PhraseId,
         step: usize,
         first_play: LossPlace,
@@ -51,11 +47,6 @@ impl fmt::Display for NekomataLoss {
             Self::Arpeggio { phrase, step, .. } => write!(
                 formatter,
                 "PHRASE {:02X} STEP {step:02X} LOSES ITS ARPEGGIO",
-                phrase.number()
-            ),
-            Self::ArpeggioOnRepeats { phrase, step, .. } => write!(
-                formatter,
-                "PHRASE {:02X} STEP {step:02X} LOSES ITS ARPEGGIO ON REPEATS",
                 phrase.number()
             ),
             Self::LeadInReplayed { phrase, .. } => write!(
@@ -112,21 +103,16 @@ fn phrase_losses(
             filter,
             first_play: at_step(0),
         });
-    let arpeggios = lost_arpeggios(project.phrase(phrase))
+    let played = project.phrase(phrase);
+    let arpeggios = Plan::of(played, Split::of(played))
+        .lost_arpeggios
         .into_iter()
         .map(|step| NekomataLoss::Arpeggio {
             phrase,
             step,
             first_play: at_step(step),
         });
-    let repeats = arpeggio_lost_on_repeats(project.phrase(phrase)).map(|step| {
-        NekomataLoss::ArpeggioOnRepeats {
-            phrase,
-            step,
-            first_play: at_step(step),
-        }
-    });
-    filters.chain(arpeggios).chain(repeats).collect()
+    filters.chain(arpeggios).collect()
 }
 
 pub(super) fn song_losses(project: &Project, tunes: &[Tune]) -> Vec<NekomataLoss> {

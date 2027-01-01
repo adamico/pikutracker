@@ -130,9 +130,9 @@ Nekomata Export writes songs for the nekomata game engine into a nekomata projec
 
 The songs need nekomata 4.0 or later.
 
-It writes the Song as one nekomata song, with a list of the row each Tune starts at, and each Phrase that no Chain uses as a song of its own. Notes, volumes, Speeds, transposes, loops and Stops carry over, and so do slides, vibrato, drops, fades and most arpeggios.
+It writes the Song as one nekomata song, with a list of the row each Tune starts at, and each Phrase that no Chain uses as a song of its own. Notes, volumes, Speeds, transposes, loops and Stops carry over, and so do slides, vibrato, drops, fades and arpeggios.
 
-Each Step becomes one nekomata step. A Phrase with a fade gets up to 8 nekomata steps per Step, so that the volume can change across the Step. It lasts as long as before, but its step numbers differ from the tracker's.
+Each Step becomes one nekomata step. A Phrase with a fade gets up to 8 nekomata steps per Step, so that the volume can change across the Step. A Phrase with an arpeggio that nekomata can't play exactly as one command also gets several. It lasts as long as before, but its step numbers differ from the tracker's.
 
 Each Built-in Instrument plays a sample of PICO-8's own wave, at the level it has in the tracker. Noise uses one of nekomata's synth models instead, so it sounds different. The samples go in the game's `sfx/` folder, and every Export rewrites them. The instrument files go in `instruments/` and are written only when missing, so your changes to them are kept. Delete an instrument file to get the exported one back.
 
@@ -140,12 +140,11 @@ These are lost or changed:
 
 - A Custom Instrument plays the Built-in Instrument closest to it.
 - Filters are dropped.
-- At Speed 2, a fade plays at one volume when its Phrase also holds a vibrato or a slow arpeggio.
-- An arpeggio that nekomata can't play as one command is dropped.
+- At Speeds above 32, an arpeggio is dropped when its Phrase loop starts too late for nekomata to jump to.
 - A looping Phrase that no Chain uses plays its lead-in again on every repeat.
 - A Tune whose name is already taken is listed under a name with a number added.
 
-The Log lists what each Export lost, except these fades.
+The Log lists what each Export lost.
 
 ## Default shortcuts
 

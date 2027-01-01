@@ -1,10 +1,16 @@
-use super::effects;
+use super::effects::{self, Plan};
 use super::fade::Fade;
+use super::names::MOST_STEPS_IN_A_CUT_NAME;
+use super::steps::HOP_STOP;
 use crate::project::Phrase;
+use crate::synth::FX_SLIDE;
+use std::cmp::Ordering;
 
 const NEKOMATA_TICKS_PER_NEKOMATA_STEP: u32 = 6;
 const MOST_PARTS: u8 = 8;
 const UNSPLIT: u8 = 1;
+const LONGEST_GLIDE: usize = 0xFF;
+pub(super) const LARGEST_DIGIT: u8 = 0xF;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Split {
@@ -14,27 +20,66 @@ pub(super) struct Split {
 
 impl Split {
     pub(super) fn of(phrase: &Phrase) -> Self {
-        let speed = phrase.speed().max(1);
-        let most_parts = if needs_split(phrase) {
-            MOST_PARTS.min(speed)
+        let unsplit = Self {
+            speed: phrase.speed(),
+            parts: UNSPLIT,
+        };
+        let unsplit_plan = Plan::of(phrase, unsplit);
+        let plays_arpeggio_notes =
+            unsplit_plan.writes_arpeggio_notes() || !unsplit_plan.lost_arpeggios.is_empty();
+        let fades = holds_a_fade(phrase);
+        if !fades && !plays_arpeggio_notes {
+            return unsplit;
+        }
+        let few_parts = UNSPLIT..=MOST_PARTS.min(phrase.speed());
+        let many_parts = MOST_PARTS + 1..=if plays_arpeggio_notes {
+            most_parts_for_an_arpeggio(phrase)
         } else {
-            UNSPLIT
+            MOST_PARTS
         };
-        let effects = effects::effects(phrase);
-        let timing_error = |split: Self| {
-            effects
-                .iter()
-                .map(|effect| effect.timing_error(split))
-                .fold(0.0, f64::max)
+        let preferred: Vec<u8> = if fades {
+            few_parts.rev().chain(many_parts).collect()
+        } else {
+            few_parts.chain(many_parts).collect()
         };
-        (UNSPLIT..=most_parts)
-            .rev()
-            .map(|parts| Self { speed, parts })
-            .min_by(|&left, &right| timing_error(left).total_cmp(&timing_error(right)))
-            .unwrap_or(Self {
-                speed,
-                parts: UNSPLIT,
-            })
+        preferred
+            .into_iter()
+            .map(|parts| Self { parts, ..unsplit })
+            .map(|split| (split, split.misfit(phrase, fades)))
+            .min_by(|(_, left), (_, right)| left.partial_cmp(right).unwrap_or(Ordering::Equal))
+            .map_or(unsplit, |(split, _)| split)
+    }
+
+    fn misfit(self, phrase: &Phrase, fades: bool) -> (f64, bool) {
+        let plan = Plan::of(phrase, self);
+        let flat_fade = if fades && !self.is_split() && self.speed > 1 {
+            effects::LOST
+        } else {
+            0.0
+        };
+        (
+            plan.timing_error.max(flat_fade),
+            fades && plan.writes_arpeggio_notes(),
+        )
+    }
+
+    pub(super) fn holds_exact_digit(self, ticks: usize) -> bool {
+        let nekomata_ticks = self.nekomata_ticks(ticks as f64);
+        nekomata_ticks.fract() == 0.0 && (1.0..=f64::from(LARGEST_DIGIT)).contains(&nekomata_ticks)
+    }
+
+    pub(super) fn part_and_delay(self, ticks: usize) -> (usize, u32) {
+        let nekomata_ticks = self.nekomata_ticks(ticks as f64).round() as u32;
+        (
+            (nekomata_ticks / NEKOMATA_TICKS_PER_NEKOMATA_STEP) as usize,
+            nekomata_ticks % NEKOMATA_TICKS_PER_NEKOMATA_STEP,
+        )
+    }
+
+    pub(super) fn ticks_before(self, part: usize, delay: u32) -> f64 {
+        let nekomata_ticks = part as u32 * NEKOMATA_TICKS_PER_NEKOMATA_STEP + delay;
+        f64::from(nekomata_ticks) * f64::from(self.speed)
+            / f64::from(self.nekomata_ticks_per_step())
     }
 
     pub(super) const fn is_split(self) -> bool {
@@ -68,8 +113,22 @@ impl Split {
     }
 }
 
-fn needs_split(phrase: &Phrase) -> bool {
-    holds_a_fade(phrase)
+fn most_parts_for_an_arpeggio(phrase: &Phrase) -> u8 {
+    let for_the_loop = phrase.phrase_loop().map_or(usize::MAX, |repeats| {
+        let for_the_hop = (HOP_STOP - 1) / repeats.start.max(1);
+        for_the_hop.min(MOST_STEPS_IN_A_CUT_NAME / repeats.end)
+    });
+    let slides = (0..phrase.length())
+        .map(|index| phrase.step(index))
+        .any(|step| !step.is_silent() && step.effect() == FX_SLIDE);
+    let for_a_slide = if slides {
+        LONGEST_GLIDE / NEKOMATA_TICKS_PER_NEKOMATA_STEP as usize
+    } else {
+        usize::MAX
+    };
+    for_the_loop
+        .min(for_a_slide)
+        .min(usize::from(phrase.speed())) as u8
 }
 
 fn holds_a_fade(phrase: &Phrase) -> bool {
