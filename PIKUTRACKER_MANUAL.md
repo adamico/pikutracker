@@ -136,12 +136,15 @@ Each Step becomes one nekomata step. A Phrase with a fade gets up to 8 nekomata 
 
 Each Built-in Instrument plays a sample of PICO-8's own wave, at the level it has in the tracker. Noise gets brighter and louder with pitch, as it does in the tracker, so its Steps have lower volumes at low pitches. A Phrase that plays noise is written once for each transpose it is played at, because its volumes differ. The samples go in the game's `sfx/` folder, and every Export rewrites them. The instrument files go in `instruments/` and are written only when missing, so your changes to them are kept. Delete an instrument file to get the exported one back.
 
+An SFX Instrument plays its own notes, Speed, effects, loop and filters, at the same speed on every pitch. Its sample holds one recording for each pitch, from the lowest to the highest your Project plays on it, each as long as the longest note needs. In nekomata, a note outside that range is silent. So is a longer note once its recording ends. Long notes on a looping SFX Instrument make a big sample: about 4 MB for each second of the longest note.
+
 BUZZ, DETUNE and DAMPEN carry over. An Instrument gets one instrument file for each combination of these filters that Phrases play it with, such as `song_saw.lua` and `song_saw_buzz.lua`. A filter that doesn't change the Instrument's sound adds no file.
 
 These are lost or changed:
 
-- A Custom Instrument plays the Built-in Instrument closest to it.
-- NOIZ and REVERB are dropped. You can add reverb or delay in nekomata.
+- A Waveform Instrument plays the Built-in Instrument closest to it.
+- NOIZ and REVERB are dropped from a Phrase, and REVERB from a Custom Instrument. You can add reverb or delay in nekomata.
+- A note on an SFX Instrument is silent when its transpose takes it above D#7 or below C0 in nekomata.
 - At Speeds above 32, an arpeggio is dropped when its Phrase loop starts too late for nekomata to jump to.
 - A looping Phrase that no Chain uses plays its lead-in again on every repeat.
 - A Tune whose name is already taken is listed under a name with a number added.

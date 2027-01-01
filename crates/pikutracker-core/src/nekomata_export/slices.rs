@@ -1,0 +1,132 @@
+use super::filtered_instrument::FilteredInstrument;
+use super::held_notes::HeldNotes;
+use super::played::played_entries;
+use super::wav::mono_wav;
+use crate::project::{Phrase, Project, Tune};
+use crate::synth::{CROSSFADE_LENGTH, SAMPLE_RATE, SAMPLES_PER_TICK};
+use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
+
+pub(super) const SLICES: u8 = 88;
+const SLICE_OF_PITCH_0: i16 = 24;
+const SLICED_PITCHES: RangeInclusive<i16> =
+    -SLICE_OF_PITCH_0..=SLICES as i16 - 1 - SLICE_OF_PITCH_0;
+const LAST_CUE: f64 = 255.0;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct FilledSlices {
+    pitches: Option<RangeInclusive<i16>>,
+    longest_ticks: u32,
+}
+
+impl FilledSlices {
+    fn fill(&mut self, pitch: i16) {
+        let (lowest, highest) = self
+            .pitches
+            .as_ref()
+            .map_or((pitch, pitch), |filled| (*filled.start(), *filled.end()));
+        self.pitches = Some(lowest.min(pitch)..=highest.max(pitch));
+    }
+
+    fn samples_per_slice(&self) -> usize {
+        self.longest_ticks as usize * SAMPLES_PER_TICK as usize + CROSSFADE_LENGTH
+    }
+
+    pub(super) fn cue_after(&self, ticks: u32) -> String {
+        let samples = f64::from(ticks) * f64::from(SAMPLES_PER_TICK);
+        let cue = (samples / self.samples_per_slice() as f64 * LAST_CUE).round() as u8;
+        format!("STA{cue:02X}")
+    }
+
+    pub(super) fn sample(&self, play: impl Fn(i16, usize) -> Vec<f32>) -> Vec<u8> {
+        let length = self.samples_per_slice();
+        let samples: Vec<f32> = SLICED_PITCHES
+            .flat_map(|pitch| {
+                let is_filled = self
+                    .pitches
+                    .as_ref()
+                    .is_some_and(|filled| filled.contains(&pitch));
+                if is_filled {
+                    play(pitch, length)
+                } else {
+                    vec![0.0; length]
+                }
+            })
+            .collect();
+        mono_wav(SAMPLE_RATE, &samples)
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct Slices {
+    filled: BTreeMap<FilteredInstrument, FilledSlices>,
+}
+
+impl Slices {
+    pub(super) fn of(project: &Project, tunes: &[Tune]) -> Self {
+        let mut slices = Self::default();
+        for played in played_entries(project, tunes) {
+            let phrase = project.phrase(played.phrase);
+            slices.add(project, phrase, played.transpose, played.row_ticks);
+        }
+        for phrase in project.loose_phrases() {
+            let phrase = project.phrase(phrase);
+            slices.add(project, phrase, 0, phrase.ticks());
+        }
+        slices
+    }
+
+    fn add(&mut self, project: &Project, phrase: &Phrase, transpose: i8, ticks: u32) {
+        for note in HeldNotes::of(project, phrase)
+            .into_notes()
+            .into_iter()
+            .filter(|note| note.starts_before(phrase, ticks))
+        {
+            let filled = self.filled.entry(note.sampled).or_default();
+            let mut is_heard = false;
+            for pitch in transposed_pitches(&note.pitches(phrase), transpose)
+                .filter(|pitch| SLICED_PITCHES.contains(pitch))
+            {
+                is_heard = true;
+                filled.fill(pitch);
+            }
+            if is_heard {
+                filled.longest_ticks = filled.longest_ticks.max(note.heard_ticks(phrase, ticks));
+            }
+        }
+    }
+
+    pub(super) fn filled_for(&self, sampled: FilteredInstrument) -> FilledSlices {
+        self.filled.get(&sampled).cloned().unwrap_or_default()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct SlicedProject<'a> {
+    pub(super) project: &'a Project,
+    pub(super) slices: &'a Slices,
+}
+
+fn transposed_pitches(pitches: &[u8], transpose: i8) -> impl Iterator<Item = i16> + '_ {
+    pitches
+        .iter()
+        .map(move |&pitch| i16::from(pitch) + i16::from(transpose))
+}
+
+pub(super) fn steps_past_the_slices(
+    project: &Project,
+    phrase: &Phrase,
+    transpose: i8,
+    ticks: u32,
+) -> Vec<usize> {
+    HeldNotes::of(project, phrase)
+        .into_notes()
+        .into_iter()
+        .filter(|note| note.starts_before(phrase, ticks))
+        .filter(|note| {
+            transposed_pitches(&note.pitches(phrase), transpose)
+                .any(|pitch| !SLICED_PITCHES.contains(&pitch))
+        })
+        .map(|note| note.steps.start)
+        .collect()
+}

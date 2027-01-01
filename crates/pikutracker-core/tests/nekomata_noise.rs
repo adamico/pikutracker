@@ -6,9 +6,7 @@ use nekomata_support::instrument::NekomataInstrument;
 use nekomata_support::song::{NekomataSong, PlayedStep, TimedStep};
 use nekomata_support::{Disk, exported, in_game};
 use picotron_support::{note, project_playing};
-use pikutracker_core::project::{
-    ChainEntry, ChainId, CustomInstrument, InstrumentSound, PhraseId, Project, SfxInstrument, Step,
-};
+use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, Step};
 use pikutracker_core::synth::{NOTES, Note, SAMPLE_RATE, SAMPLES_PER_TICK, Sound, Voice};
 use support::wav::Recording;
 
@@ -18,7 +16,6 @@ const HIGHEST_PITCH: u8 = 63;
 const LOUDEST: u8 = 7;
 const SAW: u8 = 2;
 const NOISE: u8 = 6;
-const FIRST_CUSTOM: u8 = 8;
 const SLIDE: u8 = 1;
 const VIBRATO: u8 = 2;
 const DROP: u8 = 3;
@@ -351,29 +348,6 @@ fn a_noise_drop_gets_quieter_by_as_much_as_the_trackers() {
             "pitch {pitch}: {heard} against {expected} dB"
         );
     }
-}
-
-#[test]
-fn an_sfx_instrument_that_starts_with_noise_plays_the_noise_sample() {
-    let mut project = playing(&[note(36, FIRST_CUSTOM, 5)]);
-    project.set_custom_instrument(
-        FIRST_CUSTOM,
-        Some(CustomInstrument {
-            name: None,
-            sound: InstrumentSound::Sfx(SfxInstrument {
-                steps: vec![note(24, NOISE, 5)],
-                ..SfxInstrument::default()
-            }),
-        }),
-    );
-
-    let disk = exported(&project);
-
-    let instrument = disk.instrument(&in_game("instruments/song_inst8.lua"));
-    assert_eq!(instrument.only_sample().name, "song_noise");
-    assert_eq!(disk.written_in("sfx"), ["song_noise.wav"]);
-    let noise = exported(&playing(&[note(36, NOISE, 5)]));
-    assert_eq!(sounding(&disk, 0)[0].volume, sounding(&noise, 0)[0].volume);
 }
 
 fn noise_arpeggio(effect: u8, pitches: [u8; 4]) -> Vec<Step> {

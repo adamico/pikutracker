@@ -7,20 +7,17 @@ use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export
 use picotron_support::{note, project_playing};
 use pikutracker_core::app::{Action, App, Direction};
 use pikutracker_core::project::{
-    CustomInstrument, Filters, InstrumentSound, PhraseId, Project, SfxInstrument, Step,
-    WAVEFORM_SAMPLES, WaveformInstrument,
+    CustomInstrument, InstrumentSound, PhraseId, Project, Step, WAVEFORM_SAMPLES,
+    WaveformInstrument,
 };
 use support::status_line;
 
 const SONG: &str = "songs/song.lua";
 const BASS: u8 = 9;
 const LEAD: u8 = 0xA;
-const UNDEFINED: u8 = 0xB;
 const TRIANGLE: u8 = 0;
 const SAW: u8 = 2;
 const SQUARE: u8 = 3;
-const PULSE: u8 = 4;
-const ORGAN: u8 = 5;
 
 fn with_custom(
     mut project: Project,
@@ -74,20 +71,6 @@ fn triangle_wave() -> InstrumentSound {
     })
 }
 
-fn sfx(steps: &[Step]) -> InstrumentSound {
-    InstrumentSound::Sfx(SfxInstrument {
-        steps: steps.to_vec(),
-        speed: 4,
-        filters: Filters::default(),
-        loop_start: 0,
-        loop_end: 0,
-    })
-}
-
-fn silent() -> Step {
-    Step::default()
-}
-
 fn instrument_table(disk: &Disk, file: &str) -> Table {
     plain_data::read(disk.written_file(&in_game(file))).unwrap()
 }
@@ -106,12 +89,7 @@ fn exported_in_app(project: &Project) -> (App, Disk) {
 fn two_custom_instruments() -> Project {
     let project = playing(&[note(30, LEAD, 7), note(18, BASS, 7)]);
     let project = with_custom(project, BASS, Some("BASS"), square_wave());
-    with_custom(
-        project,
-        LEAD,
-        None,
-        sfx(&[silent(), note(0, SAW, 5), note(0, ORGAN, 5)]),
-    )
+    with_custom(project, LEAD, None, rising_saw_wave())
 }
 
 #[test]
@@ -159,46 +137,13 @@ fn a_waveform_instrument_gets_a_stand_in_named_after_it_built_like_its_nearest_s
 }
 
 #[test]
-fn an_sfx_instrument_gets_a_stand_in_built_like_the_built_in_instrument_of_its_first_note() {
-    let project = with_custom(
-        playing(&[note(30, BASS, 7)]),
-        BASS,
-        Some("BASS"),
-        sfx(&[silent(), note(5, PULSE, 3), note(0, ORGAN, 7)]),
-    );
-
-    let disk = exported(&project);
-
-    assert_eq!(
-        instrument_table(&disk, "instruments/song_inst9_bass.lua"),
-        built_in_file(PULSE, "instruments/song_pulse.lua")
-    );
-    assert_eq!(disk.written_in("sfx"), ["song_pulse.wav"]);
-}
-
-#[test]
-fn an_unnamed_custom_instrument_gets_a_stand_in_named_after_its_number() {
+fn an_unnamed_custom_instrument_gets_a_file_named_after_its_number() {
     let disk = exported(&two_custom_instruments());
 
     let song = disk.song(&in_game(SONG));
     let mut files: Vec<&String> = song.instruments.values().collect();
     files.sort();
     assert_eq!(files, ["song_inst9_bass", "song_insta"]);
-    assert_eq!(
-        instrument_table(&disk, "instruments/song_insta.lua"),
-        built_in_file(SAW, "instruments/song_saw.lua")
-    );
-}
-
-#[test]
-fn a_custom_instrument_the_project_does_not_define_gets_a_triangle_stand_in() {
-    let disk = exported(&playing(&[note(30, UNDEFINED, 7)]));
-
-    disk.song(&in_game(SONG));
-    assert_eq!(
-        instrument_table(&disk, "instruments/song_instb.lua"),
-        built_in_file(TRIANGLE, "instruments/song_triangle.lua")
-    );
 }
 
 #[test]

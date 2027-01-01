@@ -19,7 +19,8 @@ const NOISE_SEED: u32 = 0x1234_5678;
 pub(crate) const MIDDLE_KEY: i16 = 24;
 const NO_INSTRUMENT: u8 = 0xff;
 const NO_KEY: i16 = i16::MAX;
-const CROSSFADE_SAMPLES: f32 = 64.0;
+pub(crate) const CROSSFADE_LENGTH: usize = 64;
+const CROSSFADE_SAMPLES: f32 = CROSSFADE_LENGTH as f32;
 const TICK_FLOOR_TOLERANCE: f64 = 1e-9;
 pub(crate) const VIBRATO_STEPS: f64 = 8.0;
 pub(crate) const VIBRATO_TICKS_PER_STEP: f64 = 2.0;
@@ -86,6 +87,23 @@ impl Default for Sound {
 impl Sound {
     fn len(&self) -> Option<u8> {
         (self.loop_end == 0 && self.loop_start > 0).then_some(self.loop_start)
+    }
+
+    pub(crate) fn notes_until_it_ends(&self) -> Option<usize> {
+        if self.loop_end > self.loop_start {
+            return None;
+        }
+        let after_the_last_note = (0..NOTES)
+            .rposition(|index| {
+                let previous_volume = index.checked_sub(1).map_or(0, |i| self.notes[i].volume);
+                sounds(self.notes[index], previous_volume)
+            })
+            .map_or(0, |index| index + 1);
+        Some(
+            self.len()
+                .map_or(NOTES, usize::from)
+                .min(after_the_last_note),
+        )
     }
 }
 
@@ -977,23 +995,6 @@ fn update_sound(
         next_offset = (next_offset - loop_start) % loop_range + loop_start;
     }
 
-    let mut has_end = false;
-    let mut end_time = NOTES as f64;
-    if let Some(len) = sound.len() {
-        has_end = true;
-        end_time = end_time.min(f64::from(len));
-    }
-    if loop_range <= 0.0 {
-        has_end = true;
-        let last_note = (0..NOTES)
-            .rposition(|index| {
-                let previous_volume = index.checked_sub(1).map_or(0, |i| sound.notes[i].volume);
-                sounds(sound.notes[index], previous_volume)
-            })
-            .map_or(0, |index| index + 1);
-        end_time = end_time.min(last_note as f64);
-    }
-
     if offset < NOTES as f64 {
         let note_index = offset.floor() as usize;
         let next_note_index = next_offset.floor() as usize;
@@ -1057,7 +1058,10 @@ fn update_sound(
 
     state.offset = next_offset;
     state.time = next_time;
-    if has_end && next_time >= end_time {
+    let has_ended = sound
+        .notes_until_it_ends()
+        .is_some_and(|notes| next_time >= notes as f64);
+    if has_ended {
         state.playing = false;
     }
 }

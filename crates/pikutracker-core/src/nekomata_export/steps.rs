@@ -2,15 +2,15 @@ use super::arpeggio::ArpeggioNote;
 use super::effects::{Effect, Plan};
 use super::fade::Fade;
 use super::filtered_instrument::FilteredInstrument;
-use super::instruments;
+use super::held_notes::HeldNotes;
+use super::instruments::{self, sampled_instrument};
 use super::levels::Levels;
 use super::lua::Lua;
+use super::slices::SlicedProject;
 use super::split::Split;
 use crate::midi_import::MIDI_KEY_OF_PITCH_0;
 use crate::player::built_in_note;
-use crate::project::{
-    Filters, MAX_VOLUME, NOTE_NAMES, Phrase, Project, SEMITONES_PER_OCTAVE, Step,
-};
+use crate::project::{Filters, MAX_VOLUME, NOTE_NAMES, Phrase, SEMITONES_PER_OCTAVE, Step};
 use crate::synth::slides_down_to_silence;
 use std::collections::BTreeSet;
 
@@ -107,6 +107,7 @@ fn struck_note(
     sounding: Sounding,
     volume: f64,
     instrument: Option<Lua>,
+    cue: Option<String>,
     split: Split,
 ) -> NekomataStepParts {
     let [command, shape] = sounding
@@ -122,7 +123,7 @@ fn struck_note(
             ),
             ("instrument", instrument),
             (EFFECT_COLUMN, command),
-            (SHAPE_COLUMN, shape),
+            (SHAPE_COLUMN, shape.or_else(|| cue.map(Lua::text))),
         ],
     )
 }
@@ -200,7 +201,7 @@ pub(super) const HOP_STOP: usize = 0xFF;
 const HOP_COLUMN: &str = "cmd3";
 
 pub(super) fn phrase(
-    project: &Project,
+    sounds: SlicedProject<'_>,
     phrase: &Phrase,
     levels: Levels<'_>,
     split: Split,
@@ -208,6 +209,7 @@ pub(super) fn phrase(
     steps_per_beat: f64,
     ending: Ending,
 ) -> WrittenPhrase {
+    let project = sounds.project;
     let start = starting_instrument(phrase);
     let filters = heard_filters(phrase);
     let filtered = |instrument| FilteredInstrument::in_phrase(project, filters, instrument);
@@ -218,6 +220,7 @@ pub(super) fn phrase(
     let mut written: Vec<NekomataStepParts> = Vec::with_capacity(length);
     let steps_written = length.div_ceil(split.parts());
     let plan = Plan::of(project, phrase, split);
+    let held_notes = HeldNotes::of(project, phrase);
     for (index, effect) in plan.effects().take(steps_written).enumerate() {
         let step = phrase.step(index);
         let previous_step = index.checked_sub(1).map(|previous| phrase.step(previous));
@@ -235,7 +238,9 @@ pub(super) fn phrase(
             continue;
         };
         let volume = sounding.volume_in(levels, split, 0);
-        if previous.is_some_and(|previous| sounding.holds(previous)) {
+        let instrument_ticks = held_notes.instrument_ticks_before(index);
+        let starts_its_slice = instrument_ticks == Some(0) && !effect.goes_on_with_an_arpeggio();
+        if !starts_its_slice && previous.is_some_and(|previous| sounding.holds(previous)) {
             let is_repeated_after_a_split_step =
                 split.is_split() && ending == Ending::HopTo(written.len());
             written.push(first_note.map_or_else(
@@ -254,7 +259,11 @@ pub(super) fn phrase(
                 instruments.insert(filtered(playing));
                 Lua::text(instruments::key(filtered(playing)))
             });
-            written.push(struck_note(*sounding, volume, changed, split));
+            let cue = instrument_ticks.filter(|&ticks| ticks > 0).map(|ticks| {
+                let played = sampled_instrument(project, filtered(playing));
+                sounds.slices.filled_for(played).cue_after(ticks)
+            });
+            written.push(struck_note(*sounding, volume, changed, cue, split));
         }
         held_volume = Some(volume);
         for part in 1..split.parts() {

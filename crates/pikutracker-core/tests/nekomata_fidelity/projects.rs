@@ -72,11 +72,10 @@ fn built_in_instruments() -> Vec<TestProject> {
         .zip(BUILT_IN_NAMES)
         .map(|(instrument, name)| TestProject::steady(name, scale(instrument)))
         .collect();
-    let mut transposed = scale(NOISE);
-    if let Some(entry) = transposed.chain_mut(ChainId::new(0)).entry_mut(0) {
-        entry.set_transpose(8);
-    }
-    projects.push(TestProject::steady("noise_transposed", transposed));
+    projects.push(TestProject::steady(
+        "noise_transposed",
+        transposed(scale(NOISE), 8),
+    ));
     projects
 }
 
@@ -197,9 +196,22 @@ fn custom_instruments() -> Vec<TestProject> {
             sound.dampen = 1;
         }),
         sfx("sfx", &PITCHES, NONE, plucked()),
-        sfx("sfx_looping", &PITCHES, NONE, looping),
+        sfx("sfx_looping", &PITCHES, NONE, looping.clone()),
         sfx("sfx_dampen", &PITCHES, NONE, dampened),
         sfx("sfx_vibrato", &PITCHES, VIBRATO, plucked()),
+        TestProject::moving(
+            "sfx_transposed",
+            transposed(
+                with_custom(
+                    playing(32, &steps(&PITCHES, CUSTOM, NONE)),
+                    InstrumentSound::Sfx(looping.clone()),
+                ),
+                8,
+            ),
+        ),
+        sfx("sfx_held", &[24, 24, 24, 36, 36, 36], NONE, plucked()),
+        sfx("sfx_drop", &PITCHES, DROP, looping.clone()),
+        TestProject::moving("sfx_after_vibrato", after_vibrato(looping.clone())),
         sfx("sfx_slide", &LEAPING, SLIDE, plucked()),
         sfx(
             "sfx_arpeggio",
@@ -210,8 +222,23 @@ fn custom_instruments() -> Vec<TestProject> {
     ]
 }
 
+fn after_vibrato(sound: SfxInstrument) -> Project {
+    let steps: Vec<Step> = [24, 31, 36]
+        .into_iter()
+        .flat_map(|pitch| [VIBRATO, NONE].map(|effect| step(pitch, CUSTOM, effect)))
+        .collect();
+    with_custom(playing(32, &steps), InstrumentSound::Sfx(sound))
+}
+
 fn advent26() -> Project {
     project_file::parse(include_str!("../../../../site/tunes/advent26/tune.ptrk")).unwrap()
+}
+
+fn transposed(mut project: Project, semitones: i32) -> Project {
+    if let Some(entry) = project.chain_mut(ChainId::new(0)).entry_mut(0) {
+        entry.set_transpose(semitones);
+    }
+    project
 }
 
 fn scale(instrument: u8) -> Project {

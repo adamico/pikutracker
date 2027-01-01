@@ -5,6 +5,7 @@ use super::lua::{Lua, plain_data_file};
 use super::names::{fallback_name, instrument_file_name, phrase_copy_name, transposed_name};
 use super::played::{PlayedEntry, chain_rows, entry_on};
 use super::row_marks;
+use super::slices::SlicedProject;
 use super::split::Split;
 use super::steps::{self, Ending};
 use super::timing::Tempo;
@@ -77,7 +78,8 @@ impl PhraseCopy {
         transposed_name(&self.name_before_transposing(), self.levels_at)
     }
 
-    fn written(self, project: &Project, tempo: Tempo) -> steps::WrittenPhrase {
+    fn written(self, sounds: SlicedProject<'_>, tempo: Tempo) -> steps::WrittenPhrase {
+        let project = sounds.project;
         let phrase = project.phrase(self.phrase);
         let split = Split::of(project, phrase);
         let steps_per_beat = tempo.steps_per_beat(u32::from(phrase.speed())) * split.parts() as f64;
@@ -95,7 +97,7 @@ impl PhraseCopy {
         };
         let levels = Levels::at_transpose(project, self.levels_at);
         steps::phrase(
-            project,
+            sounds,
             phrase,
             levels,
             split,
@@ -195,14 +197,19 @@ fn row_lua(cells: &Cells, marks: SongRowMarks, chain_names: &HashMap<Cell, Strin
     .with_fields(row_marks::lua_fields(marks))
 }
 
-pub(super) fn nekomata_song(project: &Project, tunes: &[Tune], prefix: &str) -> WrittenSong {
+pub(super) fn nekomata_song(
+    sounds: SlicedProject<'_>,
+    tunes: &[Tune],
+    prefix: &str,
+) -> WrittenSong {
+    let project = sounds.project;
     let NekomataRows {
         cells,
         marks,
         tune_rows,
     } = nekomata_rows(project, tunes);
     let (contents, instruments) = song_of_rows(
-        project,
+        sounds,
         prefix,
         Tempo::for_song(project, tunes),
         &cells,
@@ -215,7 +222,12 @@ pub(super) fn nekomata_song(project: &Project, tunes: &[Tune], prefix: &str) -> 
     }
 }
 
-pub(super) fn loose_phrase_song(project: &Project, phrase: PhraseId, prefix: &str) -> WrittenSong {
+pub(super) fn loose_phrase_song(
+    sounds: SlicedProject<'_>,
+    phrase: PhraseId,
+    prefix: &str,
+) -> WrittenSong {
+    let project = sounds.project;
     let played = project.phrase(phrase);
     let mut cells: Cells = [None; TRACKS];
     cells[0] = Some(Cell {
@@ -227,7 +239,7 @@ pub(super) fn loose_phrase_song(project: &Project, phrase: PhraseId, prefix: &st
         ..SongRowMarks::default()
     };
     let (contents, instruments) = song_of_rows(
-        project,
+        sounds,
         prefix,
         Tempo::for_phrase(played.speed()),
         &[cells],
@@ -241,19 +253,20 @@ pub(super) fn loose_phrase_song(project: &Project, phrase: PhraseId, prefix: &st
 }
 
 fn song_of_rows(
-    project: &Project,
+    sounds: SlicedProject<'_>,
     prefix: &str,
     tempo: Tempo,
     rows: &[Cells],
     marks: &[SongRowMarks],
 ) -> (String, BTreeSet<FilteredInstrument>) {
+    let project = sounds.project;
     let placed = || rows.iter().flatten().flatten().copied();
     let phrase_names = names_in_song_order(placed().map(|cell| cell.copy), PhraseCopy::name);
     let mut instruments = BTreeSet::new();
     let phrases: BTreeMap<&str, Lua> = phrase_names
         .iter()
         .map(|(copy, name)| {
-            let written = copy.written(project, tempo);
+            let written = copy.written(sounds, tempo);
             instruments.extend(written.instruments);
             (name.as_str(), written.lua)
         })

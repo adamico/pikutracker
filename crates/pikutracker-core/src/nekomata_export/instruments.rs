@@ -2,6 +2,7 @@ use super::filtered_instrument::FilteredInstrument;
 use super::lua::{Lua, plain_data_file};
 use super::names::{file_prefix, sample_name};
 use super::noise;
+use super::slices::SLICES;
 use crate::project::{
     CustomInstrument, InstrumentSound, Project, SfxInstrument, WAVEFORM_SAMPLES,
     WaveformInstrument, slot_of_custom_instrument,
@@ -71,20 +72,32 @@ pub(super) fn stand_in(project: &Project, instrument: u8) -> u8 {
             sound: InstrumentSound::Waveform(wave),
             ..
         }) => nearest_shape(wave),
-        Some(CustomInstrument {
-            sound: InstrumentSound::Sfx(sfx),
-            ..
-        }) => first_note_instrument(sfx),
-        None => INST_TRIANGLE,
+        _ => INST_TRIANGLE,
     }
 }
 
-pub(super) fn sampled_built_in(
+pub(super) fn sfx_instrument(project: &Project, instrument: u8) -> Option<SfxInstrument> {
+    match project.custom_instrument(instrument) {
+        Some(CustomInstrument {
+            sound: InstrumentSound::Sfx(sfx),
+            ..
+        }) => Some(sfx.clone()),
+        None if is_custom(instrument) => Some(SfxInstrument::default()),
+        _ => None,
+    }
+}
+
+pub(super) fn is_sliced(project: &Project, sampled: FilteredInstrument) -> bool {
+    sfx_instrument(project, sampled.instrument()).is_some()
+}
+
+pub(super) fn sampled_instrument(
     project: &Project,
     played: FilteredInstrument,
 ) -> FilteredInstrument {
-    if is_custom(played.instrument()) {
-        FilteredInstrument::unfiltered(stand_in(project, played.instrument()))
+    let instrument = played.instrument();
+    if is_custom(instrument) && !is_sliced(project, played) {
+        FilteredInstrument::unfiltered(stand_in(project, instrument))
     } else {
         played.undampened()
     }
@@ -92,16 +105,7 @@ pub(super) fn sampled_built_in(
 
 pub(super) fn plays_noise(project: &Project, instrument: u8) -> bool {
     let played = FilteredInstrument::unfiltered(instrument);
-    sampled_built_in(project, played).instrument() == INST_NOISE
-}
-
-fn first_note_instrument(sfx: &SfxInstrument) -> u8 {
-    sfx.steps
-        .iter()
-        .find(|step| !step.is_silent())
-        .map(|step| step.instrument())
-        .filter(|&instrument| !is_custom(instrument))
-        .unwrap_or(INST_TRIANGLE)
+    sampled_instrument(project, played).instrument() == INST_NOISE
 }
 
 fn centred(values: impl Iterator<Item = f64>) -> Vec<f64> {
@@ -149,10 +153,20 @@ fn numbers<'a>(
     values.iter().map(|&(key, value)| (key, Lua::Number(value)))
 }
 
+fn playing_once_or_looping(is_sliced: bool) -> Vec<(&'static str, Lua)> {
+    if is_sliced {
+        vec![
+            ("play_mode", Lua::Synth("FORWARD")),
+            ("slices", Lua::Number(f64::from(SLICES))),
+        ]
+    } else {
+        vec![("play_mode", Lua::Synth("FORWARD_LOOP"))]
+    }
+}
+
 fn sample_part(sample: String, amp: f64) -> Lua {
     Lua::fields([
         ("sample", Lua::Text(sample)),
-        ("play_mode", Lua::Synth("FORWARD_LOOP")),
         ("amp", Lua::Number(amp)),
         ("volume", Lua::Number(SYNTH_LEVEL)),
         ("shape", Lua::Synth("ADSR")),
@@ -177,15 +191,16 @@ pub(super) fn instrument_file(
     played: FilteredInstrument,
     prefix: &str,
 ) -> String {
-    let built_in = sampled_built_in(project, played);
-    let amp = if built_in.instrument() == INST_NOISE {
+    let sampled = sampled_instrument(project, played);
+    let amp = if sampled.instrument() == INST_NOISE {
         noise::AMP
     } else {
         SYNTH_LEVEL
     };
     plain_data_file(
         HEADER,
-        &sample_part(sample_name(prefix, built_in), amp)
+        &sample_part(sample_name(prefix, project, sampled), amp)
+            .with_fields(playing_once_or_looping(is_sliced(project, sampled)))
             .with_fields(dampen_filter(played.dampen(project))),
     )
 }
