@@ -204,8 +204,12 @@ The Lua data for the nekomata game engine that a nekomata game plays, under `son
 _Avoid_: Song (that is the whole arrangement), song file
 
 **Nekomata step**:
-One step of a nekomata phrase. Each Step of ours becomes one nekomata step, written at the steps per beat its Speed needs, so a nekomata step lasts as long as the Step it stands for. nekomata counts 6 of its own ticks in every nekomata step, whatever the tempo, where a Step lasts Speed Ticks.
+One step of a nekomata phrase. Each Step of ours becomes one nekomata step, written at the steps per beat its Speed needs, so it lasts as long as the Step. In a split Phrase, each Step becomes 2 to 8 nekomata steps that share its length. nekomata counts 6 of its own ticks in every nekomata step, whatever the tempo, where a Step lasts Speed Ticks.
 _Avoid_: Step (that is ours), row
+
+**Split Phrase**:
+A Phrase that Nekomata Export writes with several nekomata steps per Step, the same number for every Step, because it holds a fade. It lasts as long as before, but its step numbers differ from the tracker's.
+_Avoid_: Subdivided Phrase, fine Phrase
 
 **Tune list**:
 The file written with a Nekomata song that gives each Tune's name and its first row, for a game to start it by.

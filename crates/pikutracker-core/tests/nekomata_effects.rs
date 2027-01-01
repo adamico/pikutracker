@@ -13,8 +13,6 @@ const SONG: &str = "songs/song.lua";
 const SLIDE: u8 = 1;
 const VIBRATO: u8 = 2;
 const DROP: u8 = 3;
-const FADE_IN: u8 = 4;
-const FADE_OUT: u8 = 5;
 const ARP_FAST: u8 = 6;
 const ARP_SLOW: u8 = 7;
 const CUSTOM_INSTRUMENT: u8 = 8;
@@ -140,26 +138,6 @@ fn drop_on_a_custom_instrument_writes_no_bend_since_pico_8_plays_none() {
     .unwrap()]));
 
     assert_eq!(steps[0], step("C4", &[]));
-}
-
-#[test]
-fn a_fade_is_written_at_the_volume_it_reaches_halfway_through_its_step() {
-    let song = exported(&one_phrase_project(&[
-        with_effect(12, 6, FADE_IN),
-        note(12, 2, 6),
-        with_effect(12, 6, FADE_OUT),
-    ]))
-    .song(&in_game(SONG));
-
-    let played = song.played_steps(0, 0);
-    let volumes: Vec<f64> = played.iter().take(3).map(|step| step.volume).collect();
-    assert_eq!(volumes, [3.0 / 7.0, 6.0 / 7.0, 3.0 / 7.0]);
-    let notes: Vec<&str> = played
-        .iter()
-        .take(3)
-        .map(|step| step.note.as_str())
-        .collect();
-    assert_eq!(notes, ["C3", TIE, TIE]);
 }
 
 #[test]

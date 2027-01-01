@@ -1,10 +1,12 @@
 use super::effects::{self, Effect};
+use super::fade::Fade;
 use super::instruments;
 use super::lua::Lua;
+use super::split::Split;
 use crate::midi_import::MIDI_KEY_OF_PITCH_0;
 use crate::player::built_in_note;
 use crate::project::{MAX_VOLUME, NOTE_NAMES, Phrase, SEMITONES_PER_OCTAVE, Step};
-use crate::synth::{FX_FADE_IN, FX_FADE_OUT, slides_down_to_silence};
+use crate::synth::slides_down_to_silence;
 use std::collections::BTreeSet;
 
 const REST: &str = "-";
@@ -27,50 +29,43 @@ fn note_name(pitch: u8) -> String {
     format!("{name}{octave}")
 }
 
-const LEVELS_PER_VOLUME: u8 = 2;
-const FULL_LEVEL: u8 = MAX_VOLUME as u8 * LEVELS_PER_VOLUME;
-
-fn volume(level: u8) -> Lua {
-    Lua::Number(f64::from(level) / f64::from(FULL_LEVEL))
-}
-
-fn note_volume(level: u8) -> Option<Lua> {
-    (level != FULL_LEVEL).then(|| volume(level))
-}
-
-fn level(step: Step) -> u8 {
-    match step.effect() {
-        FX_FADE_IN | FX_FADE_OUT => step.volume(),
-        _ => step.volume() * LEVELS_PER_VOLUME,
-    }
-}
+const FULL_VOLUME: f64 = 1.0;
 
 #[derive(Clone, Copy)]
 struct Sounding {
     pitch: u8,
     instrument: u8,
-    level: u8,
+    volume: u8,
+    fade: Option<Fade>,
     effect: Effect,
 }
 
 impl Sounding {
     fn of(step: Step, previous: Option<Step>, effect: Effect) -> Option<Self> {
         let previous_volume = previous.map_or(0, Step::volume);
-        let level = if slides_down_to_silence(built_in_note(step), f32::from(previous_volume)) {
-            previous_volume * LEVELS_PER_VOLUME
+        let volume = if slides_down_to_silence(built_in_note(step), f32::from(previous_volume)) {
+            previous_volume
         } else {
-            level(step)
+            step.volume()
         };
         let pitch = match effect {
             Effect::StartsArpeggio(start) => start.pitch,
             _ => step.pitch(),
         };
-        (level > 0).then_some(Self {
+        (volume > 0).then_some(Self {
             pitch,
             instrument: step.instrument(),
-            level,
+            volume,
+            fade: Fade::of(step),
             effect,
         })
+    }
+
+    fn volume_in(self, split: Split, part: usize) -> f64 {
+        let faded = self.fade.map_or(FULL_VOLUME, |fade| {
+            fade.volume_at(split.mean_progress(part))
+        });
+        f64::from(self.volume) / f64::from(MAX_VOLUME) * faded
     }
 
     fn holds(self, held: Self) -> bool {
@@ -91,18 +86,36 @@ fn nekomata_step(token: Lua, extra: Vec<(&str, Option<Lua>)>) -> Lua {
     }
 }
 
-type NekomataStepParts<'a> = (Lua, Vec<(&'a str, Option<Lua>)>);
+type NekomataStepParts = (Lua, Vec<(&'static str, Option<Lua>)>);
 
-fn tie(sounding: Sounding, held: Sounding, speed: u8) -> NekomataStepParts<'static> {
-    let changed = (sounding.level != held.level).then(|| volume(sounding.level));
+fn tie(volume: f64, held_volume: Option<f64>, command: Option<String>) -> NekomataStepParts {
+    let changed = (held_volume != Some(volume)).then_some(Lua::Number(volume));
     (
         Lua::text(TIE),
+        vec![("volume", changed), (EFFECT_COLUMN, command.map(Lua::text))],
+    )
+}
+
+fn struck_note(
+    sounding: Sounding,
+    volume: f64,
+    instrument: Option<Lua>,
+    split: Split,
+) -> NekomataStepParts {
+    let [command, shape] = sounding
+        .effect
+        .note_commands(split)
+        .map(|command| command.map(Lua::text));
+    (
+        Lua::text(note_name(sounding.pitch)),
         vec![
-            ("volume", changed),
             (
-                EFFECT_COLUMN,
-                sounding.effect.tie_command(speed).map(Lua::text),
+                "volume",
+                (volume != FULL_VOLUME).then_some(Lua::Number(volume)),
             ),
+            ("instrument", instrument),
+            (EFFECT_COLUMN, command),
+            (SHAPE_COLUMN, shape),
         ],
     )
 }
@@ -118,22 +131,36 @@ fn starting_instrument(phrase: &Phrase) -> u8 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Ending {
     HopTo(usize),
+    PlaysOnAfter(usize),
     Silence,
 }
 
 impl Ending {
-    pub(super) fn of(phrase: &Phrase) -> Self {
-        phrase
-            .phrase_loop()
-            .map_or(Self::Silence, |steps| Self::HopTo(steps.start))
+    pub(super) fn of(phrase: &Phrase, split: Split) -> Self {
+        phrase.phrase_loop().map_or(Self::Silence, |steps| {
+            Self::HopTo(split.nekomata_steps(steps.start))
+        })
     }
 
-    fn command(self) -> String {
+    pub(super) fn of_cut_copy(split: Split, whole_nekomata_steps: usize) -> (usize, Self) {
+        if split.is_split() && whole_nekomata_steps < HOP_STOP {
+            (
+                whole_nekomata_steps + 1,
+                Self::PlaysOnAfter(whole_nekomata_steps),
+            )
+        } else {
+            (whole_nekomata_steps, Self::Silence)
+        }
+    }
+
+    fn command(self, index: usize, last: usize) -> Option<String> {
         let to = match self {
-            Self::HopTo(step) => step,
-            Self::Silence => HOP_STOP,
+            Self::PlaysOnAfter(next) if index + 1 == next => next,
+            Self::HopTo(step) if index == last => step,
+            _ if index == last => HOP_STOP,
+            _ => return None,
         };
-        format!("{HOP}{to:02X}")
+        Some(format!("{HOP}{to:02X}"))
     }
 }
 
@@ -143,6 +170,7 @@ const HOP_COLUMN: &str = "cmd3";
 
 pub(super) fn phrase(
     phrase: &Phrase,
+    split: Split,
     length: usize,
     steps_per_beat: f64,
     ending: Ending,
@@ -151,45 +179,51 @@ pub(super) fn phrase(
     let mut instruments = BTreeSet::from([start]);
     let mut playing = start;
     let mut held: Option<Sounding> = None;
-    let last = length - 1;
-    let speed = phrase.speed();
-    let effects = effects::effects(phrase, length);
-    let steps = (0..length)
-        .map(|index| {
-            let step = phrase.step(index);
-            let previous_step = index.checked_sub(1).map(|previous| phrase.step(previous));
-            let previous =
-                std::mem::replace(&mut held, Sounding::of(step, previous_step, effects[index]));
-            let (token, mut extra) = match held {
-                None => (Lua::text(REST), Vec::new()),
-                Some(sounding) => match previous.filter(|&previous| sounding.holds(previous)) {
-                    Some(previous) => tie(sounding, previous, speed),
-                    None => {
-                        let changed = (sounding.instrument != playing).then(|| {
-                            playing = sounding.instrument;
-                            instruments.insert(playing);
-                            Lua::text(instruments::key(playing))
-                        });
-                        let [effect, shape] = sounding
-                            .effect
-                            .note_commands(speed)
-                            .map(|command| command.map(Lua::text));
-                        (
-                            Lua::text(note_name(sounding.pitch)),
-                            vec![
-                                ("volume", note_volume(sounding.level)),
-                                ("instrument", changed),
-                                (EFFECT_COLUMN, effect),
-                                (SHAPE_COLUMN, shape),
-                            ],
-                        )
-                    }
-                },
-            };
-            extra.push((
-                HOP_COLUMN,
-                (index == last).then(|| Lua::text(ending.command())),
+    let mut held_volume = None;
+    let mut written: Vec<NekomataStepParts> = Vec::with_capacity(length);
+    let steps_written = length.div_ceil(split.parts());
+    for (index, effect) in effects::effects(phrase)
+        .into_iter()
+        .take(steps_written)
+        .enumerate()
+    {
+        let step = phrase.step(index);
+        let previous_step = index.checked_sub(1).map(|previous| phrase.step(previous));
+        let previous = std::mem::replace(&mut held, Sounding::of(step, previous_step, effect));
+        let Some(sounding) = held else {
+            written.extend((0..split.parts()).map(|_| (Lua::text(REST), Vec::new())));
+            continue;
+        };
+        let volume = sounding.volume_in(split, 0);
+        if previous.is_some_and(|previous| sounding.holds(previous)) {
+            let is_repeated_after_a_split_step =
+                split.is_split() && ending == Ending::HopTo(written.len());
+            written.push(tie(
+                volume,
+                held_volume.filter(|_| !is_repeated_after_a_split_step),
+                effect.tie_command(split),
             ));
+        } else {
+            let changed = (sounding.instrument != playing).then(|| {
+                playing = sounding.instrument;
+                instruments.insert(playing);
+                Lua::text(instruments::key(playing))
+            });
+            written.push(struck_note(sounding, volume, changed, split));
+        }
+        held_volume = Some(volume);
+        for part in 1..split.parts() {
+            let volume = sounding.volume_in(split, part);
+            written.push(tie(volume, held_volume, None));
+            held_volume = Some(volume);
+        }
+    }
+    let steps = written
+        .into_iter()
+        .take(length)
+        .enumerate()
+        .map(|(index, (token, mut extra))| {
+            extra.push((HOP_COLUMN, ending.command(index, length - 1).map(Lua::text)));
             nekomata_step(token, extra)
         })
         .collect();

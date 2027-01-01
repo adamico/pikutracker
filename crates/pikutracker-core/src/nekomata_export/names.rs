@@ -4,7 +4,7 @@ use crate::project::{PhraseId, Project};
 
 const TUNE_LIST_SUFFIX: &str = "_tunes";
 const SAFE_STAND_IN: char = '_';
-const CUT_TO_STEPS_INFIX: &str = "_c";
+const CUT_TO_NEKOMATA_STEPS_INFIX: &str = "_c";
 const CUT_TO_TICKS_INFIX: &str = "_t";
 const TRANSPOSED_UP_INFIX: &str = "_p";
 const TRANSPOSED_DOWN_INFIX: &str = "_m";
@@ -48,7 +48,7 @@ pub(super) fn phrase_name(phrase: PhraseId) -> String {
 pub(super) fn phrase_copy_name(phrase: PhraseId, cut: Option<Cut>) -> String {
     let name = phrase_name(phrase);
     match cut {
-        Some(Cut::ToSteps(steps)) => format!("{name}{CUT_TO_STEPS_INFIX}{steps}"),
+        Some(Cut::ToNekomataSteps(steps)) => format!("{name}{CUT_TO_NEKOMATA_STEPS_INFIX}{steps}"),
         Some(Cut::ToTicks(ticks)) => format!("{name}{CUT_TO_TICKS_INFIX}{ticks}"),
         None => name,
     }
