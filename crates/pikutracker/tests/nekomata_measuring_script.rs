@@ -35,8 +35,8 @@ impl Tools {
     }
 
     fn measure(&self, args: &[&str]) -> Output {
-        let script = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../scripts/measure-nekomata-export.sh");
+        let script =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/measure-nekomata-export.sh");
         let path = format!(
             "{}:{}",
             self.folder.display(),
