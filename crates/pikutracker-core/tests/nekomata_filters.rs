@@ -343,6 +343,7 @@ fn a_custom_instrument_plays_the_higher_dampen_of_its_own_and_its_phrases() {
         let disk = exported(&project);
 
         assert_eq!(disk.written_in("instruments").len(), files.len(), "{own}");
+        assert_eq!(disk.written_in("sfx"), ["song_inst9_bass.wav"], "{own}");
         for (name, level) in files {
             let expected = level.map(|level| DAMPEN_CUTOFFS[level - 1].1);
             let filter = instrument(&disk, name).only_part().filter.clone();

@@ -3,7 +3,7 @@ use super::effects::{Effect, Plan};
 use super::fade::Fade;
 use super::filtered_instrument::FilteredInstrument;
 use super::held_notes::HeldNotes;
-use super::instruments::{self, sampled_instrument};
+use super::instruments;
 use super::levels::Levels;
 use super::lua::Lua;
 use super::slices::SlicedProject;
@@ -260,7 +260,7 @@ pub(super) fn phrase(
                 Lua::text(instruments::key(filtered(playing)))
             });
             let cue = instrument_ticks.filter(|&ticks| ticks > 0).map(|ticks| {
-                let played = sampled_instrument(project, filtered(playing));
+                let played = filtered(playing).undampened();
                 sounds.slices.filled_for(played).cue_after(ticks)
             });
             written.push(struck_note(*sounding, volume, changed, cue, split));

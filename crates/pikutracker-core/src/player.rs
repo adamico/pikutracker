@@ -769,7 +769,7 @@ pub(crate) fn built_in_note(step: Step) -> Note {
     }
 }
 
-fn waveform(wave: &WaveformInstrument) -> Waveform {
+pub(crate) fn waveform(wave: &WaveformInstrument) -> Waveform {
     Waveform {
         samples: wave.samples,
         bass: wave.bass,

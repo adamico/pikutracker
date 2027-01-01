@@ -1,12 +1,11 @@
 use super::effects::Plan;
 use super::filtered_instrument::FilteredInstrument;
-use super::instruments::stand_in;
 use super::played::{PlayedEntry, played_entries};
 use super::slices::steps_past_the_slices;
 use super::split::Split;
 use super::tune_list::ListedTune;
 use crate::export::first_in_song_order;
-use crate::picotron_export::{BUILT_IN_INSTRUMENTS, LossPlace, filter_names};
+use crate::picotron_export::{LossPlace, filter_names};
 use crate::project::{Filters, InstrumentSound, PhraseId, PhraseStep, Project, SongPlace, Tune};
 use std::collections::BTreeSet;
 use std::fmt;
@@ -17,11 +16,6 @@ pub enum NekomataLoss {
         phrase: PhraseId,
         filter: &'static str,
         first_play: LossPlace,
-    },
-    CustomInstrument {
-        instrument: u8,
-        name: Option<String>,
-        stand_in: u8,
     },
     CustomInstrumentReverb {
         instrument: u8,
@@ -49,6 +43,15 @@ pub enum NekomataLoss {
     },
 }
 
+fn write_custom_instrument(
+    formatter: &mut fmt::Formatter<'_>,
+    instrument: u8,
+    name: Option<&str>,
+) -> fmt::Result {
+    write!(formatter, "INSTRUMENT {instrument:X} ")?;
+    name.map_or(Ok(()), |name| write!(formatter, "{name} "))
+}
+
 impl fmt::Display for NekomataLoss {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -70,20 +73,6 @@ impl fmt::Display for NekomataLoss {
                 "PHRASE {:02X} REPLAYS ITS LEAD-IN",
                 phrase.number()
             ),
-            Self::CustomInstrument {
-                instrument,
-                name,
-                stand_in,
-            } => {
-                write_custom_instrument(formatter, *instrument, name.as_deref())?;
-                write!(
-                    formatter,
-                    "IS A {} STAND-IN",
-                    BUILT_IN_INSTRUMENTS[usize::from(*stand_in)]
-                        .name
-                        .to_uppercase()
-                )
-            }
             Self::CustomInstrumentReverb { instrument, name } => {
                 write_custom_instrument(formatter, *instrument, name.as_deref())?;
                 formatter.write_str("LOSES REVERB")
@@ -98,15 +87,6 @@ impl fmt::Display for NekomataLoss {
             ),
         }
     }
-}
-
-fn write_custom_instrument(
-    formatter: &mut fmt::Formatter<'_>,
-    instrument: u8,
-    name: Option<&str>,
-) -> fmt::Result {
-    write!(formatter, "INSTRUMENT {instrument:X} ")?;
-    name.map_or(Ok(()), |name| write!(formatter, "{name} "))
 }
 
 fn first_plays(project: &Project, tunes: &[Tune]) -> Vec<PlayedEntry> {
@@ -218,24 +198,16 @@ pub(super) fn custom_instrument_losses(
     instruments
         .into_iter()
         .filter_map(|instrument| Some((instrument, project.custom_instrument(instrument)?)))
-        .flat_map(|(instrument, custom)| {
-            let (stand_in, reverb) = match &custom.sound {
-                InstrumentSound::Sfx(sfx) => (None, sfx.filters.reverb()),
-                InstrumentSound::Waveform(wave) => {
-                    (Some(stand_in(project, instrument)), wave.reverb)
-                }
-            };
-            let stand_in = stand_in.map(|stand_in| NekomataLoss::CustomInstrument {
-                instrument,
-                name: custom.name.clone(),
-                stand_in,
-            });
-            let reverb = (reverb > 0).then(|| NekomataLoss::CustomInstrumentReverb {
-                instrument,
-                name: custom.name.clone(),
-            });
-            stand_in.into_iter().chain(reverb)
+        .filter(|(_, custom)| match &custom.sound {
+            InstrumentSound::Sfx(sfx) => sfx.filters.reverb() > 0,
+            InstrumentSound::Waveform(wave) => wave.reverb > 0,
         })
+        .map(
+            |(instrument, custom)| NekomataLoss::CustomInstrumentReverb {
+                instrument,
+                name: custom.name.clone(),
+            },
+        )
         .collect()
 }
 

@@ -1,5 +1,5 @@
 use super::filtered_instrument::FilteredInstrument;
-use super::instruments::{is_sliced, sampled_instrument, sfx_instrument};
+use super::instruments::{is_sliced, sfx_instrument};
 use crate::player::sfx_instrument_ticks;
 use crate::project::{ARPEGGIO_GROUP, Phrase, Project, arpeggio_group_start};
 use crate::synth::{FX_DROP, FX_FADE_IN};
@@ -23,7 +23,7 @@ impl HeldNote {
     fn starting(project: &Project, phrase: &Phrase, index: usize) -> Option<Self> {
         let step = phrase.step(index);
         let played = FilteredInstrument::in_phrase(project, phrase.filters(), step.instrument());
-        let sampled = sampled_instrument(project, played);
+        let sampled = played.undampened();
         is_sliced(project, sampled).then(|| Self {
             sampled,
             steps: index..index + 1,

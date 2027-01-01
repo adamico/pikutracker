@@ -134,7 +134,7 @@ It writes the Song as one nekomata song, with a list of the row each Tune starts
 
 Each Step becomes one nekomata step. A Phrase with a fade gets up to 8 nekomata steps per Step, so that the volume can change across the Step. A Phrase with an arpeggio that nekomata can't play exactly as one command also gets several, and so does one with an arpeggio on noise. It lasts as long as before, but its step numbers differ from the tracker's.
 
-Each Built-in Instrument plays a sample of PICO-8's own wave, at the level it has in the tracker. Noise gets brighter and louder with pitch, as it does in the tracker, so its Steps have lower volumes at low pitches. A Phrase that plays noise is written once for each transpose it is played at, because its volumes differ. The samples go in the game's `sfx/` folder, and every Export rewrites them. The instrument files go in `instruments/` and are written only when missing, so your changes to them are kept. Delete an instrument file to get the exported one back.
+Each Built-in Instrument plays a sample of PICO-8's own wave, at the level it has in the tracker. Noise gets brighter and louder with pitch, as it does in the tracker, so its Steps have lower volumes at low pitches. A Phrase that plays noise is written once for each transpose it is played at, because its volumes differ. A Waveform Instrument plays a sample of the wave you drew, with its Bass, DETUNE and DAMPEN. The samples go in the game's `sfx/` folder, and every Export rewrites them. The instrument files go in `instruments/` and are written only when missing, so your changes to them are kept. Delete an instrument file to get the exported one back.
 
 An SFX Instrument plays its own notes, Speed, effects, loop and filters, at the same speed on every pitch. Its sample holds one recording for each pitch, from the lowest to the highest your Project plays on it, each as long as the longest note needs. In nekomata, a note outside that range is silent. So is a longer note once its recording ends. Long notes on a looping SFX Instrument make a big sample: about 4 MB for each second of the longest note.
 
@@ -142,7 +142,6 @@ BUZZ, DETUNE and DAMPEN carry over. An Instrument gets one instrument file for e
 
 These are lost or changed:
 
-- A Waveform Instrument plays the Built-in Instrument closest to it.
 - NOIZ and REVERB are dropped from a Phrase, and REVERB from a Custom Instrument. You can add reverb or delay in nekomata.
 - A note on an SFX Instrument is silent when its transpose takes it above D#7 or below C0 in nekomata.
 - At Speeds above 32, an arpeggio is dropped when its Phrase loop starts too late for nekomata to jump to.

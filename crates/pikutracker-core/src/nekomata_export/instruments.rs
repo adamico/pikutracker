@@ -4,10 +4,10 @@ use super::names::{file_prefix, sample_name};
 use super::noise;
 use super::slices::SLICES;
 use crate::project::{
-    CustomInstrument, InstrumentSound, Project, SfxInstrument, WAVEFORM_SAMPLES,
-    WaveformInstrument, slot_of_custom_instrument,
+    CustomInstrument, InstrumentSound, Project, SfxInstrument, WaveformInstrument,
+    slot_of_custom_instrument,
 };
-use crate::synth::{FixedShape, INST_NOISE, INST_TRIANGLE};
+use crate::synth::INST_NOISE;
 
 const HEADER: &str =
     "Instrument file written by pikutracker's Nekomata Export, and kept once it exists.";
@@ -66,16 +66,6 @@ pub(super) const fn is_custom(instrument: u8) -> bool {
     slot_of_custom_instrument(instrument).is_some()
 }
 
-pub(super) fn stand_in(project: &Project, instrument: u8) -> u8 {
-    match project.custom_instrument(instrument) {
-        Some(CustomInstrument {
-            sound: InstrumentSound::Waveform(wave),
-            ..
-        }) => nearest_shape(wave),
-        _ => INST_TRIANGLE,
-    }
-}
-
 pub(super) fn sfx_instrument(project: &Project, instrument: u8) -> Option<SfxInstrument> {
     match project.custom_instrument(instrument) {
         Some(CustomInstrument {
@@ -91,60 +81,14 @@ pub(super) fn is_sliced(project: &Project, sampled: FilteredInstrument) -> bool 
     sfx_instrument(project, sampled.instrument()).is_some()
 }
 
-pub(super) fn sampled_instrument(
+pub(super) fn waveform_instrument(
     project: &Project,
-    played: FilteredInstrument,
-) -> FilteredInstrument {
-    let instrument = played.instrument();
-    if is_custom(instrument) && !is_sliced(project, played) {
-        FilteredInstrument::unfiltered(stand_in(project, instrument))
-    } else {
-        played.undampened()
+    instrument: u8,
+) -> Option<&WaveformInstrument> {
+    match &project.custom_instrument(instrument)?.sound {
+        InstrumentSound::Waveform(wave) => Some(wave),
+        InstrumentSound::Sfx(_) => None,
     }
-}
-
-pub(super) fn plays_noise(project: &Project, instrument: u8) -> bool {
-    let played = FilteredInstrument::unfiltered(instrument);
-    sampled_instrument(project, played).instrument() == INST_NOISE
-}
-
-fn centred(values: impl Iterator<Item = f64>) -> Vec<f64> {
-    let values: Vec<f64> = values.collect();
-    let mean = values.iter().sum::<f64>() / values.len() as f64;
-    values.into_iter().map(|value| value - mean).collect()
-}
-
-fn likeness(wave: &[f64], shape: &[f64]) -> f64 {
-    let size = |values: &[f64]| values.iter().map(|value| value * value).sum::<f64>().sqrt();
-    let sizes = size(wave) * size(shape);
-    if sizes == 0.0 {
-        return 0.0;
-    }
-    (0..shape.len())
-        .map(|shift| {
-            wave.iter()
-                .enumerate()
-                .map(|(index, value)| value * shape[(index + shift) % shape.len()])
-                .sum::<f64>()
-        })
-        .fold(f64::NEG_INFINITY, f64::max)
-        / sizes
-}
-
-fn nearest_shape(wave: &WaveformInstrument) -> u8 {
-    let samples = centred(wave.samples.iter().map(|&sample| f64::from(sample)));
-    let mut nearest = (INST_TRIANGLE, 0.0);
-    for (built_in, shape) in (0..).zip(FixedShape::ALL) {
-        let cycle = centred(
-            (0..WAVEFORM_SAMPLES)
-                .map(|index| f64::from(shape.unbuzzed(index as f32 / WAVEFORM_SAMPLES as f32))),
-        );
-        let likeness = likeness(&samples, &cycle);
-        if likeness > nearest.1 {
-            nearest = (built_in, likeness);
-        }
-    }
-    nearest.0
 }
 
 fn numbers<'a>(
@@ -191,7 +135,7 @@ pub(super) fn instrument_file(
     played: FilteredInstrument,
     prefix: &str,
 ) -> String {
-    let sampled = sampled_instrument(project, played);
+    let sampled = played.undampened();
     let amp = if sampled.instrument() == INST_NOISE {
         noise::AMP
     } else {

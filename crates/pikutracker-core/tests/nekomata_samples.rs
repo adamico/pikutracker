@@ -5,14 +5,20 @@ mod support;
 use nekomata_support::instrument::NekomataInstrument;
 use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export_into, opened};
 use picotron_support::{fill_steps, note, project_playing};
-use pikutracker_core::project::{PhraseId, Project, Step};
-use pikutracker_core::synth::{NOTES, Note, SAMPLE_RATE, Sound, Voice};
+use pikutracker_core::project::{
+    CustomInstrument, InstrumentSound, PhraseId, Project, Step, WaveformInstrument,
+};
+use pikutracker_core::synth::{
+    Instrument, NOTES, Note, SAMPLE_RATE, Sound, Voice, Waveform, packed_filters,
+};
 use std::collections::BTreeMap;
 use support::status_line;
 use support::wav::Recording;
 
 const SONG: &str = "songs/song.lua";
 const MIDDLE_C: i16 = 24;
+const OCTAVE: i16 = 12;
+const BASS: u8 = 9;
 const MIDDLE_C_CYCLES_PER_SAMPLE: f64 = 777.0 / 65_536.0;
 const LOUDEST: u8 = 7;
 const SAMPLES_INTO_THE_WAVE_AT_THE_START: usize = 1;
@@ -48,13 +54,18 @@ fn files_of(disk: &Disk, name: &str) -> (NekomataInstrument, Recording) {
 }
 
 fn middle_c_in_the_tracker(instrument: u8) -> Vec<f64> {
-    let held = Note {
-        pitch: MIDDLE_C,
-        instrument,
-        volume: LOUDEST,
-        ..Note::default()
-    };
-    let mut voice = Voice::new();
+    held_in_the_tracker(
+        Voice::new(),
+        Note {
+            pitch: MIDDLE_C,
+            instrument,
+            volume: LOUDEST,
+            ..Note::default()
+        },
+    )
+}
+
+fn held_in_the_tracker(mut voice: Voice, held: Note) -> Vec<f64> {
     voice.play(
         Sound {
             notes: [held; NOTES],
@@ -70,8 +81,17 @@ fn middle_c_in_the_tracker(instrument: u8) -> Vec<f64> {
 }
 
 fn middle_c_in_nekomata(instrument: &NekomataInstrument, recording: &Recording) -> Vec<f64> {
+    held_in_nekomata(instrument, recording, MIDDLE_C)
+}
+
+fn held_in_nekomata(
+    instrument: &NekomataInstrument,
+    recording: &Recording,
+    pitch: i16,
+) -> Vec<f64> {
     let frames = &recording.samples;
-    let step = f64::from(recording.rate) / f64::from(SAMPLE_RATE);
+    let octaves_up = f64::from(pitch - MIDDLE_C) / f64::from(OCTAVE);
+    let step = f64::from(recording.rate) / f64::from(SAMPLE_RATE) * octaves_up.exp2();
     (CROSSFADE_SAMPLES..RENDERED_SAMPLES)
         .map(|index| {
             let position =
@@ -285,4 +305,71 @@ fn a_loose_phrase_plays_the_same_sampled_instruments_as_a_tune() {
             .collect::<Vec<_>>(),
         ["song_saw"]
     );
+}
+
+fn drawn_wave() -> WaveformInstrument {
+    WaveformInstrument {
+        samples: std::array::from_fn(|index| [-90, 20, 75, 120, 40, -10, 60, -128][index / 8]),
+        ..WaveformInstrument::default()
+    }
+}
+
+fn playing_waveform(wave: &WaveformInstrument) -> Project {
+    let mut project = playing(&[note(12, BASS, 5)]);
+    project.set_custom_instrument(
+        BASS,
+        Some(CustomInstrument {
+            name: Some("Lo-Fi".to_owned()),
+            sound: InstrumentSound::Waveform(wave.clone()),
+        }),
+    );
+    project
+}
+
+fn waveform_in_the_tracker(wave: &WaveformInstrument, pitch: i16) -> Vec<f64> {
+    let mut voice = Voice::new();
+    voice.set_instrument(
+        BASS,
+        Instrument::Waveform(Waveform {
+            samples: wave.samples,
+            bass: wave.bass,
+            filters: packed_filters(false, false, wave.detune, 0, 0),
+        }),
+    );
+    held_in_the_tracker(
+        voice,
+        Note {
+            pitch,
+            instrument: BASS,
+            custom: true,
+            volume: LOUDEST,
+            ..Note::default()
+        },
+    )
+}
+
+#[test]
+fn a_waveform_instrument_loops_the_wave_drawn_with_its_bass_and_detune() {
+    let an_octave_up = MIDDLE_C + OCTAVE;
+    for (bass, detune) in [(false, 0), (true, 0), (false, 1), (false, 2), (true, 2)] {
+        let wave = WaveformInstrument {
+            bass,
+            detune,
+            ..drawn_wave()
+        };
+        let disk = exported(&playing_waveform(&wave));
+
+        let (file, recording) = files_of(&disk, "inst9_lo_fi");
+
+        let error = error_share(
+            &held_in_nekomata(&file, &recording, an_octave_up),
+            &waveform_in_the_tracker(&wave, an_octave_up),
+        );
+        assert!(
+            error < LARGEST_ERROR_SHARE,
+            "bass {bass}, detune {detune}: error share {error}"
+        );
+        assert_eq!(file.only_sample().play_mode, "FORWARD_LOOP");
+        assert_eq!(disk.written_in("sfx"), ["song_inst9_lo_fi.wav"]);
+    }
 }

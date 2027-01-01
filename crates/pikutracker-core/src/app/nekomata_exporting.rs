@@ -37,8 +37,7 @@ fn loss_item(loss: &NekomataLoss, hints: &LossHints) -> LogItem {
         | NekomataLoss::PastTheSlices { first_play, .. } => {
             (&hints.go_to_note, loss_location(*first_play))
         }
-        NekomataLoss::CustomInstrument { instrument, .. }
-        | NekomataLoss::CustomInstrumentReverb { instrument, .. } => {
+        NekomataLoss::CustomInstrumentReverb { instrument, .. } => {
             (&hints.go_to_instrument, Location::Instrument(*instrument))
         }
         NekomataLoss::TuneSuffixed { first_row, .. } => (

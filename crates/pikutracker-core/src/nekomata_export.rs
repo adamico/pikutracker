@@ -141,7 +141,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
     losses.extend(tune_list_losses);
     let sampled: BTreeSet<FilteredInstrument> = played_instruments
         .iter()
-        .map(|&instrument| instruments::sampled_instrument(project, instrument))
+        .map(|instrument| instrument.undampened())
         .collect();
     let samples = sampled
         .into_iter()
