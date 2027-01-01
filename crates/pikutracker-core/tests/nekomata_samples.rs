@@ -3,6 +3,8 @@ mod picotron_support;
 mod support;
 
 use nekomata_support::instrument::NekomataInstrument;
+use nekomata_support::projects::{LOUDEST, PHASER, SAW, SONG};
+use nekomata_support::slices::CROSSFADE_SAMPLES;
 use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export_into, opened};
 use picotron_support::{fill_steps, note, project_playing};
 use pikutracker_core::project::{
@@ -15,20 +17,15 @@ use std::collections::BTreeMap;
 use support::status_line;
 use support::wav::Recording;
 
-const SONG: &str = "songs/song.lua";
 const MIDDLE_C: i16 = 24;
 const OCTAVE: i16 = 12;
 const BASS: u8 = 9;
 const MIDDLE_C_CYCLES_PER_SAMPLE: f64 = 777.0 / 65_536.0;
-const LOUDEST: u8 = 7;
 const SAMPLES_INTO_THE_WAVE_AT_THE_START: usize = 1;
-const CROSSFADE_SAMPLES: usize = 64;
 const RENDERED_SAMPLES: usize = 40_000;
 const LARGEST_ERROR_SHARE: f64 = 0.015;
 const LARGEST_LEVEL_ERROR: f64 = 0.04;
 const LARGEST_PITCH_ERROR: f64 = 0.0001;
-const SAW: u8 = 2;
-const PHASER: u8 = 7;
 const PHASER_CYCLES: usize = 128;
 const PHASER_SECOND_WAVE: f64 = 127.0 / 128.0;
 

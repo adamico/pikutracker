@@ -1,8 +1,7 @@
 use super::filtered_instrument::FilteredInstrument;
-use super::instruments::is_sliced;
 use super::noise;
+use super::sample_kind::SampleKind;
 use crate::project::{Filters, Phrase, Project};
-use crate::synth::INST_NOISE;
 
 const EVEN_LEVEL: f64 = 1.0;
 
@@ -32,13 +31,15 @@ impl<'a> Levels<'a> {
 }
 
 pub(super) fn follows_pitch(project: &Project, phrase_filters: Filters, instrument: u8) -> bool {
-    let played = FilteredInstrument::in_phrase(project, phrase_filters, instrument);
-    instrument == INST_NOISE && !is_sliced(project, played)
+    FilteredInstrument::in_phrase(project, phrase_filters, instrument)
+        .sample_kind(project)
+        .is_some_and(SampleKind::follows_pitch)
 }
 
 pub(super) fn any_follows_pitch(project: &Project, phrase: &Phrase) -> bool {
     (0..phrase.length()).any(|index| {
-        phrase.sounds_at(index)
-            && follows_pitch(project, phrase.filters(), phrase.step(index).instrument())
+        FilteredInstrument::heard_at(project, phrase, index)
+            .and_then(|played| played.sample_kind(project))
+            .is_some_and(SampleKind::follows_pitch)
     })
 }

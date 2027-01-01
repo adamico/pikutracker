@@ -3,26 +3,20 @@ mod picotron_support;
 mod support;
 
 use nekomata_support::instrument::NekomataInstrument;
-use nekomata_support::song::{NekomataSong, PlayedStep, TimedStep};
+use nekomata_support::projects::{
+    ARP_FAST, ARP_SLOW, DROP, LOUDEST, NOISE, SAW, SLIDE, SONG, VIBRATO, one_phrase,
+};
+use nekomata_support::slices::CROSSFADE_SAMPLES;
+use nekomata_support::song::{NekomataSong, PlayedStep, TIE, TimedStep};
 use nekomata_support::{Disk, exported, in_game};
 use picotron_support::{note, project_playing};
 use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, Step};
 use pikutracker_core::synth::{NOTES, Note, SAMPLE_RATE, SAMPLES_PER_TICK, Sound, Voice};
 use support::wav::Recording;
 
-const SONG: &str = "songs/song.lua";
 const MIDDLE_C: i32 = 24;
 const HIGHEST_PITCH: u8 = 63;
-const LOUDEST: u8 = 7;
-const SAW: u8 = 2;
-const NOISE: u8 = 6;
-const SLIDE: u8 = 1;
-const VIBRATO: u8 = 2;
-const DROP: u8 = 3;
-const ARP_FAST: u8 = 6;
-const ARP_SLOW: u8 = 7;
 const SHORTEST_UNHEARD_REPEAT_SECONDS: f64 = 1.0;
-const CROSSFADE_SAMPLES: usize = 64;
 const RENDERED_SAMPLES: usize = 60_000;
 const LARGEST_LEVEL_ERROR_DB: f64 = 0.5;
 const LARGEST_DROP_ERROR_DB: f64 = 0.75;
@@ -299,7 +293,8 @@ fn slides_vibrato_and_drops_are_written_on_noise() {
     ]));
 
     let song = song(&disk);
-    let steps = &song.phrase_at(0, 0).unwrap().steps;
+    let mut steps = song.phrase_at(0, 0).unwrap().steps.clone();
+    steps.retain(|step| step.note != TIE);
 
     for (step, (note, command)) in
         steps[1..]
@@ -334,7 +329,7 @@ fn held_in_the_tracker(pitch: u8, effect: u8) -> Vec<f64> {
 fn a_noise_drop_gets_quieter_by_as_much_as_the_trackers() {
     for pitch in [12, 36, 60] {
         let drop = Step::new(pitch, NOISE, LOUDEST, DROP).unwrap();
-        let disk = exported(&playing(&[note(pitch, NOISE, LOUDEST), drop]));
+        let disk = exported(&one_phrase(16, &[note(pitch, NOISE, LOUDEST), drop]));
 
         let steps = sounding(&disk, 0);
 
@@ -342,7 +337,9 @@ fn a_noise_drop_gets_quieter_by_as_much_as_the_trackers() {
             loudness(&held_in_the_tracker(pitch, DROP)),
             loudness(&held_in_the_tracker(pitch, 0)),
         );
-        let heard = decibels(steps[1].volume, steps[0].volume);
+        let (steady, falling) = steps.split_at(steps.len() / 2);
+        let volumes: Vec<f64> = falling.iter().map(|step| step.volume).collect();
+        let heard = decibels(loudness(&volumes), steady[0].volume);
         assert!(
             (heard - expected).abs() < LARGEST_DROP_ERROR_DB,
             "pitch {pitch}: {heard} against {expected} dB"

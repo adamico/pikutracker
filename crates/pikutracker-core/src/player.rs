@@ -5,7 +5,7 @@ use crate::project::{
 };
 use crate::synth::{
     Instrument, Instruments, Note, SAMPLE_RATE, SAMPLES_PER_TICK, Sound, Voice, Waveform,
-    packed_filters,
+    packed_filters, without_reverb,
 };
 use std::sync::Arc;
 
@@ -81,6 +81,7 @@ fn saturated(mix: f32) -> f32 {
     }
 }
 
+const QUIETEST_HEARD: f32 = 1.0 / 32_768.0;
 const AUDITION_PITCH: u8 = 24;
 const AUDITION_VOLUME: u8 = 5;
 const AUDITION_SPEED: u8 = 255;
@@ -275,7 +276,10 @@ impl Playback {
 
     fn sound(&self, track: usize) -> Option<Sound> {
         let entry = self.entry(track).filter(|_| self.sounds(track))?;
-        Some(entry_sound(self.project.phrase(entry.phrase()), entry))
+        Some(phrase_sound(
+            self.project.phrase(entry.phrase()),
+            entry.transpose(),
+        ))
     }
 
     fn playhead(&self) -> Playhead {
@@ -653,16 +657,26 @@ impl Player {
     }
 }
 
-fn entry_sound(phrase: &Phrase, entry: ChainEntry) -> Sound {
+fn phrase_sound(phrase: &Phrase, transpose: i8) -> Sound {
     match phrase.phrase_loop() {
-        Some(_) => sound(
-            phrase,
-            entry.transpose(),
-            phrase.loop_start(),
-            phrase.loop_end(),
-        ),
-        None => sound(phrase, entry.transpose(), 0, phrase.length() as u8),
+        Some(_) => sound(phrase, transpose, phrase.loop_start(), phrase.loop_end()),
+        None => sound(phrase, transpose, 0, phrase.length() as u8),
     }
+}
+
+pub(crate) fn phrase_reverb_is_heard(project: &Project, phrase: &Phrase, ticks: u32) -> bool {
+    let mut voice = Voice::new();
+    voice.set_instruments(Arc::new(without_reverb(instruments(project))));
+    voice.play(phrase_sound(phrase, 0), 0);
+    (0..ticks).any(|tick| {
+        if tick == phrase.ticks() && !phrase.loops() {
+            voice.rest();
+        }
+        (0..SAMPLES_PER_TICK).any(|_| {
+            voice.next_sample();
+            voice.echo().abs() > QUIETEST_HEARD
+        })
+    })
 }
 
 fn sound(phrase: &Phrase, transpose: i8, loop_start: u8, loop_end: u8) -> Sound {

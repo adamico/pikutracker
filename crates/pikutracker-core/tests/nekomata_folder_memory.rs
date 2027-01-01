@@ -2,6 +2,7 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
+use nekomata_support::projects::SONG;
 use nekomata_support::{
     Disk, GAME, USE_THIS_FOLDER, in_folder, in_game, log_items, move_to, nekomata_export_into,
     right_slot_lines,
@@ -14,7 +15,6 @@ use std::path::{Path, PathBuf};
 
 const STATE_FILE: &str = "/state/state.ron";
 const SONG_FILE: &str = "song.ptrk";
-const SONG: &str = "songs/song.lua";
 const OTHER_GAME: &str = "other";
 
 fn one_note_project() -> Project {

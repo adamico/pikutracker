@@ -2,30 +2,25 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
-use nekomata_support::song::{NekomataSong, TIE, TimedStep};
-use nekomata_support::{Disk, GAME, in_game, log_items, nekomata_export_into, opened};
+use nekomata_support::projects::{
+    ARP_FAST, ARP_SLOW, FADE_IN, LAST_HOP_TARGET, NEKOMATA_TICKS_PER_STEP, SAW, SLIDE, SONG,
+    VIBRATO, argument, beside_a_row_of, exported_in_app, exported_without_a_loss, looping,
+    note_name,
+};
+use nekomata_support::slices::{SLICES, filled_pitches};
+use nekomata_support::song::{NekomataSong, TIE};
+use nekomata_support::{Disk, in_game, log_items};
 use picotron_support::{note, project_playing};
-use pikutracker_core::app::{Action, App};
+use pikutracker_core::app::Action;
 use pikutracker_core::project::{
     ChainEntry, ChainId, CustomInstrument, InstrumentSound, PhraseId, Project, SfxInstrument, Step,
 };
 use pikutracker_core::synth::SAMPLES_PER_TICK;
 
-const SONG: &str = "songs/song.lua";
-const SAMPLE: &str = "sfx/song_inst9.wav";
+const SAMPLE: &str = "sfx/song_inst9_sfx.wav";
 const BASS: u8 = 9;
-const SAW: u8 = 2;
-const SLIDE: u8 = 1;
-const VIBRATO: u8 = 2;
-const FADE_IN: u8 = 4;
-const ARP_FAST: u8 = 6;
-const ARP_SLOW: u8 = 7;
-const SLICES: usize = 88;
-const SLICE_OF_PITCH_0: usize = 24;
-const NEKOMATA_TICKS_PER_STEP: f64 = 6.0;
-const LARGEST_CUE: f64 = 255.0;
+const LARGEST_PLACE: f64 = 255.0;
 const LARGEST_TIMING_ERROR_IN_TICKS: f64 = 0.25 + 1e-6;
-const LAST_HOP_TARGET: u8 = 0xFE;
 
 fn bass(pitch: u8, effect: u8) -> Step {
     Step::new(pitch, BASS, 5, effect).unwrap()
@@ -47,34 +42,6 @@ fn playing(speed: i32, steps: &[Step]) -> Project {
     project
 }
 
-fn looping(mut project: Project, start: i32, end: i32) -> Project {
-    project.phrase_mut(PhraseId::new(0)).set_loop(start, end);
-    project
-}
-
-fn beside_a_row_of(mut project: Project, speed: i32, steps: i32) -> Project {
-    let ruler = PhraseId::new(1);
-    let phrase = project.phrase_mut(ruler);
-    phrase.set_speed(speed);
-    phrase.set_length(steps);
-    *project.chain_mut(ChainId::new(1)).entry_mut(0) = Some(ChainEntry::new(ruler));
-    project.set_song_cell(0, 1, Some(ChainId::new(1)));
-    project
-}
-
-fn exported_in_app(project: &Project) -> (App, Disk) {
-    let mut disk = Disk::nekomata_project();
-    let mut app = opened(project, "song.ptrk", &mut disk);
-    nekomata_export_into(&mut app, &mut disk, GAME);
-    (app, disk)
-}
-
-fn exported_without_a_loss(project: &Project) -> Disk {
-    let (mut app, disk) = exported_in_app(project);
-    assert_eq!(log_items(&mut app), Vec::<String>::new());
-    disk
-}
-
 fn song(disk: &Disk) -> NekomataSong {
     disk.song(&in_game(SONG))
 }
@@ -82,14 +49,6 @@ fn song(disk: &Disk) -> NekomataSong {
 fn slice_ticks(disk: &Disk) -> f64 {
     let samples = disk.sample(&in_game(SAMPLE)).samples.len() / SLICES;
     samples as f64 / f64::from(SAMPLES_PER_TICK)
-}
-
-fn argument(step: &TimedStep, command: &str) -> Option<u8> {
-    let digits = step
-        .commands
-        .iter()
-        .find_map(|written| written.strip_prefix(command))?;
-    Some(u8::from_str_radix(digits, 16).unwrap())
 }
 
 #[derive(Debug)]
@@ -112,23 +71,17 @@ fn struck_notes(disk: &Disk) -> Vec<Struck> {
             Struck {
                 tick: step.tick + delay * step.ticks / NEKOMATA_TICKS_PER_STEP,
                 note: step.note.clone(),
-                instrument_tick: f64::from(argument(step, "STA").unwrap_or(0)) / LARGEST_CUE
+                instrument_tick: f64::from(argument(step, "STA").unwrap_or(0)) / LARGEST_PLACE
                     * slice_ticks,
             }
         })
         .collect()
 }
 
-fn note_name(pitch: u8) -> String {
-    const NAMES: [&str; 12] = [
-        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-    ];
-    format!("{}{}", NAMES[usize::from(pitch % 12)], pitch / 12 + 2)
-}
-
 fn assert_struck(disk: &Disk, expected: &[(usize, u8, usize)], what: &str) {
     let struck = struck_notes(disk);
-    let largest_cue_error = slice_ticks(disk) / LARGEST_CUE / 2.0 + LARGEST_TIMING_ERROR_IN_TICKS;
+    let largest_place_error =
+        slice_ticks(disk) / LARGEST_PLACE / 2.0 + LARGEST_TIMING_ERROR_IN_TICKS;
     assert_eq!(struck.len(), expected.len(), "{what}: {struck:#?}");
     for (struck, &(tick, pitch, instrument_tick)) in struck.iter().zip(expected) {
         assert_eq!(struck.note, note_name(pitch), "{what}: {struck:?}");
@@ -137,20 +90,10 @@ fn assert_struck(disk: &Disk, expected: &[(usize, u8, usize)], what: &str) {
             "{what}: {struck:?} at {tick}"
         );
         assert!(
-            (struck.instrument_tick - instrument_tick as f64).abs() <= largest_cue_error,
+            (struck.instrument_tick - instrument_tick as f64).abs() <= largest_place_error,
             "{what}: {struck:?} at tick {instrument_tick} of the instrument"
         );
     }
-}
-
-fn filled_pitches(disk: &Disk) -> Vec<usize> {
-    let samples = disk.sample(&in_game(SAMPLE)).samples;
-    samples
-        .chunks(samples.len() / SLICES)
-        .enumerate()
-        .filter(|(_, slice)| slice.iter().any(|&sample| sample != 0.0))
-        .map(|(slice, _)| slice - SLICE_OF_PITCH_0)
-        .collect()
 }
 
 #[test]
@@ -237,7 +180,10 @@ fn an_arpeggio_plays_its_pitches_at_the_instruments_place_on_the_trackers_ticks(
             .map(|tick| (tick, pitches[tick / ticks_per_pitch % 4], tick % speed))
             .collect();
         assert_struck(&disk, &expected, &format!("effect {effect}, Speed {speed}"));
-        assert_eq!(filled_pitches(&disk), (24..=40).collect::<Vec<_>>());
+        assert_eq!(
+            filled_pitches(&disk.sample(&in_game(SAMPLE))),
+            (24..=40).collect::<Vec<_>>()
+        );
     }
 }
 
@@ -415,7 +361,7 @@ fn an_arpeggio_out_of_reach_plays_its_own_pitches_and_is_a_loss() {
 }
 
 #[test]
-fn an_arpeggio_beside_a_note_too_long_for_its_cues_is_a_loss_at_each_of_its_steps() {
+fn an_arpeggio_beside_a_note_too_long_to_place_it_in_is_a_loss_at_each_of_its_steps() {
     let arpeggio = [24, 24, 31, 31].map(|pitch| bass(pitch, ARP_FAST));
     let beside_a_note_of = |speed: i32| {
         let mut project = playing(16, &arpeggio);

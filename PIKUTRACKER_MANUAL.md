@@ -132,9 +132,9 @@ The songs need nekomata 4.0 or later.
 
 It writes the Song as one nekomata song, with a list of the row each Tune starts at, and each Phrase that no Chain uses as a song of its own. Notes, volumes, Speeds, transposes, loops and Stops carry over, and so do slides, vibrato, drops, fades and arpeggios.
 
-Each Step becomes one nekomata step. A Phrase with a fade gets up to 8 nekomata steps per Step, so that the volume can change across the Step. A Phrase with an arpeggio that nekomata can't play exactly as one command also gets several, and so does one with an arpeggio on an SFX Instrument or on noise without NOIZ. It lasts as long as before, but its step numbers differ from the tracker's. When a note on an SFX Instrument, or on noise with NOIZ, plays on into a Phrase loop, the steps that only the repeats play come after the Phrase's last Step.
+Each Step becomes one nekomata step. A Phrase with a fade, a slide to another volume, or a drop on a Built-in Instrument gets up to 8 nekomata steps per Step, so that the volume or pitch can change across the Step. A Phrase with an arpeggio that nekomata can't play exactly as one command also gets several, and so does one with an arpeggio on an SFX Instrument or on noise without NOIZ. It lasts as long as before, but its step numbers differ from the tracker's. When the repeats of a Phrase loop start differently from its first pass, the steps that only the repeats play come after the Phrase's last Step. This happens when a note plays on into the loop and the loop ends on something else, or when that note is on an SFX Instrument or on noise with NOIZ.
 
-Each Built-in Instrument plays a sample of PICO-8's own wave, at the level it has in the tracker. Noise without NOIZ gets brighter and louder with pitch, as it does in the tracker, so its Steps have lower volumes at low pitches. A Phrase that plays this noise is written once for each transpose it is played at, because its volumes differ. A Waveform Instrument plays a sample of the wave you drew, with its Bass, DETUNE and DAMPEN. The samples go in the game's `sfx/` folder, and every Export rewrites them. The instrument files go in `instruments/` and are written only when missing, so your changes to them are kept. Delete an instrument file to get the exported one back.
+Each Built-in Instrument plays a sample of PICO-8's own wave, at the level it has in the tracker. Noise without NOIZ gets brighter and louder with pitch, as it does in the tracker, so its Steps have lower volumes at low pitches. A Phrase that plays this noise is written once for each transpose it is played at, because its volumes differ. A Waveform Instrument plays a sample of the wave you drew, with its Bass, DETUNE and DAMPEN. The samples go in the game's `sfx/` folder, and every Export rewrites them. The instrument files go in `instruments/` and are written only when missing, so your changes to them are kept. Delete an instrument file to get the exported one back. A Custom Instrument's file is named after its number and name, with `_sfx` for an SFX Instrument and its DAMPEN, such as `song_inst9_bass_sfx_dampen2.lua`. When you change its name, its kind or its DAMPEN, the next Export writes a new file and leaves the old one. Your other changes to it reach the game through its sample.
 
 An SFX Instrument plays its own notes, Speed, effects, loop and filters, at the same speed on every pitch. Its sample holds one recording for each pitch, from the lowest to the highest your Project plays on it, each as long as the longest note needs. In nekomata, a note outside that range is silent. So is a longer note once its recording ends. Long notes on a looping SFX Instrument make a big sample: about 4 MB for each second of the longest note.
 
@@ -144,15 +144,18 @@ NOIZ, BUZZ, DETUNE and DAMPEN carry over. An Instrument gets one instrument file
 
 These are lost or changed:
 
-- REVERB is dropped from a Phrase and from a Custom Instrument. You can add reverb or delay in nekomata.
+- REVERB is dropped from a Custom Instrument, and from a Phrase where the tracker plays it. You can add reverb or delay in nekomata.
 - A note on an SFX Instrument, or on noise with NOIZ, is silent when its transpose takes it above D#7 or below C0 in nekomata.
 - A slide to another pitch on an SFX Instrument becomes a new note, which starts the Instrument again.
+- When a looping Phrase that no Chain uses starts on a slide, its repeats don't slide from the volume of the last Step.
 - An arpeggio, or a note that goes on after a vibrato or a drop, can play an SFX Instrument out of time. This happens only when the Project also holds a note of more than about 4 seconds on that Instrument.
-- At Speeds above 32, an arpeggio is dropped when its Phrase loop starts or ends too late for nekomata to jump to.
+- At Speeds above 28, an arpeggio is dropped when its Phrase loop starts or ends too late for nekomata to jump to. At Speeds above 168, it is also dropped when its Phrase holds a slide on a Built-in or Waveform Instrument.
 - A looping Phrase that no Chain uses plays its lead-in again on every repeat.
 - A Tune whose name is already taken is listed under a name with a number added.
 
 The Log lists what each Export lost.
+
+Some slides start from another pitch than in the tracker, and the Log doesn't list them. After a rest, nekomata slides from the last note heard, and the tracker from the pitch of the silent Step. On a Phrase's first Step, nekomata slides from the note before the Phrase, and the tracker from C4. The slide still ends on its own pitch.
 
 ## Default shortcuts
 

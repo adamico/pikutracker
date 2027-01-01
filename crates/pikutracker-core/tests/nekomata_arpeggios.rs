@@ -2,19 +2,16 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
+use nekomata_support::projects::{
+    ARP_FAST, ARP_SLOW, FADE_IN, NEKOMATA_TICKS_PER_STEP, SLIDE, SONG, VIBRATO, argument,
+    beside_a_row_of, exported_in_app, looping, note_name, one_phrase,
+};
 use nekomata_support::song::{NekomataSong, REST, TIE, TimedStep};
 use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export_into, opened};
-use picotron_support::{note, project_playing};
-use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, Step};
+use picotron_support::note;
+use pikutracker_core::project::{Project, Step};
 use support::status_line;
 
-const SONG: &str = "songs/song.lua";
-const SLIDE: u8 = 1;
-const VIBRATO: u8 = 2;
-const FADE_IN: u8 = 4;
-const ARP_FAST: u8 = 6;
-const ARP_SLOW: u8 = 7;
-const NEKOMATA_TICKS_PER_STEP: f64 = 6.0;
 const UP_AND_DOWN: u8 = 2;
 const A_QUARTER_TICK: f64 = 0.25 + 1e-9;
 const FOUR_PITCHES: [u8; 4] = [24, 29, 33, 40];
@@ -26,29 +23,6 @@ fn with_effect(pitch: u8, volume: u8, effect: u8) -> Step {
 
 fn arpeggio(effect: u8, pitches: [u8; 4]) -> Vec<Step> {
     pitches.map(|pitch| with_effect(pitch, 5, effect)).to_vec()
-}
-
-fn at_speed(speed: i32, steps: &[Step]) -> Project {
-    let mut project = project_playing(&[(0, steps)], &[[Some(0), None, None, None]]);
-    let phrase = project.phrase_mut(PhraseId::new(0));
-    phrase.set_speed(speed);
-    phrase.set_length(steps.len() as i32);
-    project
-}
-
-fn looping(mut project: Project, start: i32, end: i32) -> Project {
-    project.phrase_mut(PhraseId::new(0)).set_loop(start, end);
-    project
-}
-
-fn beside_a_row_of(mut project: Project, speed: i32, steps: i32) -> Project {
-    let ruler = PhraseId::new(1);
-    let phrase = project.phrase_mut(ruler);
-    phrase.set_speed(speed);
-    phrase.set_length(steps);
-    *project.chain_mut(ChainId::new(1)).entry_mut(0) = Some(ChainEntry::new(ruler));
-    project.set_song_cell(0, 1, Some(ChainId::new(1)));
-    project
 }
 
 fn song(project: &Project) -> NekomataSong {
@@ -72,14 +46,6 @@ struct PitchStart {
     tick: f64,
     note: String,
     is_struck: bool,
-}
-
-fn argument(step: &TimedStep, command: &str) -> Option<u8> {
-    let digits = step
-        .commands
-        .iter()
-        .find_map(|written| written.strip_prefix(command))?;
-    Some(u8::from_str_radix(digits, 16).unwrap())
 }
 
 fn pitch_starts(steps: &[TimedStep]) -> Vec<PitchStart> {
@@ -129,13 +95,6 @@ fn heard_at(starts: &[PitchStart], tick: f64) -> &str {
         .map_or(REST, |start| &start.note)
 }
 
-fn note_name(pitch: u8) -> String {
-    const NAMES: [&str; 12] = [
-        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-    ];
-    format!("{}{}", NAMES[usize::from(pitch % 12)], pitch / 12 + 2)
-}
-
 fn pico_8_ticks_per_pitch(effect: u8, speed: i32) -> usize {
     match (effect, speed <= 8) {
         (ARP_FAST, true) => 2,
@@ -165,7 +124,7 @@ fn assert_heard(
 
 #[test]
 fn an_arpeggio_of_four_pitches_plays_each_one_without_a_new_attack_and_is_no_loss() {
-    let project = at_speed(16, &arpeggio(ARP_FAST, FOUR_PITCHES));
+    let project = one_phrase(16, &arpeggio(ARP_FAST, FOUR_PITCHES));
 
     let starts = pitch_starts(&song_that_loses_nothing(&project).timed_steps(0, 0));
 
@@ -193,7 +152,7 @@ fn an_arpeggio_of_four_pitches_changes_on_the_trackers_ticks_at_any_speed() {
         for speed in [1, 2, 3, 5, 7, 8, 9, 11, 16, 24, 30, 32, 48, 64, 255] {
             let mut steps = arpeggio(effect, FOUR_PITCHES);
             steps.extend(arpeggio(effect, FOUR_PITCHES));
-            let project = at_speed(speed, &steps);
+            let project = one_phrase(speed, &steps);
             let song = song_that_loses_nothing(&project);
             let what = format!("effect {effect} at speed {speed}");
 
@@ -222,7 +181,7 @@ fn an_arpeggio_whose_rate_is_between_two_arps_plays_its_own_pitches() {
         (ARP_SLOW, 1),
         (ARP_FAST, 32),
     ] {
-        let project = at_speed(speed, &arpeggio(effect, THREE_PITCHES));
+        let project = one_phrase(speed, &arpeggio(effect, THREE_PITCHES));
 
         assert_heard(
             &song_that_loses_nothing(&project).timed_steps(0, 0),
@@ -246,7 +205,7 @@ fn an_arpeggio_in_a_phrase_loop_changes_on_the_trackers_ticks_on_every_repeat() 
     ] {
         let mut steps = arpeggio(effect, pitches);
         steps.extend(arpeggio(effect, pitches));
-        let project = looping(at_speed(speed, &steps), start, end);
+        let project = looping(one_phrase(speed, &steps), start, end);
         let project = beside_a_row_of(project, speed, 32);
         let (first, last) = ((start * speed) as usize, (end * speed) as usize);
 
@@ -270,7 +229,7 @@ fn an_arpeggio_in_a_phrase_loop_changes_on_the_trackers_ticks_on_every_repeat() 
 fn an_arpeggio_followed_by_a_note_in_a_phrase_loop_plays_again_on_every_repeat() {
     let mut steps = arpeggio(ARP_FAST, THREE_PITCHES);
     steps.push(note(12, 2, 5));
-    let project = beside_a_row_of(looping(at_speed(8, &steps), 1, 5), 8, 32);
+    let project = beside_a_row_of(looping(one_phrase(8, &steps), 1, 5), 8, 32);
 
     assert_heard(
         &song_that_loses_nothing(&project).timed_steps(0, 0),
@@ -295,9 +254,9 @@ fn an_arpeggio_followed_by_a_note_in_a_phrase_loop_plays_again_on_every_repeat()
 fn an_arpeggio_that_one_arp_plays_exactly_keeps_one_nekomata_step_per_step() {
     let twice = |pitches: [u8; 4]| [arpeggio(ARP_FAST, pitches), arpeggio(ARP_FAST, pitches)];
     for project in [
-        at_speed(12, &twice(THREE_PITCHES).concat()),
-        looping(at_speed(2, &twice(THREE_PITCHES).concat()), 4, 8),
-        looping(at_speed(2, &twice([24, 31, 24, 31]).concat()), 2, 8),
+        one_phrase(12, &twice(THREE_PITCHES).concat()),
+        looping(one_phrase(2, &twice(THREE_PITCHES).concat()), 4, 8),
+        looping(one_phrase(2, &twice([24, 31, 24, 31]).concat()), 2, 8),
     ] {
         let song = song_that_loses_nothing(&project);
         let steps = &song.phrase_at(0, 0).unwrap().steps;
@@ -315,7 +274,7 @@ fn each_step_of_an_arpeggio_keeps_its_volume_and_a_silent_one_rests() {
         steps[1].set_volume(2);
         steps[2].set_volume(0);
 
-        let timed = song(&at_speed(speed, &steps)).timed_steps(0, 0);
+        let timed = song(&one_phrase(speed, &steps)).timed_steps(0, 0);
 
         for (index, volume) in [5.0, 2.0, 0.0, 5.0].into_iter().enumerate() {
             let (start, end) = (index as i32 * speed, (index as i32 + 1) * speed);
@@ -354,7 +313,7 @@ fn a_fade_at_speed_2_is_heard_beside_a_slow_arpeggio_or_a_vibrato() {
     beside_arpeggio.push(fade);
     let beside_vibrato = vec![with_effect(24, 5, VIBRATO), fade];
     for steps in [beside_arpeggio, beside_vibrato] {
-        let project = at_speed(2, &steps);
+        let project = one_phrase(2, &steps);
 
         let timed = song_that_loses_nothing(&project).timed_steps(0, 0);
 
@@ -371,7 +330,7 @@ fn a_cut_arpeggio_plays_up_to_the_end_of_its_chain_row() {
     let mut steps = arpeggio(ARP_FAST, FOUR_PITCHES);
     steps.extend(arpeggio(ARP_FAST, FOUR_PITCHES));
     for (row_speed, row_steps) in [(1, 3), (1, 21), (3, 21), (1, 32)] {
-        let project = looping(at_speed(16, &steps), 0, 8);
+        let project = looping(one_phrase(16, &steps), 0, 8);
         let project = beside_a_row_of(project, row_speed, row_steps);
         let ticks = (row_speed * row_steps) as usize;
         let song = song(&project);
@@ -391,7 +350,7 @@ fn a_slide_beside_a_slow_step_arpeggio_still_lasts_its_step() {
     let mut steps = arpeggio(ARP_FAST, FOUR_PITCHES);
     steps.push(with_effect(12, 5, SLIDE));
 
-    let timed = song(&at_speed(160, &steps)).timed_steps(0, 0);
+    let timed = song(&one_phrase(160, &steps)).timed_steps(0, 0);
 
     let slide = timed.iter().find(|step| step.note == "C3").unwrap();
     let ticks = f64::from(argument(slide, "PSL").unwrap()) * slide.ticks / NEKOMATA_TICKS_PER_STEP;
@@ -401,7 +360,7 @@ fn a_slide_beside_a_slow_step_arpeggio_still_lasts_its_step() {
 #[test]
 fn an_arpeggio_too_fine_for_the_loop_start_hop_reaches_is_a_loss_at_its_step() {
     let steps = arpeggio(ARP_FAST, FOUR_PITCHES).repeat(5);
-    let project = looping(at_speed(64, &steps), 16, 20);
+    let project = looping(one_phrase(64, &steps), 16, 20);
 
     let mut disk = Disk::nekomata_project();
     let mut app = opened(&project, "song.ptrk", &mut disk);
@@ -409,6 +368,49 @@ fn an_arpeggio_too_fine_for_the_loop_start_hop_reaches_is_a_loss_at_its_step() {
 
     assert_eq!(
         log_items(&mut app),
+        ["PHRASE 00 STEP 00 LOSES ITS ARPEGGIO ENTER GO TO NOTE"]
+    );
+}
+
+#[test]
+fn a_cut_arpeggio_of_more_than_999_nekomata_steps_is_no_loss() {
+    let steps = arpeggio(ARP_FAST, FOUR_PITCHES).repeat(8);
+    let project = beside_a_row_of(looping(one_phrase(200, &steps), 0, 32), 180, 32);
+
+    let song = song_that_loses_nothing(&project);
+
+    let timed = song.timed_steps(0, 0);
+    assert!(timed.len() > 999, "{}", timed.len());
+    let starts = pitch_starts(&timed);
+    assert_eq!(starts.len(), 180 * 32 / 4);
+    assert!(song.cell(0, 0).unwrap().len() <= 8);
+}
+
+#[test]
+fn an_arpeggio_above_speed_28_is_a_loss_when_the_repeats_of_a_loop_to_the_last_step_differ() {
+    let mut steps = arpeggio(ARP_FAST, FOUR_PITCHES).repeat(8);
+    steps[28..].fill(Step::default());
+    let losses = |speed| {
+        let project = looping(one_phrase(speed, &steps), 1, 32);
+        log_items(&mut exported_in_app(&project).0)
+    };
+
+    assert_eq!(losses(28), Vec::<String>::new());
+    assert_eq!(
+        losses(29),
+        ["PHRASE 00 STEP 00 LOSES ITS ARPEGGIO ENTER GO TO NOTE"]
+    );
+}
+
+#[test]
+fn an_arpeggio_above_speed_168_is_a_loss_beside_a_slide() {
+    let mut steps = arpeggio(ARP_FAST, FOUR_PITCHES);
+    steps.push(with_effect(12, 5, SLIDE));
+    let losses = |speed| log_items(&mut exported_in_app(&one_phrase(speed, &steps)).0);
+
+    assert_eq!(losses(168), Vec::<String>::new());
+    assert_eq!(
+        losses(169),
         ["PHRASE 00 STEP 00 LOSES ITS ARPEGGIO ENTER GO TO NOTE"]
     );
 }

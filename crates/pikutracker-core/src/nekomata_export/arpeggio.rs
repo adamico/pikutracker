@@ -1,6 +1,7 @@
+use super::commands;
+use super::filtered_instrument::FilteredInstrument;
 use super::held_notes::HeldNotes;
-use super::instruments::plays_from_slices;
-use super::levels::follows_pitch;
+use super::sample_kind::SampleKind;
 use super::split::{LARGEST_DIGIT, Split};
 use crate::project::{ARPEGGIO_GROUP, Phrase, Project, arpeggio_group_start};
 use crate::synth::arpeggio_ticks_per_pitch;
@@ -16,13 +17,13 @@ struct Key {
 }
 
 impl Key {
-    fn of(phrase: &Phrase, index: usize) -> Option<Self> {
+    fn of(project: &Project, phrase: &Phrase, index: usize) -> Option<Self> {
+        FilteredInstrument::heard_at(project, phrase, index)?;
         let step = phrase.step(index);
-        let group = arpeggio_group_start(index);
         step.plays_arpeggio().then(|| Self {
             effect: step.effect(),
             instrument: step.instrument(),
-            cycle: std::array::from_fn(|offset| phrase.step(group + offset).pitch()),
+            cycle: cycle_at(phrase, index),
         })
     }
 }
@@ -45,12 +46,33 @@ pub(super) struct ArpeggioRun {
     instrument_starts: Vec<usize>,
 }
 
+fn cycle_at(phrase: &Phrase, index: usize) -> [u8; ARPEGGIO_GROUP] {
+    let group = arpeggio_group_start(index);
+    std::array::from_fn(|offset| phrase.step(group + offset).pitch())
+}
+
+fn pitch_at(cycle: [u8; ARPEGGIO_GROUP], ticks_per_pitch: usize, tick: usize) -> u8 {
+    cycle[tick / ticks_per_pitch % ARPEGGIO_GROUP]
+}
+
+pub(super) fn pitches_heard_at(phrase: &Phrase, index: usize, phrase_ticks: u32) -> Vec<u8> {
+    let speed = usize::from(phrase.speed());
+    let ticks_per_pitch =
+        arpeggio_ticks_per_pitch(phrase.step(index).effect(), i32::from(phrase.speed()));
+    let end = ((index + 1) * speed).min(phrase_ticks as usize);
+    let mut pitches: Vec<u8> = (index * speed..end)
+        .map(|tick| pitch_at(cycle_at(phrase, index), ticks_per_pitch, tick))
+        .collect();
+    pitches.dedup();
+    pitches
+}
+
 pub(super) fn runs(project: &Project, phrase: &Phrase) -> Vec<ArpeggioRun> {
     let mut runs: Vec<(Key, ArpeggioRun)> = Vec::new();
     let held_notes = HeldNotes::of_both_passes(project, phrase);
     let starts_an_instrument = |&index: &usize| held_notes.iter().any(|held| held.start_at(index));
     for index in 0..phrase.length() {
-        let Some(key) = Key::of(phrase, index) else {
+        let Some(key) = Key::of(project, phrase, index) else {
             continue;
         };
         match runs.last_mut() {
@@ -68,8 +90,13 @@ pub(super) fn runs(project: &Project, phrase: &Phrase) -> Vec<ArpeggioRun> {
                     ),
                     speed: usize::from(phrase.speed()),
                     repeats: phrase.phrase_loop(),
-                    needs_notes: follows_pitch(project, phrase.filters(), key.instrument)
-                        || plays_from_slices(project, phrase, key.instrument),
+                    needs_notes: FilteredInstrument::in_phrase(
+                        project,
+                        phrase.filters(),
+                        key.instrument,
+                    )
+                    .sample_kind(project)
+                    .is_some_and(SampleKind::needs_a_note_per_pitch),
                     instrument_starts: (0..phrase.length()).filter(starts_an_instrument).collect(),
                 },
             )),
@@ -80,7 +107,7 @@ pub(super) fn runs(project: &Project, phrase: &Phrase) -> Vec<ArpeggioRun> {
 
 impl ArpeggioRun {
     fn pitch_at(&self, tick: usize) -> u8 {
-        self.cycle[tick / self.ticks_per_pitch % ARPEGGIO_GROUP]
+        pitch_at(self.cycle, self.ticks_per_pitch, tick)
     }
 
     pub(super) fn holds_one_pitch(&self) -> bool {
@@ -151,7 +178,7 @@ impl ArpeggioRun {
         if acts_at_its_start {
             step.notes.push(ArpeggioNote {
                 pitch: self.pitch_at(first_tick),
-                part: 0,
+                share: 0,
                 delay: 0,
             });
         }
@@ -164,19 +191,19 @@ impl ArpeggioRun {
                     .is_some_and(|before| self.pitch_at(before) != self.pitch_at(tick))
         });
         for ticks in changes {
-            let (part, delay) = match split.part_and_delay(ticks) {
+            let (share, delay) = match split.share_and_delay(ticks) {
                 (0, _) if acts_at_its_start => (1, 0),
                 place => place,
             };
-            let is_free = step.notes.last().is_none_or(|note| note.part < part);
-            if !is_free || part >= split.parts() {
+            let is_free = step.notes.last().is_none_or(|note| note.share < share);
+            if !is_free || share >= split.shares() {
                 return None;
             }
-            let error_in_ticks = (split.ticks_before(part, delay) - ticks as f64).abs();
+            let error_in_ticks = (split.ticks_before(share, delay) - ticks as f64).abs();
             step.largest_error_in_ticks = step.largest_error_in_ticks.max(error_in_ticks);
             step.notes.push(ArpeggioNote {
                 pitch: self.pitch_at(first_tick + ticks),
-                part,
+                share,
                 delay,
             });
         }
@@ -204,28 +231,24 @@ pub(super) struct ArpeggioStep {
 }
 
 impl ArpeggioStep {
-    pub(super) fn notes(&self) -> impl Iterator<Item = ArpeggioNote> + '_ {
-        self.notes.iter().copied()
-    }
-
-    pub(super) fn note_in(&self, part: usize) -> Option<ArpeggioNote> {
-        self.notes.iter().find(|note| note.part == part).copied()
+    pub(super) fn note_in(&self, share: usize) -> Option<ArpeggioNote> {
+        self.notes.iter().find(|note| note.share == share).copied()
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct ArpeggioNote {
     pub(super) pitch: u8,
-    part: usize,
+    share: usize,
     delay: u32,
 }
 
 impl ArpeggioNote {
     pub(super) fn ticks_into_its_step(self, split: Split) -> f64 {
-        split.ticks_before(self.part, self.delay)
+        split.ticks_before(self.share, self.delay)
     }
 
     pub(super) fn delay_command(self) -> Option<String> {
-        (self.delay > 0).then(|| format!("DEL{:02X}", self.delay))
+        (self.delay > 0).then(|| commands::delay(self.delay))
     }
 }

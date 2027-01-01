@@ -2,18 +2,17 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
+use nekomata_support::projects::{
+    ARP_FAST, ARP_SLOW, DROP, SLIDE, SONG, VIBRATO, exported_in_app, one_phrase,
+};
 use nekomata_support::song::{NekomataStep, TIE};
-use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export_into, opened};
+use nekomata_support::{exported, in_game, log_items};
 use picotron_support::{note, project_playing};
-use pikutracker_core::app::{Action, App, KeyContext};
-use pikutracker_core::project::{PhraseId, Project, Step};
+use pikutracker_core::app::{Action, KeyContext};
+use pikutracker_core::project::{
+    CustomInstrument, InstrumentSound, PhraseId, Project, Step, WaveformInstrument,
+};
 
-const SONG: &str = "songs/song.lua";
-const SLIDE: u8 = 1;
-const VIBRATO: u8 = 2;
-const DROP: u8 = 3;
-const ARP_FAST: u8 = 6;
-const ARP_SLOW: u8 = 7;
 const CUSTOM_INSTRUMENT: u8 = 8;
 
 fn one_phrase_project(steps: &[Step]) -> Project {
@@ -51,13 +50,6 @@ fn step(note: &str, commands: &[&str]) -> (String, Vec<String>) {
         note.to_owned(),
         commands.iter().map(|&command| command.to_owned()).collect(),
     )
-}
-
-fn exported_in_app(project: &Project) -> App {
-    let mut disk = Disk::nekomata_project();
-    let mut app = opened(project, "song.ptrk", &mut disk);
-    nekomata_export_into(&mut app, &mut disk, GAME);
-    app
 }
 
 #[test]
@@ -105,36 +97,32 @@ fn vibrato_on_a_held_note_is_a_tie_that_swings() {
 #[test]
 fn the_step_after_vibrato_or_drop_strikes_its_note_again_to_stop_it() {
     for effect in [VIBRATO, DROP] {
-        let steps = written(&one_phrase_project(&[
-            with_effect(12, 5, effect),
-            note(12, 2, 5),
-        ]));
+        let steps = written(&one_phrase(
+            16,
+            &[with_effect(12, 5, effect), note(12, 2, 5), note(19, 2, 5)],
+        ));
 
-        assert_eq!(steps[1], step("C3", &[]), "after effect {effect}");
+        assert_eq!(
+            steps[steps.len() / 3],
+            step("C3", &[]),
+            "after effect {effect}"
+        );
     }
 }
 
 #[test]
-fn drop_bends_down_an_octave_by_the_middle_of_its_step() {
-    let steps = written(&one_phrase_project(&[
-        with_effect(24, 5, DROP),
-        note(12, 2, 5),
-        with_effect(12, 5, DROP),
-    ]));
-
-    assert_eq!(steps[0], step("C4", &["PBNC0"]));
-    assert_eq!(steps[2], step(TIE, &["PBNC0"]));
-}
-
-#[test]
 fn drop_on_a_custom_instrument_writes_no_bend_since_pico_8_plays_none() {
-    let steps = written(&one_phrase_project(&[Step::new(
-        24,
+    let dropped = Step::new(24, CUSTOM_INSTRUMENT, 5, DROP).unwrap();
+    let mut project = one_phrase_project(&[dropped]);
+    project.set_custom_instrument(
         CUSTOM_INSTRUMENT,
-        5,
-        DROP,
-    )
-    .unwrap()]));
+        Some(CustomInstrument {
+            name: None,
+            sound: InstrumentSound::Waveform(WaveformInstrument::default()),
+        }),
+    );
+
+    let steps = written(&project);
 
     assert_eq!(steps[0], step("C4", &[]));
 }
@@ -193,7 +181,7 @@ fn selecting_an_arpeggio_loss_jumps_to_its_step() {
     steps.extend(arpeggio(ARP_FAST, [12, 24, 16, 19]));
     let mut project = at_speed(64, &steps);
     project.phrase_mut(PhraseId::new(0)).set_loop(16, 20);
-    let mut app = exported_in_app(&project);
+    let (mut app, _) = exported_in_app(&project);
     log_items(&mut app);
     app.apply(Action::FocusNext);
 

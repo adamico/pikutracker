@@ -1,5 +1,6 @@
+use super::commands;
 use super::filtered_instrument::FilteredInstrument;
-use super::held_notes::{HeldNotes, Pass};
+use super::held_notes::{HeldNote, HeldNotes, Pass};
 use super::played::played_entries;
 use super::wav::mono_wav;
 use crate::project::{Phrase, Project, Tune};
@@ -11,18 +12,18 @@ pub(super) const SLICES: u8 = 88;
 const SLICE_OF_PITCH_0: i16 = 24;
 const SLICED_PITCHES: RangeInclusive<i16> =
     -SLICE_OF_PITCH_0..=SLICES as i16 - 1 - SLICE_OF_PITCH_0;
-const LAST_CUE: f64 = 255.0;
-const UNHEARD_CUE_ERROR_IN_TICKS: f64 = 1.0;
+const LAST_PLACE: f64 = 255.0;
+const UNHEARD_PLACE_ERROR_IN_TICKS: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Cue {
-    place: u8,
+pub(super) struct SlicePlace {
+    byte: u8,
     pub(super) is_misplaced: bool,
 }
 
-impl Cue {
+impl SlicePlace {
     pub(super) fn command(self) -> Option<String> {
-        (self.place > 0).then(|| format!("STA{:02X}", self.place))
+        (self.byte > 0).then(|| commands::start_inside_the_sample(self.byte))
     }
 }
 
@@ -45,14 +46,14 @@ impl FilledSlices {
         self.longest_ticks as usize * SAMPLES_PER_TICK as usize + CROSSFADE_LENGTH
     }
 
-    pub(super) fn cue_after(&self, ticks: f64) -> Cue {
+    pub(super) fn place_after(&self, ticks: f64) -> SlicePlace {
         let slice_ticks = self.samples_per_slice() as f64 / f64::from(SAMPLES_PER_TICK);
         let ticks = ticks.min(slice_ticks);
-        let place = (ticks / slice_ticks * LAST_CUE).round() as u8;
-        let error_in_ticks = (f64::from(place) / LAST_CUE * slice_ticks - ticks).abs();
-        Cue {
-            place,
-            is_misplaced: error_in_ticks > UNHEARD_CUE_ERROR_IN_TICKS,
+        let byte = (ticks / slice_ticks * LAST_PLACE).round() as u8;
+        let error_in_ticks = (f64::from(byte) / LAST_PLACE * slice_ticks - ticks).abs();
+        SlicePlace {
+            byte,
+            is_misplaced: error_in_ticks > UNHEARD_PLACE_ERROR_IN_TICKS,
         }
     }
 
@@ -98,11 +99,14 @@ impl Slices {
         for note in HeldNotes::of_both_passes(project, phrase)
             .into_iter()
             .flat_map(HeldNotes::into_notes)
-            .filter(|note| note.starts_before(phrase, ticks))
+            .filter(|note| !note.steps_started(phrase, ticks).is_empty())
         {
             let filled = self.filled.entry(note.sampled).or_default();
             let mut is_heard = false;
-            for pitch in transposed_pitches(&note.pitches(phrase), transpose)
+            for pitch in note
+                .steps_started(phrase, ticks)
+                .flat_map(|index| note.pitches_heard_at(phrase, index, ticks))
+                .map(|pitch| transposed_pitch(pitch, transpose))
                 .filter(|pitch| SLICED_PITCHES.contains(pitch))
             {
                 is_heard = true;
@@ -119,16 +123,8 @@ impl Slices {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct SlicedProject<'a> {
-    pub(super) project: &'a Project,
-    pub(super) slices: &'a Slices,
-}
-
-fn transposed_pitches(pitches: &[u8], transpose: i8) -> impl Iterator<Item = i16> + '_ {
-    pitches
-        .iter()
-        .map(move |&pitch| i16::from(pitch) + i16::from(transpose))
+fn transposed_pitch(pitch: u8, transpose: i8) -> i16 {
+    i16::from(pitch) + i16::from(transpose)
 }
 
 pub(super) fn steps_past_the_slices(
@@ -137,14 +133,22 @@ pub(super) fn steps_past_the_slices(
     transpose: i8,
     ticks: u32,
 ) -> Vec<usize> {
-    HeldNotes::of(project, phrase, Pass::First)
-        .into_notes()
-        .into_iter()
-        .filter(|note| note.starts_before(phrase, ticks))
-        .filter(|note| {
-            transposed_pitches(&note.pitches(phrase), transpose)
-                .any(|pitch| !SLICED_PITCHES.contains(&pitch))
-        })
-        .map(|note| note.steps.start)
-        .collect()
+    let too_far = |note: &HeldNote, index| -> Vec<u8> {
+        note.pitches_heard_at(phrase, index, ticks)
+            .into_iter()
+            .filter(|&pitch| !SLICED_PITCHES.contains(&transposed_pitch(pitch, transpose)))
+            .collect()
+    };
+    let mut steps = Vec::new();
+    for note in HeldNotes::of(project, phrase, Pass::First).into_notes() {
+        let mut already_silent = Vec::new();
+        for index in note.steps_started(phrase, ticks) {
+            let silent = too_far(&note, index);
+            if !silent.is_empty() && silent != already_silent {
+                steps.push(index);
+            }
+            already_silent = silent;
+        }
+    }
+    steps
 }

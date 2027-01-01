@@ -1,7 +1,10 @@
-use crate::picotron_support::{STOP, mark, project_playing};
+use crate::nekomata_support::projects::{
+    ARP_FAST, ARP_SLOW, DROP, FADE_IN, FADE_OUT, NOISE, NONE, SAW, SLIDE, SQUARE, TRIANGLE,
+    VIBRATO, beside_a_row_of, looping, one_phrase, transposed,
+};
 use pikutracker_core::project::{
-    ChainEntry, ChainId, CustomInstrument, Filters, InstrumentSound, PhraseId, Project,
-    SfxInstrument, Step, WaveformInstrument,
+    CustomInstrument, Filters, InstrumentSound, PhraseId, Project, SfxInstrument, Step,
+    WaveformInstrument,
 };
 use pikutracker_core::project_file;
 use std::f32::consts::TAU;
@@ -10,19 +13,7 @@ const STEADY_WINDOW_TICKS: u32 = 16;
 const MOVING_WINDOW_TICKS: u32 = 4;
 const PITCHES: [u8; 8] = [12, 19, 24, 31, 36, 43, 48, 55];
 const LEAPING: [u8; 8] = [24, 31, 24, 36, 43, 36, 48, 36];
-const TRIANGLE: u8 = 0;
-const SAW: u8 = 2;
-const SQUARE: u8 = 3;
-const NOISE: u8 = 6;
 const CUSTOM: u8 = 8;
-const NONE: u8 = 0;
-const SLIDE: u8 = 1;
-const VIBRATO: u8 = 2;
-const DROP: u8 = 3;
-const FADE_IN: u8 = 4;
-const FADE_OUT: u8 = 5;
-const FAST_ARPEGGIO: u8 = 6;
-const SLOW_ARPEGGIO: u8 = 7;
 const BUILT_IN_NAMES: [&str; 8] = [
     "triangle",
     "tilted_saw",
@@ -110,7 +101,7 @@ fn filters() -> Vec<TestProject> {
 }
 
 fn effects() -> Vec<TestProject> {
-    let saw = |speed, pitches: &[u8], effect| playing(speed, &steps(pitches, SAW, effect));
+    let saw = |speed, pitches: &[u8], effect| one_phrase(speed, &steps(pitches, SAW, effect));
     let fading: Vec<Step> = [24, 31, 36, 43]
         .into_iter()
         .flat_map(|pitch| [step(pitch, SAW, FADE_IN), step(pitch, SAW, FADE_OUT)])
@@ -122,33 +113,69 @@ fn effects() -> Vec<TestProject> {
         (36, DROP),
         (24, FADE_IN),
         (31, FADE_OUT),
-        (24, FAST_ARPEGGIO),
-        (28, FAST_ARPEGGIO),
+        (24, ARP_FAST),
+        (28, ARP_FAST),
     ]
     .map(|(pitch, effect)| step(pitch, TRIANGLE, effect));
     vec![
         TestProject::moving("slide", saw(16, &LEAPING, SLIDE)),
         TestProject::moving("vibrato", saw(24, &PITCHES, VIBRATO)),
         TestProject::moving("drop", saw(16, &PITCHES, DROP)),
-        TestProject::moving("fades", playing(24, &fading)),
+        TestProject::moving("fades", one_phrase(24, &fading)),
         TestProject::moving(
             "fast_arpeggio",
-            saw(16, &[24, 29, 33, 40, 24, 29, 33, 40], FAST_ARPEGGIO),
+            saw(16, &[24, 29, 33, 40, 24, 29, 33, 40], ARP_FAST),
         ),
         TestProject::moving(
             "slow_arpeggio",
-            saw(16, &[24, 28, 31, 28, 24, 28, 31, 28], SLOW_ARPEGGIO),
+            saw(16, &[24, 28, 31, 28, 24, 28, 31, 28], ARP_SLOW),
         ),
         TestProject::moving(
             "noise_arpeggio",
-            playing(
+            one_phrase(
                 16,
-                &steps(&[24, 31, 36, 48, 24, 31, 36, 48], NOISE, FAST_ARPEGGIO),
+                &steps(&[24, 31, 36, 48, 24, 31, 36, 48], NOISE, ARP_FAST),
             ),
         ),
+        TestProject::moving(
+            "slide_after_drop",
+            one_phrase(24, &[step(36, SAW, DROP), step(40, SAW, SLIDE)]),
+        ),
+        TestProject::moving("slide_volume", sliding_through_volumes(SAW, &LEAPING)),
+        TestProject::moving(
+            "loop_ends_on_rest",
+            held_into_a_loop_ending_on(Step::default()),
+        ),
+        TestProject::moving(
+            "loop_ends_elsewhere",
+            held_into_a_loop_ending_on(Step::new(36, SAW, 2, NONE).unwrap()),
+        ),
+        TestProject::moving(
+            "loop_ends_on_vibrato",
+            held_into_a_loop_ending_on(step(24, SAW, VIBRATO)),
+        ),
         TestProject::moving("noiz_effects", noiz_effects()),
-        TestProject::moving("triangle_effects", playing(16, &on_the_triangle)),
+        TestProject::moving("triangle_effects", one_phrase(16, &on_the_triangle)),
     ]
+}
+
+fn sliding_through_volumes(instrument: u8, pitches: &[u8]) -> Project {
+    let volumes = [7, 1, 5, 0, 6, 2, 7, 3];
+    let steps: Vec<Step> = pitches
+        .iter()
+        .zip(volumes)
+        .map(|(&pitch, volume)| Step::new(pitch, instrument, volume, SLIDE).unwrap())
+        .collect();
+    one_phrase(24, &steps)
+}
+
+fn held_into_a_loop_ending_on(last: Step) -> Project {
+    let held = step(24, SAW, NONE);
+    beside_a_row_of(
+        looping(one_phrase(12, &[held, held, held, last]), 1, 4),
+        12,
+        32,
+    )
 }
 
 fn noiz_effects() -> Project {
@@ -159,11 +186,11 @@ fn noiz_effects() -> Project {
         (43, DROP),
         (24, FADE_IN),
         (24, FADE_OUT),
-        (24, FAST_ARPEGGIO),
-        (48, FAST_ARPEGGIO),
+        (24, ARP_FAST),
+        (48, ARP_FAST),
     ]
     .map(|(pitch, effect)| step(pitch, NOISE, effect));
-    let mut project = playing(16, &on_noiz);
+    let mut project = one_phrase(16, &on_noiz);
     project
         .phrase_mut(PhraseId::new(0))
         .filters_mut()
@@ -203,10 +230,10 @@ fn custom_instruments() -> Vec<TestProject> {
         loop_end: 0,
     };
     let sfx = |name, pitches: &[u8], effect, sound| {
-        let project = playing(32, &steps(pitches, CUSTOM, effect));
+        let project = one_phrase(32, &steps(pitches, CUSTOM, effect));
         TestProject::moving(name, with_custom(project, InstrumentSound::Sfx(sound)))
     };
-    let looping = SfxInstrument {
+    let looping_pluck = SfxInstrument {
         loop_start: 2,
         loop_end: 4,
         ..plucked()
@@ -226,37 +253,44 @@ fn custom_instruments() -> Vec<TestProject> {
             sound.dampen = 2;
         }),
         sfx("sfx", &PITCHES, NONE, plucked()),
-        sfx("sfx_looping", &PITCHES, NONE, looping.clone()),
+        sfx("sfx_looping", &PITCHES, NONE, looping_pluck.clone()),
         sfx("sfx_dampen", &PITCHES, NONE, dampened),
         sfx("sfx_vibrato", &PITCHES, VIBRATO, plucked()),
         TestProject::moving(
             "sfx_transposed",
             transposed(
                 with_custom(
-                    playing(32, &steps(&PITCHES, CUSTOM, NONE)),
-                    InstrumentSound::Sfx(looping.clone()),
+                    one_phrase(32, &steps(&PITCHES, CUSTOM, NONE)),
+                    InstrumentSound::Sfx(looping_pluck.clone()),
                 ),
                 8,
             ),
         ),
         sfx("sfx_held", &[24, 24, 24, 36, 36, 36], NONE, plucked()),
-        sfx("sfx_drop", &PITCHES, DROP, looping.clone()),
-        TestProject::moving("sfx_after_vibrato", after_vibrato(looping.clone())),
+        sfx("sfx_drop", &PITCHES, DROP, looping_pluck.clone()),
+        TestProject::moving("sfx_after_vibrato", after_vibrato(looping_pluck.clone())),
         sfx("sfx_slide", &LEAPING, SLIDE, plucked()),
+        TestProject::moving(
+            "sfx_slide_volume",
+            with_custom(
+                sliding_through_volumes(CUSTOM, &[24; 8]),
+                InstrumentSound::Sfx(looping_pluck.clone()),
+            ),
+        ),
         sfx(
             "sfx_arpeggio",
             &[24, 29, 33, 40, 24, 29, 33, 40],
-            FAST_ARPEGGIO,
+            ARP_FAST,
             plucked(),
         ),
         sfx(
             "sfx_held_arpeggio",
             &[24, 24, 36, 36, 31, 31, 24, 24],
-            FAST_ARPEGGIO,
-            looping.clone(),
+            ARP_FAST,
+            looping_pluck.clone(),
         ),
-        TestProject::moving("sfx_long_note", beside_a_long_note(looping.clone())),
-        TestProject::moving("sfx_held_into_loop", held_into_a_loop(looping)),
+        TestProject::moving("sfx_long_note", beside_a_long_note(looping_pluck.clone())),
+        TestProject::moving("sfx_held_into_loop", held_into_a_loop(looping_pluck)),
     ]
 }
 
@@ -265,24 +299,18 @@ fn after_vibrato(sound: SfxInstrument) -> Project {
         .into_iter()
         .flat_map(|pitch| [VIBRATO, NONE].map(|effect| step(pitch, CUSTOM, effect)))
         .collect();
-    with_custom(playing(32, &steps), InstrumentSound::Sfx(sound))
+    with_custom(one_phrase(32, &steps), InstrumentSound::Sfx(sound))
 }
 
 fn beside_a_long_note(sound: SfxInstrument) -> Project {
-    let mut long = steps(&[24, 29, 33, 40].repeat(4), CUSTOM, FAST_ARPEGGIO);
+    let mut long = steps(&[24, 29, 33, 40].repeat(4), CUSTOM, ARP_FAST);
     long.extend([step(24, CUSTOM, NONE); 16]);
-    with_custom(playing(32, &long), InstrumentSound::Sfx(sound))
+    with_custom(one_phrase(32, &long), InstrumentSound::Sfx(sound))
 }
 
 fn held_into_a_loop(sound: SfxInstrument) -> Project {
     let held = [NONE, NONE, NONE, VIBRATO, NONE].map(|effect| step(31, CUSTOM, effect));
-    let mut project = playing(20, &held);
-    project.phrase_mut(PhraseId::new(0)).set_loop(1, 5);
-    let longer = PhraseId::new(1);
-    project.phrase_mut(longer).set_length(17);
-    project.phrase_mut(longer).set_speed(20);
-    *project.chain_mut(ChainId::new(1)).entry_mut(0) = Some(ChainEntry::new(longer));
-    project.set_song_cell(0, 1, Some(ChainId::new(1)));
+    let project = beside_a_row_of(looping(one_phrase(20, &held), 1, 5), 20, 17);
     with_custom(project, InstrumentSound::Sfx(sound))
 }
 
@@ -290,15 +318,8 @@ fn advent26() -> Project {
     project_file::parse(include_str!("../../../../site/tunes/advent26/tune.ptrk")).unwrap()
 }
 
-fn transposed(mut project: Project, semitones: i32) -> Project {
-    if let Some(entry) = project.chain_mut(ChainId::new(0)).entry_mut(0) {
-        entry.set_transpose(semitones);
-    }
-    project
-}
-
 fn scale(instrument: u8) -> Project {
-    playing(16, &steps(&PITCHES, instrument, NONE))
+    one_phrase(16, &steps(&PITCHES, instrument, NONE))
 }
 
 fn step(pitch: u8, instrument: u8, effect: u8) -> Step {
@@ -310,15 +331,6 @@ fn steps(pitches: &[u8], instrument: u8, effect: u8) -> Vec<Step> {
         .iter()
         .map(|&pitch| step(pitch, instrument, effect))
         .collect()
-}
-
-fn playing(speed: i32, steps: &[Step]) -> Project {
-    let mut project = project_playing(&[(0, steps)], &[[Some(0), None, None, None]]);
-    let phrase = project.phrase_mut(PhraseId::new(0));
-    phrase.set_length(steps.len() as i32);
-    phrase.set_speed(speed);
-    mark(&mut project, 0, STOP);
-    project
 }
 
 fn with_custom(mut project: Project, sound: InstrumentSound) -> Project {

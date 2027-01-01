@@ -1,7 +1,9 @@
+use super::arpeggio;
 use super::filtered_instrument::FilteredInstrument;
-use super::instruments::{is_sliced, sfx_instrument};
+use super::sample_kind::SampleKind;
+use super::timing::steps_started;
 use crate::player::sfx_instrument_ticks;
-use crate::project::{ARPEGGIO_GROUP, Phrase, Project, arpeggio_group_start};
+use crate::project::{Phrase, Project};
 use crate::synth::{FX_DROP, FX_FADE_IN};
 use std::ops::Range;
 
@@ -28,14 +30,16 @@ pub(super) struct HeldNotes<'a> {
 impl HeldNote {
     fn starting(project: &Project, phrase: &Phrase, pass: Pass, index: usize) -> Option<Self> {
         let step = phrase.step(index);
-        let played = FilteredInstrument::in_phrase(project, phrase.filters(), step.instrument());
-        let sampled = played.undampened();
-        is_sliced(project, sampled).then(|| Self {
+        let sampled = FilteredInstrument::heard_at(project, phrase, index)?.undampened();
+        let kind = sampled.sample_kind(project)?;
+        kind.is_sliced().then(|| Self {
             sampled,
             steps: index..index + 1,
             last_pitch: step.pitch(),
-            instrument_ticks: sfx_instrument(project, sampled.instrument())
-                .and_then(|sfx| sfx_instrument_ticks(&sfx)),
+            instrument_ticks: match kind {
+                SampleKind::SfxInstrument(sfx) => sfx_instrument_ticks(sfx),
+                _ => None,
+            },
             ticks_before_it_starts: u32::from(
                 step.effect() == FX_FADE_IN && !sampled.is_noise_with_noiz(),
             ),
@@ -78,29 +82,38 @@ impl HeldNote {
         self.instrument_ticks.map_or(held, |ticks| ticks.min(held))
     }
 
-    pub(super) fn starts_before(&self, phrase: &Phrase, phrase_ticks: u32) -> bool {
-        (self.steps.start as u32 * u32::from(phrase.speed())) < phrase_ticks
+    pub(super) fn steps_started(&self, phrase: &Phrase, phrase_ticks: u32) -> Range<usize> {
+        let end = steps_started(phrase_ticks, phrase.speed()).min(self.steps.end);
+        self.steps.start..end
     }
 
-    pub(super) fn pitches(&self, phrase: &Phrase) -> Vec<u8> {
-        self.steps
-            .clone()
-            .flat_map(|index| {
-                let heard =
-                    if phrase.step(index).plays_arpeggio() && !self.sampled.is_noise_with_noiz() {
-                        let group = arpeggio_group_start(index);
-                        group..group + ARPEGGIO_GROUP
-                    } else {
-                        index..index + 1
-                    };
-                heard.map(|index| phrase.step(index).pitch())
-            })
-            .collect()
+    pub(super) fn pitches_heard_at(
+        &self,
+        phrase: &Phrase,
+        index: usize,
+        phrase_ticks: u32,
+    ) -> Vec<u8> {
+        if phrase.step(index).plays_arpeggio() && !self.sampled.is_noise_with_noiz() {
+            arpeggio::pitches_heard_at(phrase, index, phrase_ticks)
+        } else {
+            vec![phrase.step(index).pitch()]
+        }
     }
 }
 
 impl Pass {
-    fn repeats_from(self, phrase: &Phrase, index: usize) -> bool {
+    pub(super) const BOTH: [Self; 2] = [Self::First, Self::Repeat];
+
+    pub(super) fn volume_before(self, phrase: &Phrase, index: usize) -> u8 {
+        let before = if self.repeats_from(phrase, index) {
+            phrase.phrase_loop().map(|repeats| repeats.end - 1)
+        } else {
+            index.checked_sub(1)
+        };
+        before.map_or(0, |before| phrase.step(before).volume())
+    }
+
+    pub(super) fn repeats_from(self, phrase: &Phrase, index: usize) -> bool {
         self == Self::Repeat
             && phrase
                 .phrase_loop()
@@ -110,7 +123,7 @@ impl Pass {
 
 impl<'a> HeldNotes<'a> {
     pub(super) fn of_both_passes(project: &Project, phrase: &'a Phrase) -> [Self; 2] {
-        [Pass::First, Pass::Repeat].map(|pass| Self::of(project, phrase, pass))
+        Pass::BOTH.map(|pass| Self::of(project, phrase, pass))
     }
 
     pub(super) fn of(project: &Project, phrase: &'a Phrase, pass: Pass) -> Self {
@@ -149,13 +162,4 @@ impl<'a> HeldNotes<'a> {
     pub(super) fn start_at(&self, index: usize) -> bool {
         self.notes.iter().any(|note| note.steps.start == index)
     }
-}
-
-pub(super) fn differ_between_passes(project: &Project, phrase: &Phrase) -> bool {
-    let [first, repeat] = HeldNotes::of_both_passes(project, phrase);
-    phrase.phrase_loop().is_some_and(|mut steps| {
-        steps.any(|index| {
-            first.instrument_ticks_before(index) != repeat.instrument_ticks_before(index)
-        })
-    })
 }
