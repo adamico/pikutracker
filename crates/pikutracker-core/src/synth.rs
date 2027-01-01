@@ -24,7 +24,7 @@ pub(crate) const VIBRATO_STEPS: f64 = 8.0;
 pub(crate) const VIBRATO_TICKS_PER_STEP: f64 = 2.0;
 pub(crate) const VIBRATO_SEMITONES: f32 = 0.27;
 const SAW_LEVEL: f32 = 2.0 / 3.0;
-const OUTPUT_GAIN: f32 = 0.9841;
+pub(crate) const OUTPUT_GAIN: f32 = 0.9841;
 const NOISE_LEVEL: f32 = 0.844;
 const NOIZ_LEVEL: f32 = 0.25;
 const NOIZ_HOLD_PITCH: i16 = 64;
@@ -397,6 +397,18 @@ fn smoothed_noise(last: f32, cycles: f32, rng: &mut Rng) -> f32 {
     (last + smoothing * rng.next()) / (1.0 + smoothing)
 }
 
+pub(crate) fn looping_noise(count: usize, cycles_per_sample: f32) -> Vec<f32> {
+    let round_the_loop = |from: f32| {
+        let mut rng = Rng(NOISE_SEED);
+        (0..count).scan(from, move |last, _| {
+            *last = smoothed_noise(*last, cycles_per_sample, &mut rng);
+            Some(*last)
+        })
+    };
+    let at_the_loop_end = round_the_loop(0.0).last().unwrap_or(0.0);
+    round_the_loop(at_the_loop_end).collect()
+}
+
 fn voiced_noise(sample: f32, key: i16) -> f32 {
     let factor = 1.0 - f32::from(key) / HIGHEST_KEY;
     NOISE_LEVEL * sample * 1.5 * (1.0 + factor * factor)
@@ -414,7 +426,11 @@ pub fn smoothed_noise_samples(count: usize, cycles_per_sample: f32) -> Vec<f32> 
 }
 
 pub fn noise_loudness(key: i16) -> f32 {
-    let smoothing = pitch_increment(key) * NOISE_SMOOTHING_PER_CYCLE;
+    slowed_noise_loudness(key, 1.0)
+}
+
+pub(crate) fn slowed_noise_loudness(key: i16, speed: f32) -> f32 {
+    let smoothing = pitch_increment(key) * speed * NOISE_SMOOTHING_PER_CYCLE;
     let kept = 1.0 / (1.0 + smoothing);
     let added = smoothing / (1.0 + smoothing);
     let variance = added * added * WHITE_NOISE_VARIANCE / (1.0 - kept * kept);

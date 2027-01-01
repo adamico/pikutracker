@@ -4,8 +4,9 @@ Each release has a `## X.Y.Z` section. The release workflow uses that section as
 
 ## Unreleased
 
-- Nekomata Export plays PICO-8's own waves for every Built-in Instrument except noise, from samples it writes to the game's `sfx/` folder. Exported songs now need nekomata 4.0 or later. Instrument files from earlier Exports keep their old sound: delete them from the game's `instruments/` folder, then export again.
+- Nekomata Export plays PICO-8's own waves for every Built-in Instrument, from samples it writes to the game's `sfx/` folder. Exported songs now need nekomata 4.0 or later. Instrument files from earlier Exports keep their old sound: delete them from the game's `instruments/` folder, then export again.
 - Nekomata Export plays fades in and out across the Step. A Phrase with a fade gets several nekomata steps per Step.
+- Noise in Nekomata Export gets brighter and louder with pitch, as it does in the tracker. A Phrase that plays noise is written once for each transpose it is played at.
 
 ## 0.2.0
 

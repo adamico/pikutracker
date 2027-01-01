@@ -1,5 +1,6 @@
 use super::lua::{Lua, plain_data_file};
 use super::names::{file_prefix, sample_name};
+use super::noise;
 use crate::project::{
     CustomInstrument, InstrumentSound, Project, SfxInstrument, WAVEFORM_SAMPLES,
     WaveformInstrument, slot_of_custom_instrument,
@@ -14,20 +15,6 @@ const SAMPLE_ENVELOPE: [(&str, f64); 4] = [
     ("decay", 1.0),
     ("sustain", 1.0),
     ("release", 3.0),
-];
-const NOISE_MODEL: &str = "PARTICLE";
-const NOISE_CONTROLS: [(&str, f64); 5] = [
-    ("harmonics", 0.0),
-    ("timbre", 1.0),
-    ("pin", 20000.0),
-    ("amp", 3.0),
-    ("volume", 0.5),
-];
-const NOISE_ENVELOPE: [(&str, f64); 4] = [
-    ("attack", 2.0),
-    ("decay", 10.0),
-    ("sustain", 1.0),
-    ("release", 30.0),
 ];
 
 const BUILT_IN_KEYS: [&str; 8] = [
@@ -80,7 +67,7 @@ pub(super) fn stand_in(project: &Project, instrument: u8) -> u8 {
     }
 }
 
-fn built_in_of(project: &Project, instrument: u8) -> u8 {
+pub(super) fn sampled_built_in(project: &Project, instrument: u8) -> u8 {
     if is_custom(instrument) {
         stand_in(project, instrument)
     } else {
@@ -136,38 +123,29 @@ fn nearest_shape(wave: &WaveformInstrument) -> u8 {
     nearest.0
 }
 
-pub(super) fn sampled_built_in(project: &Project, instrument: u8) -> Option<u8> {
-    Some(built_in_of(project, instrument)).filter(|&built_in| built_in != INST_NOISE)
-}
-
 fn numbers<'a>(
     values: &'a [(&'static str, f64)],
 ) -> impl Iterator<Item = (&'static str, Lua)> + 'a {
     values.iter().map(|&(key, value)| (key, Lua::Number(value)))
 }
 
-fn sample_part(sample: String) -> Lua {
+fn sample_part(sample: String, amp: f64) -> Lua {
     Lua::fields([
         ("sample", Lua::Text(sample)),
         ("play_mode", Lua::Synth("FORWARD_LOOP")),
-        ("amp", Lua::Number(SYNTH_LEVEL)),
+        ("amp", Lua::Number(amp)),
         ("volume", Lua::Number(SYNTH_LEVEL)),
         ("shape", Lua::Synth("ADSR")),
     ])
     .with_fields(numbers(&SAMPLE_ENVELOPE))
 }
 
-fn noise_part() -> Lua {
-    Lua::fields([("model", Lua::Synth(NOISE_MODEL))])
-        .with_fields(numbers(&NOISE_CONTROLS))
-        .with_fields([("shape", Lua::Synth("ADSR"))])
-        .with_fields(numbers(&NOISE_ENVELOPE))
-}
-
 pub(super) fn instrument_file(project: &Project, instrument: u8, prefix: &str) -> String {
-    let part = match sampled_built_in(project, instrument) {
-        Some(built_in) => sample_part(sample_name(prefix, built_in)),
-        None => noise_part(),
+    let built_in = sampled_built_in(project, instrument);
+    let amp = if built_in == INST_NOISE {
+        noise::AMP
+    } else {
+        SYNTH_LEVEL
     };
-    plain_data_file(HEADER, &part)
+    plain_data_file(HEADER, &sample_part(sample_name(prefix, built_in), amp))
 }

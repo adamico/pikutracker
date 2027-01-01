@@ -1,6 +1,7 @@
 use super::effects::{self, Effect};
 use super::fade::Fade;
 use super::instruments;
+use super::levels::{Level, Levels};
 use super::lua::Lua;
 use super::split::Split;
 use crate::midi_import::MIDI_KEY_OF_PITCH_0;
@@ -36,12 +37,13 @@ struct Sounding {
     pitch: u8,
     instrument: u8,
     volume: u8,
+    level: Level,
     fade: Option<Fade>,
     effect: Effect,
 }
 
 impl Sounding {
-    fn of(step: Step, previous: Option<Step>, effect: Effect) -> Option<Self> {
+    fn of(step: Step, previous: Option<Step>, effect: Effect, levels: Levels<'_>) -> Option<Self> {
         let previous_volume = previous.map_or(0, Step::volume);
         let volume = if slides_down_to_silence(built_in_note(step), f32::from(previous_volume)) {
             previous_volume
@@ -56,16 +58,19 @@ impl Sounding {
             pitch,
             instrument: step.instrument(),
             volume,
+            level: levels.of(step),
             fade: Fade::of(step),
             effect,
         })
     }
 
     fn volume_in(self, split: Split, part: usize) -> f64 {
-        let faded = self.fade.map_or(FULL_VOLUME, |fade| {
-            fade.volume_at(split.mean_progress(part))
-        });
-        f64::from(self.volume) / f64::from(MAX_VOLUME) * faded
+        let progress = split.mean_progress(part);
+        let faded = self
+            .fade
+            .map_or(FULL_VOLUME, |fade| fade.volume_at(progress));
+        let level = self.level.volume(self.effect.speed_at(progress));
+        f64::from(self.volume) / f64::from(MAX_VOLUME) * level * faded
     }
 
     fn holds(self, held: Self) -> bool {
@@ -170,6 +175,7 @@ const HOP_COLUMN: &str = "cmd3";
 
 pub(super) fn phrase(
     phrase: &Phrase,
+    levels: Levels<'_>,
     split: Split,
     length: usize,
     steps_per_beat: f64,
@@ -189,7 +195,8 @@ pub(super) fn phrase(
     {
         let step = phrase.step(index);
         let previous_step = index.checked_sub(1).map(|previous| phrase.step(previous));
-        let previous = std::mem::replace(&mut held, Sounding::of(step, previous_step, effect));
+        let previous =
+            std::mem::replace(&mut held, Sounding::of(step, previous_step, effect, levels));
         let Some(sounding) = held else {
             written.extend((0..split.parts()).map(|_| (Lua::text(REST), Vec::new())));
             continue;

@@ -62,6 +62,13 @@ impl Effect {
         }
     }
 
+    pub(super) fn speed_at(self, progress: f64) -> f64 {
+        match self {
+            Self::Drop => 1.0 - progress,
+            _ => 1.0,
+        }
+    }
+
     pub(super) fn timing_error(self, split: Split) -> f64 {
         match self {
             Self::Vibrato => {

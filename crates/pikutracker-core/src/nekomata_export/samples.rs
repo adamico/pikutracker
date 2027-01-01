@@ -1,5 +1,6 @@
+use super::noise;
 use super::wav::mono_wav;
-use crate::synth::{MIDDLE_KEY, SAMPLE_RATE, built_in_wave, pitch_increment};
+use crate::synth::{INST_NOISE, MIDDLE_KEY, SAMPLE_RATE, built_in_wave, pitch_increment};
 
 const FRAMES_PER_CYCLE: u32 = 256;
 
@@ -9,6 +10,9 @@ fn rate_playing_c4_at_its_pitch() -> u32 {
 }
 
 pub(super) fn looping_sample(built_in: u8) -> Vec<u8> {
+    if built_in == INST_NOISE {
+        return noise::looping_sample();
+    }
     mono_wav(
         rate_playing_c4_at_its_pitch(),
         &built_in_wave(built_in, FRAMES_PER_CYCLE),

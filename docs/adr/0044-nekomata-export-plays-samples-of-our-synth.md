@@ -10,12 +10,18 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 | Tilted saw, saw, square, pulse | 1.6 to 3.1 dB | 0.1 to 0.6 dB |
 | Organ | 5.7 dB | 0.1 dB |
 | Phaser | 8.4 dB | 0.4 dB |
-| Noise | 19.4 dB | 3.7 dB |
+| Noise | 19.4 dB | 1.7 dB |
 | Waveform Instrument | 6.9 dB | under 0.1 dB |
 | SFX Instrument | 15.3 dB | 0.5 dB |
 | The website's `advent26` Tune | 7.9 dB | 1.5 dB |
 
 **Built-in and Waveform Instruments** become a looping sample of the wave. The loop holds as many cycles as the wave needs to repeat: 128 for the phaser, whose second wave runs at 127/128. It is written at 256 frames a cycle and at the level our synth puts out, so the part plays it at `amp` and `volume` 1, and its rate makes C4 play PICO-8's pitch. Its envelope is 3 ms in and 3 ms out, the length of the synth's crossfade. BUZZ and DETUNE are rendered into it. DAMPEN is a low-pass filter on the part. Each combination of an Instrument and filters gets its own instrument file, such as `song_saw_buzz`.
+
+**Noise** is a looping sample too, 10 seconds long at C4, so its repeat takes at least a second at PICO-8's highest pitch. It is written at 44 100 Hz, so low notes keep their high frequencies. Playing it faster makes it brighter, as in the tracker, but not louder, and nothing in nekomata makes a level follow pitch. So the sample plays at the level of pitch 63, the loudest, and each Step's volume is lowered to the level its own pitch has in our synth. A pitch above 63 plays at the level of 63. A drop on noise also gets the volume it has halfway down.
+
+- nekomata transposes notes and not volumes, so a Phrase with noise is written once per transpose it is played at, named like the chain, as in `p0a_p12`. Other Phrases are still written once. When that name is longer than nekomata's 8 characters, the copy is named `x1`, `x2`, … as ADR 0041 does for chains.
+- A slide on noise takes its target's level at once.
+- The sample's peaks would clip at full level, so it is written at a quarter of it and played at `amp` 4.
 
 **SFX Instruments and NOIZ** change with time or pitch in ways a resampled loop can't follow, so each becomes one sample of 88 slices, one per semitone from C0, where nekomata picks the slice from the note. Slices are filled from the lowest to the highest pitch the Project plays, transposes included, and the others are silent. A slice lasts as long as the longest note the Project holds on that Instrument, with the Instrument's loop written out. The slice count is fixed and the loop is written out so that a kept instrument file still fits a sample that a later Export rewrites.
 

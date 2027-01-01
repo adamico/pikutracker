@@ -134,7 +134,7 @@ It writes the Song as one nekomata song, with a list of the row each Tune starts
 
 Each Step becomes one nekomata step. A Phrase with a fade gets up to 8 nekomata steps per Step, so that the volume can change across the Step. It lasts as long as before, but its step numbers differ from the tracker's.
 
-Each Built-in Instrument plays a sample of PICO-8's own wave, at the level it has in the tracker. Noise uses one of nekomata's synth models instead, so it sounds different. The samples go in the game's `sfx/` folder, and every Export rewrites them. The instrument files go in `instruments/` and are written only when missing, so your changes to them are kept. Delete an instrument file to get the exported one back.
+Each Built-in Instrument plays a sample of PICO-8's own wave, at the level it has in the tracker. Noise gets brighter and louder with pitch, as it does in the tracker, so its Steps have lower volumes at low pitches. A Phrase that plays noise is written once for each transpose it is played at, because its volumes differ. The samples go in the game's `sfx/` folder, and every Export rewrites them. The instrument files go in `instruments/` and are written only when missing, so your changes to them are kept. Delete an instrument file to get the exported one back.
 
 These are lost or changed:
 

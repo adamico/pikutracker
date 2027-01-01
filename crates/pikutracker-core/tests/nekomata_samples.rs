@@ -2,7 +2,7 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
-use nekomata_support::instrument::{NekomataInstrument, Plays};
+use nekomata_support::instrument::NekomataInstrument;
 use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export_into, opened};
 use picotron_support::{fill_steps, note, project_playing};
 use pikutracker_core::project::{PhraseId, Project, Step};
@@ -22,7 +22,6 @@ const LARGEST_ERROR_SHARE: f64 = 0.015;
 const LARGEST_LEVEL_ERROR: f64 = 0.04;
 const LARGEST_PITCH_ERROR: f64 = 0.0001;
 const SAW: u8 = 2;
-const NOISE: u8 = 6;
 const PHASER: u8 = 7;
 const PHASER_CYCLES: usize = 128;
 const PHASER_SECOND_WAVE: f64 = 127.0 / 128.0;
@@ -218,16 +217,6 @@ fn each_instrument_played_gets_one_sample_and_one_instrument_file_and_the_others
         only_saw.song(&in_game(SONG)).instruments,
         BTreeMap::from([("saw".to_owned(), "song_saw".to_owned())])
     );
-}
-
-#[test]
-fn noise_keeps_its_synth_model_and_gets_no_sample() {
-    let disk = exported(&playing(&[note(12, NOISE, 5)]));
-
-    let noise = disk.instrument(&in_game("instruments/song_noise.lua"));
-
-    assert_eq!(noise.only_part().plays, Plays::Model("PARTICLE".to_owned()));
-    assert!(disk.written_in("sfx").is_empty());
 }
 
 #[test]
