@@ -1,7 +1,7 @@
 mod nekomata_support;
 mod support;
 
-use nekomata_support::instrument::read_instrument;
+use nekomata_support::instrument::{Plays, SamplePlay, read_instrument};
 use nekomata_support::plain_data::{Value, read};
 use nekomata_support::song::read_song;
 
@@ -76,14 +76,54 @@ fn the_reader_reads_an_instrument_on_a_synth_model_and_refuses_unknown_keys() {
     assert_eq!(
         read_instrument("return { model = synth.FM2, timbre = 0 }")
             .unwrap()
-            .models,
-        ["FM2"]
+            .only_part()
+            .plays,
+        Plays::Model("FM2".to_owned())
     );
     assert!(read_instrument("return { model = synth.VA, wobble = 1 }").is_err());
     assert_eq!(
         read("return { x = -0x1F }").unwrap().get("x"),
         Some(&Value::Number(-31.0))
     );
+}
+
+#[test]
+fn the_reader_reads_an_instrument_on_a_sample() {
+    let instrument = read_instrument(
+        "return { sample = \"song_kit\", play_mode = synth.FORWARD_LOOP, slices = 88, \
+         loop_start = 0.5, amp = 2, volume = 0.5 }",
+    )
+    .unwrap();
+
+    assert_eq!(instrument.level(), 1.0);
+    assert_eq!(
+        instrument.only_sample(),
+        &SamplePlay {
+            name: "song_kit".to_owned(),
+            play_mode: "FORWARD_LOOP".to_owned(),
+            start: 0.0,
+            loop_start: 0.5,
+            length: 1.0,
+            slices: Some(88),
+        }
+    );
+}
+
+#[test]
+fn the_reader_refuses_a_sample_part_nekomata_would_refuse() {
+    for text in [
+        "return { sample = \"a\", model = synth.VA }",
+        "return { sample = 1 }",
+        "return { sample = \"a\" .. \"b\" }",
+        "return { sample = \"a\", play_mode = synth.ADSR }",
+        "return { sample = \"a\", play_mode = \"FORWARD\" }",
+        "return { sample = \"a\", slices = 129 }",
+        "return { sample = \"a\", slices = 1.5 }",
+        "return { sample = \"a\", length = 2 }",
+        "return { sample = \"a\", loop_start = true }",
+    ] {
+        assert!(read_instrument(text).is_err(), "{text}");
+    }
 }
 
 #[test]

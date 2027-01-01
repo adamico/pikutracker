@@ -240,37 +240,6 @@ fn all_4_tracks_are_written_whatever_is_muted_or_soloed() {
 }
 
 #[test]
-fn each_built_in_instrument_used_is_written_as_an_instrument_file_on_a_synth_model() {
-    let project = project_playing(
-        &[(0, &[note(12, 1, 5), note(12, 6, 5)])],
-        &[[Some(0), None, None, None]],
-    );
-
-    let disk = exported(&project);
-
-    let song = disk.song(&in_game(SONG));
-    assert_eq!(
-        song.instruments,
-        BTreeMap::from([
-            ("noise".to_owned(), "song_noise".to_owned()),
-            ("tilted_saw".to_owned(), "song_tilted_saw".to_owned()),
-        ])
-    );
-    for file in [
-        "instruments/song_noise.lua",
-        "instruments/song_tilted_saw.lua",
-    ] {
-        assert_eq!(disk.instrument(&in_game(file)).models.len(), 1);
-    }
-    let written_instruments = disk
-        .written()
-        .iter()
-        .filter(|path| path.starts_with(in_game("instruments")))
-        .count();
-    assert_eq!(written_instruments, 2);
-}
-
-#[test]
 fn an_instrument_file_that_exists_is_left_untouched() {
     let tuned = "return { model = synth.FM2 }";
     let mut disk = Disk::nekomata_project().with(&in_game("instruments/song_saw.lua"), tuned);

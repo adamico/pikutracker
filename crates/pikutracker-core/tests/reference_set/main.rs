@@ -4,13 +4,13 @@ mod support;
 mod cases;
 mod fingerprint;
 mod render;
-mod wav;
 
 use cases::{Case, Plays};
 use fingerprint::{Fingerprint, Tolerance};
 use pikutracker_core::cart::{Cart, SFX_NOTES, SLOTS, Sfx as CartSfx};
 use pikutracker_core::synth::SAMPLES_PER_TICK;
 use std::path::{Path, PathBuf};
+use support::wav;
 
 const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/reference_set");
 const RECORDINGS_VARIABLE: &str = "PIKUTRACKER_RECORDINGS";

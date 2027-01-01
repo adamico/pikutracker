@@ -37,6 +37,10 @@ pub(super) fn instrument_file_name(prefix: &str, project: &Project, instrument: 
     format!("{prefix}_{}", instruments::file_key(project, instrument))
 }
 
+pub(super) fn sample_name(prefix: &str, built_in: u8) -> String {
+    format!("{prefix}_{}", instruments::key(built_in))
+}
+
 pub(super) fn phrase_name(phrase: PhraseId) -> String {
     format!("p{:02x}", phrase.number())
 }

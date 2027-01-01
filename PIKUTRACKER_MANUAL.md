@@ -128,6 +128,23 @@ Audio Export writes each Tune of the Song to its own Ogg Vorbis file, `<project>
 
 Nekomata Export writes songs for the nekomata game engine into a nekomata project folder, which the first one asks for. Nekomata Export To picks another folder.
 
+The songs need nekomata 4.0 or later.
+
+It writes the Song as one nekomata song, with a list of the row each Tune starts at, and each Phrase that no Chain uses as a song of its own. Notes, volumes, Speeds, transposes, loops and Stops carry over, and so do slides, vibrato, drops and most arpeggios.
+
+Each Built-in Instrument plays a sample of PICO-8's own wave, at the level it has in the tracker. Noise uses one of nekomata's synth models instead, so it sounds different. The samples go in the game's `sfx/` folder, and every Export rewrites them. The instrument files go in `instruments/` and are written only when missing, so your changes to them are kept. Delete an instrument file to get the exported one back.
+
+These are lost or changed:
+
+- A Custom Instrument plays the Built-in Instrument closest to it.
+- Filters are dropped.
+- A fade plays at one volume.
+- An arpeggio that nekomata can't play as one command is dropped.
+- A looping Phrase that no Chain uses plays its lead-in again on every repeat.
+- A Tune whose name is already taken is listed under a name with a number added.
+
+The Log lists what each Export lost, except fades.
+
 ## Default shortcuts
 
 These are the keys of the default PcTracker preset. The M8-style column applies only when you switch presets under [Settings](#settings). "X+R" means hold X, then press R. Keys marked "same" are the same in both presets.

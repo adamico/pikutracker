@@ -1,13 +1,15 @@
 use super::App;
 use super::exporting::refusal_report;
 use super::file_conversations::Asked;
+use super::file_queue::FileQueue;
 use super::files::{DirectoryEntry, FileRequest, cannot_use, shown_name};
 use super::key_hints::{LossHints, export_failure_hints};
 use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
 use super::picotron_exporting::{counted_losses, loss_location};
 use crate::nekomata_export::{
-    self, INSTRUMENTS_FOLDER, MAIN_FILE, NekomataExported, NekomataLoss, file_prefix,
+    self, INSTRUMENTS_FOLDER, MAIN_FILE, NekomataExported, NekomataLoss, SAMPLES_FOLDER,
+    file_prefix,
 };
 use std::path::{Path, PathBuf};
 
@@ -116,18 +118,28 @@ impl App {
     ) {
         let PendingNekomataExport { folder, exported } = pending;
         let report = self.nekomata_export_report(&folder, &exported.losses);
+        let samples = exported
+            .samples
+            .into_iter()
+            .map(|sample| FileRequest::WriteBytes {
+                path: folder.join(sample.path),
+                contents: sample.contents,
+            });
         let missing_instruments = exported
             .instruments
             .into_iter()
             .filter(|file| !holds_a_file(existing_instruments, &file.file_name()));
-        let writes = missing_instruments
+        let texts = missing_instruments
             .chain(exported.songs)
             .chain(exported.tune_list)
             .map(|file| FileRequest::Write {
                 path: folder.join(file.path),
                 contents: file.contents,
             });
-        self.write_files_then_report(writes, report);
+        self.write_next_file(
+            FileQueue::new(samples.chain(texts), report)
+                .showing_paths_in(folder.join(SAMPLES_FOLDER)),
+        );
     }
 
     fn nekomata_export_report(&self, folder: &Path, losses: &[NekomataLoss]) -> Report {

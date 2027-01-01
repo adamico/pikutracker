@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod wav;
+
 use pikutracker_core::app::layout::Area;
 use pikutracker_core::app::{Action, App, Launch, SettingsContents};
 use pikutracker_core::cart::Cart;
