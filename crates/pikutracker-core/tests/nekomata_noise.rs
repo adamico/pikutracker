@@ -113,7 +113,9 @@ fn band_loudness(samples: &[f64]) -> Vec<f64> {
     BANDS
         .map(|band| {
             samples
-                .chunks_exact(BAND_BLOCK)
+                .as_chunks::<BAND_BLOCK>()
+                .0
+                .iter()
                 .flat_map(|block| band.clone().step_by(3).map(|bin| bin_power(block, bin)))
                 .sum::<f64>()
                 .sqrt()
