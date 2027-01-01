@@ -1,7 +1,7 @@
 use crate::project::{
     CHAIN_ENTRIES, ChainEntry, ChainId, ChainRowPlace, FIRST_CUSTOM_INSTRUMENT, Filters,
-    InstrumentSound, MAX_STEPS, Phrase, PhraseId, Project, SfxInstrument, Step, TRACKS, Track,
-    WaveformInstrument,
+    InstrumentSound, MAX_STEPS, MAX_VOLUME, Phrase, PhraseId, Project, SfxInstrument, Step, TRACKS,
+    Track, WaveformInstrument,
 };
 use crate::synth::{
     Instrument, Instruments, Note, SAMPLE_RATE, SAMPLES_PER_TICK, Sound, Voice, Waveform,
@@ -728,6 +728,37 @@ fn sfx_instrument_sound(sfx: &SfxInstrument) -> Sound {
     }
 }
 
+pub(crate) fn sfx_instrument_ticks(sfx: &SfxInstrument) -> Option<u32> {
+    let sound = sfx_instrument_sound(sfx);
+    sound
+        .notes_until_it_ends()
+        .map(|notes| notes as u32 * u32::from(sound.speed.max(1)))
+}
+
+pub(crate) fn sfx_instrument_note(sfx: &SfxInstrument, pitch: i16, samples: usize) -> Vec<f32> {
+    let note = Note {
+        pitch,
+        instrument: FIRST_CUSTOM_INSTRUMENT,
+        custom: true,
+        volume: MAX_VOLUME as u8,
+        effect: 0,
+    };
+    let mut voice = Voice::new();
+    voice.set_instrument(
+        FIRST_CUSTOM_INSTRUMENT,
+        Instrument::Sfx(sfx_instrument_sound(sfx)),
+    );
+    voice.play(
+        Sound {
+            notes: [note; MAX_STEPS],
+            speed: u8::MAX,
+            ..Sound::default()
+        },
+        0,
+    );
+    (0..samples).map(|_| voice.next_sample()).collect()
+}
+
 pub(crate) fn built_in_note(step: Step) -> Note {
     Note {
         pitch: i16::from(step.pitch()),
@@ -738,7 +769,7 @@ pub(crate) fn built_in_note(step: Step) -> Note {
     }
 }
 
-fn waveform(wave: &WaveformInstrument) -> Waveform {
+pub(crate) fn waveform(wave: &WaveformInstrument) -> Waveform {
     Waveform {
         samples: wave.samples,
         bass: wave.bass,
