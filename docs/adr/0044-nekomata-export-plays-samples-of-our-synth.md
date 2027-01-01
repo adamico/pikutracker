@@ -18,6 +18,7 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 **Built-in and Waveform Instruments** become a looping sample of the wave. The loop holds as many cycles as the wave needs to repeat: 128 for the phaser, whose second wave runs at 127/128. It is written at 256 frames a cycle and at the level our synth puts out, so the part plays it at `amp` and `volume` 1, and its rate makes C4 play PICO-8's pitch. Its envelope is 3 ms in and 3 ms out, the length of the synth's crossfade. BUZZ and DETUNE are rendered into it. DAMPEN is a low-pass filter on the part, so Phrases that differ only in DAMPEN share a sample. Each combination of an Instrument and filters gets its own instrument file, such as `song_saw_buzz`.
 
 - The loop is the shortest that brings both waves back to their start. For the triangle that is 256 cycles with DETUNE 1 and 2 with DETUNE 2, for the phaser 128 and 64, and for the other waves 256 and 128. The saw with BUZZ needs 2, because its cycles alternate, and with DETUNE too it needs 512 and 256.
+- A Waveform Instrument's loop holds 1 cycle, 200 with its own DETUNE 1 and 199 with DETUNE 2. Bass halves the sample's rate, so the same note plays an octave lower. Its sample has the same name as its instrument file, without the Phrase's DAMPEN. Measured with Bass, DETUNE and DAMPEN, it stays within 0.3 dB of the tracker.
 - DAMPEN 1 is a cutoff of 0.82 and DAMPEN 2 one of 0.69, both with no resonance. Over the seven Built-in Instruments other than noise they are 0.35 dB and 0.43 dB from the tracker, and nearby cutoffs are no closer without changing the level more.
 - Saw phrases measured 1.8 dB with BUZZ, 1.4 dB with DETUNE and about 3 dB with both. The tracker starts counting BUZZ's alternate cycles again at each Tick, and its second wave starts each note wherever it has got to, which a loop can't follow.
 - A filter that doesn't change an Instrument's sound makes no other file. BUZZ and DETUNE do nothing to noise or to a Custom Instrument, and a Phrase's DAMPEN does nothing to a Custom Instrument whose own is as high. A Custom Instrument's own DAMPEN is in its file without being in the name.
@@ -45,7 +46,7 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 
 **Losses.** These are no longer Losses: Custom Instrument stand-ins, NOIZ, BUZZ, DETUNE, DAMPEN, and arpeggios, except the few below. These are:
 
-- REVERB. nekomata's delay comes close, but it is set once for the whole game in `sends.lua`, which belongs to the game. The Export never writes that file.
+- REVERB, on a Phrase or on a Custom Instrument. nekomata's delay comes close, but it is set once for the whole game in `sends.lua`, which belongs to the game. The Export never writes that file.
 - A slide into a note on an SFX Instrument. nekomata glides on the voice already playing and doesn't start the new note's slice, so the note can be silent. It is written as a new note at its own pitch.
 - An arpeggio above Speed 32 that would need too large a split, as above.
 - Suffixed Tunes and looping Loose Phrases that replay their lead-in, as before.
@@ -77,4 +78,4 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 - A note added in nekomata on a sliced instrument is silent if its pitch is outside the range the Project played.
 - A sliced sample grows with its longest note: about 1 MB at a quarter of a second.
 - Phrases that hold a fade, or an arpeggio one `ARP` can't play exactly, no longer have the tracker's step numbers.
-- Not measured yet: a slide written as a new note, DAMPEN and DETUNE on Custom Instruments, and arpeggios on SFX Instruments. Any that can't be carried over becomes a Loss.
+- Not measured yet: a slide written as a new note, and arpeggios on SFX Instruments. Any that can't be carried over becomes a Loss.

@@ -3,10 +3,10 @@ use super::lua::{Lua, plain_data_file};
 use super::names::{file_prefix, sample_name};
 use super::noise;
 use crate::project::{
-    CustomInstrument, InstrumentSound, Project, SfxInstrument, WAVEFORM_SAMPLES,
-    WaveformInstrument, slot_of_custom_instrument,
+    CustomInstrument, InstrumentSound, Project, SfxInstrument, WaveformInstrument,
+    slot_of_custom_instrument,
 };
-use crate::synth::{FixedShape, INST_NOISE, INST_TRIANGLE};
+use crate::synth::{INST_NOISE, INST_TRIANGLE};
 
 const HEADER: &str =
     "Instrument file written by pikutracker's Nekomata Export, and kept once it exists.";
@@ -68,23 +68,30 @@ pub(super) const fn is_custom(instrument: u8) -> bool {
 pub(super) fn stand_in(project: &Project, instrument: u8) -> u8 {
     match project.custom_instrument(instrument) {
         Some(CustomInstrument {
-            sound: InstrumentSound::Waveform(wave),
-            ..
-        }) => nearest_shape(wave),
-        Some(CustomInstrument {
             sound: InstrumentSound::Sfx(sfx),
             ..
         }) => first_note_instrument(sfx),
-        None => INST_TRIANGLE,
+        _ => INST_TRIANGLE,
     }
 }
 
-pub(super) fn sampled_built_in(
+pub(super) fn waveform_instrument(
+    project: &Project,
+    instrument: u8,
+) -> Option<&WaveformInstrument> {
+    match &project.custom_instrument(instrument)?.sound {
+        InstrumentSound::Waveform(wave) => Some(wave),
+        InstrumentSound::Sfx(_) => None,
+    }
+}
+
+pub(super) fn sampled_instrument(
     project: &Project,
     played: FilteredInstrument,
 ) -> FilteredInstrument {
-    if is_custom(played.instrument()) {
-        FilteredInstrument::unfiltered(stand_in(project, played.instrument()))
+    let instrument = played.instrument();
+    if is_custom(instrument) && waveform_instrument(project, instrument).is_none() {
+        FilteredInstrument::unfiltered(stand_in(project, instrument))
     } else {
         played.undampened()
     }
@@ -92,7 +99,7 @@ pub(super) fn sampled_built_in(
 
 pub(super) fn plays_noise(project: &Project, instrument: u8) -> bool {
     let played = FilteredInstrument::unfiltered(instrument);
-    sampled_built_in(project, played).instrument() == INST_NOISE
+    sampled_instrument(project, played).instrument() == INST_NOISE
 }
 
 fn first_note_instrument(sfx: &SfxInstrument) -> u8 {
@@ -102,45 +109,6 @@ fn first_note_instrument(sfx: &SfxInstrument) -> u8 {
         .map(|step| step.instrument())
         .filter(|&instrument| !is_custom(instrument))
         .unwrap_or(INST_TRIANGLE)
-}
-
-fn centred(values: impl Iterator<Item = f64>) -> Vec<f64> {
-    let values: Vec<f64> = values.collect();
-    let mean = values.iter().sum::<f64>() / values.len() as f64;
-    values.into_iter().map(|value| value - mean).collect()
-}
-
-fn likeness(wave: &[f64], shape: &[f64]) -> f64 {
-    let size = |values: &[f64]| values.iter().map(|value| value * value).sum::<f64>().sqrt();
-    let sizes = size(wave) * size(shape);
-    if sizes == 0.0 {
-        return 0.0;
-    }
-    (0..shape.len())
-        .map(|shift| {
-            wave.iter()
-                .enumerate()
-                .map(|(index, value)| value * shape[(index + shift) % shape.len()])
-                .sum::<f64>()
-        })
-        .fold(f64::NEG_INFINITY, f64::max)
-        / sizes
-}
-
-fn nearest_shape(wave: &WaveformInstrument) -> u8 {
-    let samples = centred(wave.samples.iter().map(|&sample| f64::from(sample)));
-    let mut nearest = (INST_TRIANGLE, 0.0);
-    for (built_in, shape) in (0..).zip(FixedShape::ALL) {
-        let cycle = centred(
-            (0..WAVEFORM_SAMPLES)
-                .map(|index| f64::from(shape.unbuzzed(index as f32 / WAVEFORM_SAMPLES as f32))),
-        );
-        let likeness = likeness(&samples, &cycle);
-        if likeness > nearest.1 {
-            nearest = (built_in, likeness);
-        }
-    }
-    nearest.0
 }
 
 fn numbers<'a>(
@@ -177,15 +145,15 @@ pub(super) fn instrument_file(
     played: FilteredInstrument,
     prefix: &str,
 ) -> String {
-    let built_in = sampled_built_in(project, played);
-    let amp = if built_in.instrument() == INST_NOISE {
+    let sampled = sampled_instrument(project, played);
+    let amp = if sampled.instrument() == INST_NOISE {
         noise::AMP
     } else {
         SYNTH_LEVEL
     };
     plain_data_file(
         HEADER,
-        &sample_part(sample_name(prefix, built_in), amp)
+        &sample_part(sample_name(prefix, project, sampled), amp)
             .with_fields(dampen_filter(played.dampen(project))),
     )
 }

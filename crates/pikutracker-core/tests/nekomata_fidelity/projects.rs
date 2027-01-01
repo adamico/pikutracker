@@ -196,6 +196,11 @@ fn custom_instruments() -> Vec<TestProject> {
             sound.detune = 1;
             sound.dampen = 1;
         }),
+        waveform("waveform_bass_filtered", &|sound| {
+            sound.bass = true;
+            sound.detune = 2;
+            sound.dampen = 2;
+        }),
         sfx("sfx", &PITCHES, NONE, plucked()),
         sfx("sfx_looping", &PITCHES, NONE, looping),
         sfx("sfx_dampen", &PITCHES, NONE, dampened),

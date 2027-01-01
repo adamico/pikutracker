@@ -134,14 +134,14 @@ It writes the Song as one nekomata song, with a list of the row each Tune starts
 
 Each Step becomes one nekomata step. A Phrase with a fade gets up to 8 nekomata steps per Step, so that the volume can change across the Step. A Phrase with an arpeggio that nekomata can't play exactly as one command also gets several, and so does one with an arpeggio on noise. It lasts as long as before, but its step numbers differ from the tracker's.
 
-Each Built-in Instrument plays a sample of PICO-8's own wave, at the level it has in the tracker. Noise gets brighter and louder with pitch, as it does in the tracker, so its Steps have lower volumes at low pitches. A Phrase that plays noise is written once for each transpose it is played at, because its volumes differ. The samples go in the game's `sfx/` folder, and every Export rewrites them. The instrument files go in `instruments/` and are written only when missing, so your changes to them are kept. Delete an instrument file to get the exported one back.
+Each Built-in Instrument plays a sample of PICO-8's own wave, at the level it has in the tracker. Noise gets brighter and louder with pitch, as it does in the tracker, so its Steps have lower volumes at low pitches. A Phrase that plays noise is written once for each transpose it is played at, because its volumes differ. A Waveform Instrument plays a sample of the wave you drew, with its Bass, DETUNE and DAMPEN. The samples go in the game's `sfx/` folder, and every Export rewrites them. The instrument files go in `instruments/` and are written only when missing, so your changes to them are kept. Delete an instrument file to get the exported one back.
 
 BUZZ, DETUNE and DAMPEN carry over. An Instrument gets one instrument file for each combination of these filters that Phrases play it with, such as `song_saw.lua` and `song_saw_buzz.lua`. A filter that doesn't change the Instrument's sound adds no file.
 
 These are lost or changed:
 
-- A Custom Instrument plays the Built-in Instrument closest to it.
-- NOIZ and REVERB are dropped. You can add reverb or delay in nekomata.
+- An SFX Instrument plays the Built-in Instrument closest to it.
+- NOIZ and REVERB are dropped, and so is the REVERB of a Waveform Instrument. You can add reverb or delay in nekomata.
 - At Speeds above 32, an arpeggio is dropped when its Phrase loop starts too late for nekomata to jump to.
 - A looping Phrase that no Chain uses plays its lead-in again on every repeat.
 - A Tune whose name is already taken is listed under a name with a number added.

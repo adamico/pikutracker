@@ -438,12 +438,17 @@ pub(crate) fn slowed_noise_loudness(key: i16, speed: f32) -> f32 {
     voiced_noise(variance.sqrt(), key)
 }
 
-fn waveform_detune_factor(detune: u8) -> f32 {
-    if detune == 1 {
-        199.0 / 200.0
-    } else {
-        400.0 / 199.0
+fn waveform_second_wave_ratio(detune: u8) -> (u32, u32) {
+    match detune {
+        0 => (1, 1),
+        1 => (199, 200),
+        _ => (400, 199),
     }
+}
+
+fn waveform_detune_factor(detune: u8) -> f32 {
+    let (second_wave_cycles, cycles) = waveform_second_wave_ratio(detune);
+    second_wave_cycles as f32 / cycles as f32
 }
 
 fn second_wave_reads(instrument: u8, detune: u8) -> u32 {
@@ -502,6 +507,23 @@ pub(crate) fn built_in_wave(instrument: u8, filters: u8, frames_per_cycle: u32) 
                     main,
                     second: main * second_wave,
                 },
+                ..SynthParam::default()
+            };
+            OUTPUT_GAIN * synth_sample(&mut held, &mut rng)
+        })
+        .collect()
+}
+
+pub(crate) fn drawn_wave(wave: &Waveform, frames_per_cycle: u32) -> Vec<f32> {
+    let (_, cycles) = waveform_second_wave_ratio(detune_level(wave.filters));
+    let mut rng = Rng(NOISE_SEED);
+    (0..cycles * frames_per_cycle)
+        .map(|frame| {
+            let mut held = SynthParam {
+                filters: wave.filters & !NOIZ_AND_BUZZ,
+                volume: 1.0,
+                phi: Phase::at(f64::from(frame) / f64::from(frames_per_cycle)),
+                wave: Some(wave.samples),
                 ..SynthParam::default()
             };
             OUTPUT_GAIN * synth_sample(&mut held, &mut rng)

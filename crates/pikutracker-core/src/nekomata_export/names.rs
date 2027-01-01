@@ -43,8 +43,8 @@ pub(super) fn instrument_file_name(
     format!("{prefix}_{}", instruments::file_key(project, instrument))
 }
 
-pub(super) fn sample_name(prefix: &str, built_in: FilteredInstrument) -> String {
-    format!("{prefix}_{}", instruments::key(built_in))
+pub(super) fn sample_name(prefix: &str, project: &Project, sampled: FilteredInstrument) -> String {
+    instrument_file_name(prefix, project, sampled)
 }
 
 pub(super) fn phrase_name(phrase: PhraseId) -> String {

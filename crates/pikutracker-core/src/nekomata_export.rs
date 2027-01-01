@@ -70,12 +70,12 @@ pub struct NekomataSample {
 }
 
 impl NekomataSample {
-    fn of_built_in(prefix: &str, built_in: FilteredInstrument) -> Self {
+    fn of_instrument(prefix: &str, project: &Project, sampled: FilteredInstrument) -> Self {
         Self {
             path: Path::new(SAMPLES_FOLDER)
-                .join(names::sample_name(prefix, built_in))
+                .join(names::sample_name(prefix, project, sampled))
                 .with_extension(SAMPLE_EXTENSION),
-            contents: samples::looping_sample(built_in),
+            contents: samples::looping_sample(project, sampled),
         }
     }
 }
@@ -121,15 +121,18 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
         losses.extend(losses::loose_phrase_losses(project, phrase));
         played_instruments.extend(written.instruments);
     }
-    losses.extend(losses::stand_in_losses(project, &played_instruments));
+    losses.extend(losses::custom_instrument_losses(
+        project,
+        &played_instruments,
+    ));
     losses.extend(tune_list_losses);
     let sampled: BTreeSet<FilteredInstrument> = played_instruments
         .iter()
-        .map(|&instrument| instruments::sampled_built_in(project, instrument))
+        .map(|&instrument| instruments::sampled_instrument(project, instrument))
         .collect();
     let samples = sampled
         .into_iter()
-        .map(|built_in| NekomataSample::of_built_in(prefix, built_in))
+        .map(|instrument| NekomataSample::of_instrument(prefix, project, instrument))
         .collect();
     let instruments = played_instruments
         .into_iter()

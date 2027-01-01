@@ -180,29 +180,32 @@ fn a_loose_phrase_filter_is_a_loss_that_jumps_to_the_phrase() {
     );
 }
 
-fn with_custom_bass(mut project: Project) -> Project {
+fn with_echoing_bass(mut project: Project) -> Project {
     project.set_custom_instrument(
         BASS,
         Some(CustomInstrument {
             name: Some("BASS".to_owned()),
-            sound: InstrumentSound::Waveform(WaveformInstrument::default()),
+            sound: InstrumentSound::Waveform(WaveformInstrument {
+                reverb: 1,
+                ..WaveformInstrument::default()
+            }),
         }),
     );
     project
 }
 
 #[test]
-fn a_custom_instrument_a_loose_phrase_plays_gets_a_stand_in_and_one_loss() {
+fn a_waveform_instrument_two_loose_phrases_and_a_tune_play_is_one_loss_for_its_reverb() {
     let project = project_playing(&[(0, &[note(12, BASS, 5)])], &[[Some(0), None, None, None]]);
     let project = with_loose_phrase(project, 7, &[note(20, BASS, 5)]);
-    let project = with_loose_phrase(with_custom_bass(project), 8, &[note(22, BASS, 5)]);
+    let project = with_loose_phrase(with_echoing_bass(project), 8, &[note(22, BASS, 5)]);
     let mut disk = Disk::nekomata_project();
     let mut app = opened(&project, "song.ptrk", &mut disk);
     nekomata_export_into(&mut app, &mut disk, GAME);
 
     assert_eq!(
         log_items(&mut app),
-        ["INSTRUMENT 9 BASS IS A TRIANGLE STAND-IN ENTER GO TO INSTRUMENT"]
+        ["INSTRUMENT 9 BASS LOSES REVERB ENTER GO TO INSTRUMENT"]
     );
     let song = disk.song(&in_game("songs/song_p08.lua"));
     assert_eq!(
@@ -213,15 +216,15 @@ fn a_custom_instrument_a_loose_phrase_plays_gets_a_stand_in_and_one_loss() {
 }
 
 #[test]
-fn a_custom_instrument_only_a_loose_phrase_plays_is_still_a_loss() {
-    let project = with_custom_bass(with_loose_phrase(Project::new(), 7, &[note(20, BASS, 5)]));
+fn the_reverb_of_a_waveform_instrument_only_a_loose_phrase_plays_is_still_a_loss() {
+    let project = with_echoing_bass(with_loose_phrase(Project::new(), 7, &[note(20, BASS, 5)]));
     let mut disk = Disk::nekomata_project();
     let mut app = opened(&project, "song.ptrk", &mut disk);
     nekomata_export_into(&mut app, &mut disk, GAME);
 
     assert_eq!(
         log_items(&mut app),
-        ["INSTRUMENT 9 BASS IS A TRIANGLE STAND-IN ENTER GO TO INSTRUMENT"]
+        ["INSTRUMENT 9 BASS LOSES REVERB ENTER GO TO INSTRUMENT"]
     );
     disk.instrument(&in_game("instruments/song_inst9_bass.lua"));
 }

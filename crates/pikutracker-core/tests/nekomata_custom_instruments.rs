@@ -18,7 +18,6 @@ const LEAD: u8 = 0xA;
 const UNDEFINED: u8 = 0xB;
 const TRIANGLE: u8 = 0;
 const SAW: u8 = 2;
-const SQUARE: u8 = 3;
 const PULSE: u8 = 4;
 const ORGAN: u8 = 5;
 
@@ -46,31 +45,16 @@ fn playing(steps: &[Step]) -> Project {
     project
 }
 
-fn waveform(sample: impl Fn(usize) -> i8) -> InstrumentSound {
-    InstrumentSound::Waveform(WaveformInstrument {
-        samples: std::array::from_fn(sample),
-        ..WaveformInstrument::default()
-    })
-}
-
 fn square_wave() -> InstrumentSound {
-    waveform(|index| {
-        if index < WAVEFORM_SAMPLES / 2 {
-            60
-        } else {
-            -60
-        }
-    })
-}
-
-fn rising_saw_wave() -> InstrumentSound {
-    waveform(|index| (index as i8 - 32) * 2)
-}
-
-fn triangle_wave() -> InstrumentSound {
-    waveform(|index| {
-        let rise = if index < 32 { index } else { 64 - index };
-        (rise as i8 - 16) * 4
+    InstrumentSound::Waveform(WaveformInstrument {
+        samples: std::array::from_fn(|index| {
+            if index < WAVEFORM_SAMPLES / 2 {
+                60
+            } else {
+                -60
+            }
+        }),
+        ..WaveformInstrument::default()
     })
 }
 
@@ -103,9 +87,9 @@ fn exported_in_app(project: &Project) -> (App, Disk) {
     (app, disk)
 }
 
-fn two_custom_instruments() -> Project {
+fn two_sfx_instruments() -> Project {
     let project = playing(&[note(30, LEAD, 7), note(18, BASS, 7)]);
-    let project = with_custom(project, BASS, Some("BASS"), square_wave());
+    let project = with_custom(project, BASS, Some("BASS"), sfx(&[note(5, PULSE, 3)]));
     with_custom(
         project,
         LEAD,
@@ -115,46 +99,47 @@ fn two_custom_instruments() -> Project {
 }
 
 #[test]
-fn a_waveform_instrument_gets_a_stand_in_named_after_it_built_like_its_nearest_shape() {
-    for (sound, built_in, built_in_file_name, built_in_sample) in [
-        (
-            square_wave(),
-            SQUARE,
-            "instruments/song_square.lua",
-            "song_square.wav",
-        ),
-        (
-            rising_saw_wave(),
-            SAW,
-            "instruments/song_saw.lua",
-            "song_saw.wav",
-        ),
-        (
-            triangle_wave(),
-            TRIANGLE,
-            "instruments/song_triangle.lua",
-            "song_triangle.wav",
-        ),
+fn a_waveform_instrument_keeps_its_name_and_is_no_loss() {
+    let project = with_custom(
+        playing(&[note(30, BASS, 7)]),
+        BASS,
+        Some("Lo-Fi"),
+        square_wave(),
+    );
+
+    let (mut app, disk) = exported_in_app(&project);
+
+    let song = disk.song(&in_game(SONG));
+    assert_eq!(
+        song.instruments.values().collect::<Vec<_>>(),
+        ["song_inst9_lo_fi"]
+    );
+    assert_eq!(disk.written_in("instruments"), ["song_inst9_lo_fi.lua"]);
+    assert_eq!(log_items(&mut app), Vec::<String>::new());
+}
+
+#[test]
+fn a_waveform_instruments_reverb_is_a_loss_that_opens_it() {
+    for (name, loss) in [
+        (Some("BASS"), "INSTRUMENT 9 BASS LOSES REVERB"),
+        (None, "INSTRUMENT 9 LOSES REVERB"),
     ] {
-        let project = with_custom(playing(&[note(30, BASS, 7)]), BASS, Some("Lo-Fi"), sound);
+        let echoing = InstrumentSound::Waveform(WaveformInstrument {
+            reverb: 1,
+            ..WaveformInstrument::default()
+        });
+        let project = with_custom(playing(&[note(30, BASS, 7)]), BASS, name, echoing);
 
-        let disk = exported(&project);
+        let (mut app, _) = exported_in_app(&project);
 
-        let song = disk.song(&in_game(SONG));
         assert_eq!(
-            song.instruments.values().collect::<Vec<_>>(),
-            ["song_inst9_lo_fi"]
+            log_items(&mut app),
+            [format!("{loss} ENTER GO TO INSTRUMENT")]
         );
-        assert_eq!(
-            instrument_table(&disk, "instruments/song_inst9_lo_fi.lua"),
-            built_in_file(built_in, built_in_file_name),
-            "{built_in_file_name}"
-        );
-        assert_eq!(
-            disk.written_in("sfx"),
-            [built_in_sample],
-            "{built_in_file_name}"
-        );
+        app.apply(Action::FocusNext);
+        app.apply(Action::Confirm);
+        let grid = app.grid().text_dump();
+        assert!(grid.starts_with("INSTRUMENT 9"), "{grid}");
     }
 }
 
@@ -178,7 +163,7 @@ fn an_sfx_instrument_gets_a_stand_in_built_like_the_built_in_instrument_of_its_f
 
 #[test]
 fn an_unnamed_custom_instrument_gets_a_stand_in_named_after_its_number() {
-    let disk = exported(&two_custom_instruments());
+    let disk = exported(&two_sfx_instruments());
 
     let song = disk.song(&in_game(SONG));
     let mut files: Vec<&String> = song.instruments.values().collect();
@@ -203,7 +188,7 @@ fn a_custom_instrument_the_project_does_not_define_gets_a_triangle_stand_in() {
 
 #[test]
 fn each_stand_in_is_one_loss_naming_the_custom_instrument_and_its_built_in_instrument() {
-    let (mut app, _) = exported_in_app(&two_custom_instruments());
+    let (mut app, _) = exported_in_app(&two_sfx_instruments());
 
     assert!(
         status_line(&app).starts_with("! EXPORTED TO GAME: 2 LOSSES."),
@@ -213,7 +198,7 @@ fn each_stand_in_is_one_loss_naming_the_custom_instrument_and_its_built_in_instr
     assert_eq!(
         log_items(&mut app),
         [
-            "INSTRUMENT 9 BASS IS A SQUARE STAND-IN ENTER GO TO INSTRUMENT",
+            "INSTRUMENT 9 BASS IS A PULSE STAND-IN ENTER GO TO INSTRUMENT",
             "INSTRUMENT A IS A SAW STAND-IN ENTER GO TO INSTRUMENT",
         ]
     );
@@ -221,7 +206,7 @@ fn each_stand_in_is_one_loss_naming_the_custom_instrument_and_its_built_in_instr
 
 #[test]
 fn selecting_a_stand_in_loss_opens_its_custom_instrument() {
-    let (mut app, _) = exported_in_app(&two_custom_instruments());
+    let (mut app, _) = exported_in_app(&two_sfx_instruments());
     log_items(&mut app);
     app.apply(Action::FocusNext);
     app.apply(Action::Move(Direction::Down));
@@ -241,7 +226,7 @@ fn a_stand_in_designed_in_nekomata_is_kept_and_its_loss_still_listed() {
         playing(&[note(30, BASS, 7)]),
         BASS,
         Some("BASS"),
-        square_wave(),
+        sfx(&[note(5, PULSE, 3)]),
     );
     let mut app = opened(&project, "song.ptrk", &mut disk);
 
@@ -258,6 +243,6 @@ fn a_stand_in_designed_in_nekomata_is_kept_and_its_loss_still_listed() {
     );
     assert_eq!(
         log_items(&mut app),
-        ["INSTRUMENT 9 BASS IS A SQUARE STAND-IN ENTER GO TO INSTRUMENT"]
+        ["INSTRUMENT 9 BASS IS A PULSE STAND-IN ENTER GO TO INSTRUMENT"]
     );
 }

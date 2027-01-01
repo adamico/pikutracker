@@ -1,6 +1,6 @@
 use super::effects::Plan;
 use super::filtered_instrument::FilteredInstrument;
-use super::instruments::{is_custom, stand_in};
+use super::instruments::{is_custom, stand_in, waveform_instrument};
 use super::played::{PlayedEntry, played_entries};
 use super::split::Split;
 use super::tune_list::ListedTune;
@@ -22,6 +22,10 @@ pub enum NekomataLoss {
         name: Option<String>,
         stand_in: u8,
     },
+    CustomInstrumentReverb {
+        instrument: u8,
+        name: Option<String>,
+    },
     Arpeggio {
         phrase: PhraseId,
         step: usize,
@@ -37,6 +41,15 @@ pub enum NekomataLoss {
         name: String,
         key: String,
     },
+}
+
+fn write_custom_instrument(
+    formatter: &mut fmt::Formatter<'_>,
+    instrument: u8,
+    name: Option<&str>,
+) -> fmt::Result {
+    write!(formatter, "INSTRUMENT {instrument:X} ")?;
+    name.map_or(Ok(()), |name| write!(formatter, "{name} "))
 }
 
 impl fmt::Display for NekomataLoss {
@@ -60,10 +73,7 @@ impl fmt::Display for NekomataLoss {
                 name,
                 stand_in,
             } => {
-                write!(formatter, "INSTRUMENT {instrument:X} ")?;
-                if let Some(name) = name {
-                    write!(formatter, "{name} ")?;
-                }
+                write_custom_instrument(formatter, *instrument, name.as_deref())?;
                 write!(
                     formatter,
                     "IS A {} STAND-IN",
@@ -71,6 +81,10 @@ impl fmt::Display for NekomataLoss {
                         .name
                         .to_uppercase()
                 )
+            }
+            Self::CustomInstrumentReverb { instrument, name } => {
+                write_custom_instrument(formatter, *instrument, name.as_deref())?;
+                formatter.write_str("LOSES REVERB")
             }
             Self::TuneSuffixed {
                 tune, name, key, ..
@@ -154,7 +168,23 @@ pub(super) fn loose_phrase_losses(project: &Project, phrase: PhraseId) -> Vec<Ne
     losses
 }
 
-pub(super) fn stand_in_losses(
+fn custom_instrument_loss(project: &Project, instrument: u8) -> Option<NekomataLoss> {
+    let name = project
+        .custom_instrument_name(instrument)
+        .map(str::to_owned);
+    match waveform_instrument(project, instrument) {
+        Some(wave) => {
+            (wave.reverb > 0).then_some(NekomataLoss::CustomInstrumentReverb { instrument, name })
+        }
+        None => Some(NekomataLoss::CustomInstrument {
+            instrument,
+            name,
+            stand_in: stand_in(project, instrument),
+        }),
+    }
+}
+
+pub(super) fn custom_instrument_losses(
     project: &Project,
     played: &BTreeSet<FilteredInstrument>,
 ) -> Vec<NekomataLoss> {
@@ -162,13 +192,7 @@ pub(super) fn stand_in_losses(
     instruments
         .into_iter()
         .filter(|&instrument| is_custom(instrument))
-        .map(|instrument| NekomataLoss::CustomInstrument {
-            instrument,
-            name: project
-                .custom_instrument_name(instrument)
-                .map(str::to_owned),
-            stand_in: stand_in(project, instrument),
-        })
+        .filter_map(|instrument| custom_instrument_loss(project, instrument))
         .collect()
 }
 
