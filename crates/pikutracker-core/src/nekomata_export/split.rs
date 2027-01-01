@@ -8,7 +8,7 @@ use crate::project::{Phrase, PhraseId, Project, Tune};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-const NEKOMATA_TICKS_PER_NEKOMATA_STEP: u32 = 6;
+pub(super) const NEKOMATA_TICKS_PER_NEKOMATA_STEP: u32 = 6;
 const MOST_SHARES: u8 = 8;
 const UNSPLIT: u8 = 1;
 const LONGEST_GLIDE: u8 = 0xFF;

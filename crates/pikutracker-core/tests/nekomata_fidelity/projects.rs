@@ -137,6 +137,10 @@ fn effects() -> Vec<TestProject> {
                 &steps(&[24, 31, 36, 48, 24, 31, 36, 48], NOISE, ARP_FAST),
             ),
         ),
+        TestProject::moving(
+            "slide_after_drop",
+            one_phrase(24, &[step(36, SAW, DROP), step(40, SAW, SLIDE)]),
+        ),
         TestProject::moving("slide_volume", sliding_through_volumes(SAW, &LEAPING)),
         TestProject::moving(
             "loop_ends_on_rest",

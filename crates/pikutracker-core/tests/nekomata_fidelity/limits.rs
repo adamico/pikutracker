@@ -33,6 +33,7 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("saw_dampen_1", within(0.9, 0.3)),
     ("saw_dampen_2", within(1.2, 0.5)),
     ("slide", within(0.9, 0.3)),
+    ("slide_after_drop", within(0.7, 0.3)),
     ("slide_volume", within(0.9, 0.4)),
     ("loop_ends_on_rest", within(0.5, 0.3)),
     ("loop_ends_elsewhere", within(0.5, 0.3)),

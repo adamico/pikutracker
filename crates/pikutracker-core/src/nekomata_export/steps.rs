@@ -9,7 +9,7 @@ use super::lua::Lua;
 use super::played::first_instrument_heard;
 use super::prepared_project::PreparedProject;
 use super::slices::{FilledSlices, SlicePlace};
-use super::split::Split;
+use super::split::{NEKOMATA_TICKS_PER_NEKOMATA_STEP, Split};
 use super::volume_change::VolumeChange;
 use crate::midi_import::MIDI_KEY_OF_PITCH_0;
 use crate::project::{NOTE_NAMES, Phrase, Project, SEMITONES_PER_OCTAVE, Step};
@@ -121,6 +121,7 @@ impl Ending {
     }
 }
 
+const SHAPE_COLUMN: usize = 1;
 const HOP_COLUMN: usize = 2;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -311,8 +312,22 @@ impl<'a> PassWriter<'a> {
             self.steps.push(step);
             self.held_volume = Some(volume);
         }
+        if self.slides_out_of_a_drop_after(index)
+            && let Some(last) = self.steps.last_mut()
+        {
+            last.commands[SHAPE_COLUMN] = Some(commands::release_after(
+                NEKOMATA_TICKS_PER_NEKOMATA_STEP - 1,
+            ));
+        }
         self.held = Some(sounding);
         self.remember_loop_start(index, playing_before, is_struck);
+    }
+
+    fn slides_out_of_a_drop_after(&self, index: usize) -> bool {
+        let next = self.writing.phrase.step_after(index);
+        self.writing.split.is_split()
+            && self.plan.effect(index) == Effect::Drop
+            && next.is_some_and(|next| self.plan.effect(next) == Effect::Glide)
     }
 
     fn remember_loop_start(&mut self, index: usize, playing: FilteredInstrument, is_struck: bool) {

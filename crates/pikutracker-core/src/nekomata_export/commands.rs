@@ -27,6 +27,10 @@ pub(super) fn arpeggio_rate(ticks_per_pitch: u8) -> String {
     format!("ARC{ARPEGGIO_UP_AND_DOWN:X}{ticks_per_pitch:X}")
 }
 
+pub(super) fn release_after(ticks: u32) -> String {
+    format!("OFF{ticks:02X}")
+}
+
 pub(super) fn delay(ticks: u32) -> String {
     format!("DEL{ticks:02X}")
 }
