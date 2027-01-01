@@ -147,7 +147,7 @@ impl Step {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Filters {
     noiz: bool,
     buzz: bool,

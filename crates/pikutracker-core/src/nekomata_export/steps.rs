@@ -1,11 +1,14 @@
 use super::effects::{self, Effect};
 use super::fade::Fade;
+use super::filtered_instrument::FilteredInstrument;
 use super::instruments;
 use super::lua::Lua;
 use super::split::Split;
 use crate::midi_import::MIDI_KEY_OF_PITCH_0;
 use crate::player::built_in_note;
-use crate::project::{MAX_VOLUME, NOTE_NAMES, Phrase, SEMITONES_PER_OCTAVE, Step};
+use crate::project::{
+    Filters, MAX_VOLUME, NOTE_NAMES, Phrase, Project, SEMITONES_PER_OCTAVE, Step,
+};
 use crate::synth::slides_down_to_silence;
 use std::collections::BTreeSet;
 
@@ -18,7 +21,7 @@ const OCTAVE_OF_MIDI_KEY_0: i32 = -1;
 
 pub(super) struct WrittenPhrase {
     pub(super) lua: Lua,
-    pub(super) instruments: BTreeSet<u8>,
+    pub(super) instruments: BTreeSet<FilteredInstrument>,
 }
 
 fn note_name(pitch: u8) -> String {
@@ -120,6 +123,15 @@ fn struck_note(
     )
 }
 
+fn heard_filters(phrase: &Phrase) -> Filters {
+    let is_silent = (0..phrase.length()).all(|index| phrase.step(index).is_silent());
+    if is_silent {
+        Filters::default()
+    } else {
+        phrase.filters()
+    }
+}
+
 fn starting_instrument(phrase: &Phrase) -> u8 {
     (0..phrase.length())
         .map(|index| phrase.step(index))
@@ -169,6 +181,7 @@ const HOP_STOP: usize = 0xFF;
 const HOP_COLUMN: &str = "cmd3";
 
 pub(super) fn phrase(
+    project: &Project,
     phrase: &Phrase,
     split: Split,
     length: usize,
@@ -176,7 +189,9 @@ pub(super) fn phrase(
     ending: Ending,
 ) -> WrittenPhrase {
     let start = starting_instrument(phrase);
-    let mut instruments = BTreeSet::from([start]);
+    let filters = heard_filters(phrase);
+    let filtered = |instrument| FilteredInstrument::in_phrase(project, filters, instrument);
+    let mut instruments = BTreeSet::from([filtered(start)]);
     let mut playing = start;
     let mut held: Option<Sounding> = None;
     let mut held_volume = None;
@@ -206,8 +221,8 @@ pub(super) fn phrase(
         } else {
             let changed = (sounding.instrument != playing).then(|| {
                 playing = sounding.instrument;
-                instruments.insert(playing);
-                Lua::text(instruments::key(playing))
+                instruments.insert(filtered(playing));
+                Lua::text(instruments::key(filtered(playing)))
             });
             written.push(struck_note(sounding, volume, changed, split));
         }
@@ -229,7 +244,7 @@ pub(super) fn phrase(
         .collect();
     let lua = Lua::fields([
         ("steps_per_beat", Lua::Number(steps_per_beat)),
-        ("instrument", Lua::text(instruments::key(start))),
+        ("instrument", Lua::text(instruments::key(filtered(start)))),
         ("steps", Lua::list(steps)),
     ]);
     WrittenPhrase { lua, instruments }

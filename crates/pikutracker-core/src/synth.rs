@@ -7,6 +7,7 @@ pub const NOTES: usize = 32;
 pub const WAVEFORM_SAMPLES: usize = 64;
 
 const RATE: f64 = SAMPLE_RATE as f64;
+const BUZZ: u8 = 0x4;
 const NOIZ_AND_BUZZ: u8 = 0x6;
 const WAVEFORM_FULL_SCALE: f32 = 192.0;
 const WAVEFORM_FIRST_VOICE: f32 = 0.7;
@@ -354,7 +355,7 @@ fn waveform(p: &mut SynthParam, rng: &mut Rng) -> f32 {
         return interpolated(wave, t);
     }
     let noiz = p.filters & 0x2 != 0;
-    let buzz = p.filters & 0x4 != 0;
+    let buzz = p.filters & BUZZ != 0;
     match p.instrument {
         INST_TRIANGLE => triangle_wave(t, buzz),
         INST_TILTED_SAW => tilted_saw_wave(t, buzz),
@@ -429,6 +430,11 @@ fn waveform_detune_factor(detune: u8) -> f32 {
     }
 }
 
+fn second_wave_reads(instrument: u8, detune: u8) -> u32 {
+    let reads_twice_over = detune == 2 && !matches!(instrument, INST_TRIANGLE | INST_PHASER);
+    if reads_twice_over { 2 } else { 1 }
+}
+
 fn synth_sample(p: &mut SynthParam, rng: &mut Rng) -> f32 {
     let mut wave = waveform(p, rng);
     let detune = detune_level(p.filters);
@@ -439,8 +445,7 @@ fn synth_sample(p: &mut SynthParam, rng: &mut Rng) -> f32 {
         if plays_waveform {
             second.phi *= f64::from(waveform_detune_factor(detune));
         } else {
-            let reads_twice_over = detune == 2 && p.instrument != INST_TRIANGLE;
-            second.phi.main = p.phi.second * if reads_twice_over { 2.0 } else { 1.0 };
+            second.phi.main = p.phi.second * f64::from(second_wave_reads(p.instrument, detune));
         }
         let detuned = waveform(&mut second, rng);
         wave = if plays_waveform {
@@ -452,15 +457,30 @@ fn synth_sample(p: &mut SynthParam, rng: &mut Rng) -> f32 {
     (wave * p.volume).clamp(-1.0, 1.0)
 }
 
-pub(crate) fn built_in_wave(instrument: u8, frames_per_cycle: u32) -> Vec<f32> {
-    let (second_wave_cycles, cycles) = second_wave_ratio(instrument, 0);
+fn cycles_until_both_waves_repeat(instrument: u8, filters: u8) -> u32 {
+    let detune = detune_level(filters);
+    let (second_wave_cycles, cycles) = second_wave_ratio(instrument, detune);
+    let second_wave_cycles = second_wave_cycles * second_wave_reads(instrument, detune);
+    let alternates = instrument == INST_SAW && filters & BUZZ != 0;
+    let shape_cycles = if alternates { 2 } else { 1 };
+    (1..)
+        .map(|repeat| repeat * shape_cycles)
+        .find(|main_cycles| {
+            (main_cycles * second_wave_cycles).is_multiple_of(cycles * shape_cycles)
+        })
+        .unwrap_or(shape_cycles)
+}
+
+pub(crate) fn built_in_wave(instrument: u8, filters: u8, frames_per_cycle: u32) -> Vec<f32> {
+    let (second_wave_cycles, cycles) = second_wave_ratio(instrument, detune_level(filters));
     let second_wave = f64::from(second_wave_cycles) / f64::from(cycles);
     let mut rng = Rng(NOISE_SEED);
-    (0..cycles * frames_per_cycle)
+    (0..cycles_until_both_waves_repeat(instrument, filters) * frames_per_cycle)
         .map(|frame| {
             let main = f64::from(frame) / f64::from(frames_per_cycle);
             let mut held = SynthParam {
                 instrument,
+                filters,
                 volume: 1.0,
                 phi: Phase {
                     main,

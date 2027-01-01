@@ -686,7 +686,7 @@ fn sound(phrase: &Phrase, transpose: i8, loop_start: u8, loop_end: u8) -> Sound 
     }
 }
 
-fn packed(filters: Filters) -> u8 {
+pub(crate) fn packed(filters: Filters) -> u8 {
     packed_filters(
         filters.noiz(),
         filters.buzz(),

@@ -1,5 +1,6 @@
 mod effects;
 mod fade;
+mod filtered_instrument;
 mod instruments;
 mod losses;
 mod lua;
@@ -19,6 +20,7 @@ pub use names::file_prefix;
 
 use crate::export::ExportFailure;
 use crate::project::Project;
+use filtered_instrument::FilteredInstrument;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -65,7 +67,7 @@ pub struct NekomataSample {
 }
 
 impl NekomataSample {
-    fn of_built_in(prefix: &str, built_in: u8) -> Self {
+    fn of_built_in(prefix: &str, built_in: FilteredInstrument) -> Self {
         Self {
             path: Path::new(SAMPLES_FOLDER)
                 .join(names::sample_name(prefix, built_in))
@@ -118,7 +120,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
     }
     losses.extend(losses::stand_in_losses(project, &played_instruments));
     losses.extend(tune_list_losses);
-    let sampled: BTreeSet<u8> = played_instruments
+    let sampled: BTreeSet<FilteredInstrument> = played_instruments
         .iter()
         .filter_map(|&instrument| instruments::sampled_built_in(project, instrument))
         .collect();

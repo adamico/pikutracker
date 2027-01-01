@@ -1,3 +1,4 @@
+use super::filtered_instrument::FilteredInstrument;
 use super::lua::{Lua, plain_data_file};
 use super::names::{file_prefix, sample_name};
 use crate::project::{
@@ -15,6 +16,8 @@ const SAMPLE_ENVELOPE: [(&str, f64); 4] = [
     ("sustain", 1.0),
     ("release", 3.0),
 ];
+const DAMPEN_1_CUTOFF: f64 = 0.82;
+const DAMPEN_2_CUTOFF: f64 = 0.69;
 const NOISE_MODEL: &str = "PARTICLE";
 const NOISE_CONTROLS: [(&str, f64); 5] = [
     ("harmonics", 0.0),
@@ -45,20 +48,29 @@ const CUSTOM_KEYS: [&str; 8] = [
     "inst8", "inst9", "insta", "instb", "instc", "instd", "inste", "instf",
 ];
 
-pub(super) fn key(instrument: u8) -> &'static str {
+fn unfiltered_key(instrument: u8) -> &'static str {
     slot_of_custom_instrument(instrument).map_or_else(
         || BUILT_IN_KEYS[usize::from(instrument)],
         |slot| CUSTOM_KEYS[usize::from(slot)],
     )
 }
 
-pub(super) fn file_key(project: &Project, instrument: u8) -> String {
+pub(super) fn key(played: FilteredInstrument) -> String {
+    played.named_after(unfiltered_key(played.instrument()))
+}
+
+pub(super) fn file_key(project: &Project, played: FilteredInstrument) -> String {
+    let instrument = played.instrument();
     match project
         .custom_instrument_name(instrument)
         .filter(|_| is_custom(instrument))
     {
-        Some(name) => format!("{}_{}", key(instrument), file_prefix(name)),
-        None => key(instrument).to_owned(),
+        Some(name) => played.named_after(&format!(
+            "{}_{}",
+            unfiltered_key(instrument),
+            file_prefix(name)
+        )),
+        None => key(played),
     }
 }
 
@@ -80,11 +92,11 @@ pub(super) fn stand_in(project: &Project, instrument: u8) -> u8 {
     }
 }
 
-fn built_in_of(project: &Project, instrument: u8) -> u8 {
-    if is_custom(instrument) {
-        stand_in(project, instrument)
+fn built_in_of(project: &Project, played: FilteredInstrument) -> FilteredInstrument {
+    if is_custom(played.instrument()) {
+        FilteredInstrument::unfiltered(stand_in(project, played.instrument()))
     } else {
-        instrument
+        played.undampened()
     }
 }
 
@@ -136,8 +148,11 @@ fn nearest_shape(wave: &WaveformInstrument) -> u8 {
     nearest.0
 }
 
-pub(super) fn sampled_built_in(project: &Project, instrument: u8) -> Option<u8> {
-    Some(built_in_of(project, instrument)).filter(|&built_in| built_in != INST_NOISE)
+pub(super) fn sampled_built_in(
+    project: &Project,
+    played: FilteredInstrument,
+) -> Option<FilteredInstrument> {
+    Some(built_in_of(project, played)).filter(|built_in| built_in.instrument() != INST_NOISE)
 }
 
 fn numbers<'a>(
@@ -164,10 +179,29 @@ fn noise_part() -> Lua {
         .with_fields(numbers(&NOISE_ENVELOPE))
 }
 
-pub(super) fn instrument_file(project: &Project, instrument: u8, prefix: &str) -> String {
-    let part = match sampled_built_in(project, instrument) {
+fn dampen_filter(dampen: u8) -> Vec<(&'static str, Lua)> {
+    let cutoff = match dampen {
+        0 => return Vec::new(),
+        1 => DAMPEN_1_CUTOFF,
+        _ => DAMPEN_2_CUTOFF,
+    };
+    vec![
+        ("filter", Lua::Synth("LOWPASS")),
+        ("cutoff", Lua::Number(cutoff)),
+    ]
+}
+
+pub(super) fn instrument_file(
+    project: &Project,
+    played: FilteredInstrument,
+    prefix: &str,
+) -> String {
+    let part = match sampled_built_in(project, played) {
         Some(built_in) => sample_part(sample_name(prefix, built_in)),
         None => noise_part(),
     };
-    plain_data_file(HEADER, &part)
+    plain_data_file(
+        HEADER,
+        &part.with_fields(dampen_filter(played.dampen(project))),
+    )
 }

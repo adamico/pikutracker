@@ -1,3 +1,4 @@
+use super::filtered_instrument::FilteredInstrument;
 use super::instruments;
 use super::song::Cut;
 use crate::project::{PhraseId, Project};
@@ -33,11 +34,15 @@ pub(super) fn loose_phrase_song_name(prefix: &str, phrase: PhraseId) -> String {
     format!("{prefix}_{}", phrase_name(phrase))
 }
 
-pub(super) fn instrument_file_name(prefix: &str, project: &Project, instrument: u8) -> String {
+pub(super) fn instrument_file_name(
+    prefix: &str,
+    project: &Project,
+    instrument: FilteredInstrument,
+) -> String {
     format!("{prefix}_{}", instruments::file_key(project, instrument))
 }
 
-pub(super) fn sample_name(prefix: &str, built_in: u8) -> String {
+pub(super) fn sample_name(prefix: &str, built_in: FilteredInstrument) -> String {
     format!("{prefix}_{}", instruments::key(built_in))
 }
 

@@ -1,0 +1,92 @@
+use super::instruments::is_custom;
+use crate::project::{CustomInstrument, Filters, InstrumentSound, Project};
+use crate::synth::INST_NOISE;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct FilteredInstrument {
+    instrument: u8,
+    filters: Filters,
+}
+
+impl FilteredInstrument {
+    pub(super) fn unfiltered(instrument: u8) -> Self {
+        Self {
+            instrument,
+            filters: Filters::default(),
+        }
+    }
+
+    pub(super) fn in_phrase(project: &Project, phrase_filters: Filters, instrument: u8) -> Self {
+        Self {
+            instrument,
+            filters: if is_custom(instrument) {
+                heard_on_custom_instrument(phrase_filters, own_dampen(project, instrument))
+            } else {
+                heard_on_built_in_instrument(phrase_filters, instrument)
+            },
+        }
+    }
+
+    pub(super) const fn instrument(self) -> u8 {
+        self.instrument
+    }
+
+    pub(super) const fn filters(self) -> Filters {
+        self.filters
+    }
+
+    pub(super) fn undampened(self) -> Self {
+        let mut filters = self.filters;
+        filters.set_dampen(0);
+        Self { filters, ..self }
+    }
+
+    pub(super) fn dampen(self, project: &Project) -> u8 {
+        self.filters
+            .dampen()
+            .max(own_dampen(project, self.instrument))
+    }
+
+    pub(super) fn named_after(self, name: &str) -> String {
+        let buzz = self.filters.buzz().then(|| "buzz".to_owned());
+        let level = |filter: &str, level: u8| (level > 0).then(|| format!("{filter}{level}"));
+        std::iter::once(name.to_owned())
+            .chain(buzz)
+            .chain(level("detune", self.filters.detune()))
+            .chain(level("dampen", self.filters.dampen()))
+            .collect::<Vec<_>>()
+            .join("_")
+    }
+}
+
+fn heard_on_built_in_instrument(phrase_filters: Filters, instrument: u8) -> Filters {
+    let mut heard = Filters::default();
+    heard.set_dampen(phrase_filters.dampen().into());
+    if instrument != INST_NOISE {
+        heard.set_buzz(phrase_filters.buzz());
+        heard.set_detune(phrase_filters.detune().into());
+    }
+    heard
+}
+
+fn heard_on_custom_instrument(phrase_filters: Filters, own_dampen: u8) -> Filters {
+    let mut heard = Filters::default();
+    if phrase_filters.dampen() > own_dampen {
+        heard.set_dampen(phrase_filters.dampen().into());
+    }
+    heard
+}
+
+fn own_dampen(project: &Project, instrument: u8) -> u8 {
+    match project.custom_instrument(instrument) {
+        Some(CustomInstrument {
+            sound: InstrumentSound::Waveform(wave),
+            ..
+        }) => wave.dampen,
+        Some(CustomInstrument {
+            sound: InstrumentSound::Sfx(sfx),
+            ..
+        }) => sfx.filters.dampen(),
+        None => 0,
+    }
+}
