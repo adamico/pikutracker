@@ -1,3 +1,4 @@
+use super::PICO8_TICKS_PER_SECOND;
 use super::plain_data::{self, Table, Value};
 use std::collections::BTreeMap;
 
@@ -109,6 +110,15 @@ impl NekomataSong {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct TimedStep {
+    pub tick: f64,
+    pub ticks: f64,
+    pub note: String,
+    pub volume: f64,
+    pub commands: Vec<String>,
+}
+
 impl NekomataPhrase {
     fn hop_from(&self, first: usize) -> Option<(usize, usize)> {
         self.steps[first..]
@@ -137,6 +147,48 @@ impl NekomataSong {
             .filter_map(|track| self.phrase_at(row, track))
             .map(|phrase| phrase.first_pass_beats())
             .fold(0.0, f64::max)
+    }
+
+    pub fn row_ticks(&self, row: usize) -> f64 {
+        self.ticks(self.row_beats(row))
+    }
+
+    fn ticks(&self, beats: f64) -> f64 {
+        beats * 60.0 / self.bpm * PICO8_TICKS_PER_SECOND
+    }
+
+    pub fn timed_steps(&self, row: usize, track: usize) -> Vec<TimedStep> {
+        let phrase = self.phrase_at(row, track).unwrap();
+        let step_ticks = self.ticks(1.0 / phrase.steps_per_beat);
+        let row_ticks = self.row_ticks(row);
+        let mut held_volume = 1.0;
+        let mut timed = Vec::new();
+        let mut index = 0;
+        loop {
+            let tick = timed.len() as f64 * step_ticks;
+            if tick > row_ticks - 1e-6 {
+                break;
+            }
+            let step = &phrase.steps[index];
+            held_volume = match step.note.as_str() {
+                REST => 0.0,
+                TIE => step.volume.unwrap_or(held_volume),
+                _ => step.volume.unwrap_or(1.0),
+            };
+            timed.push(TimedStep {
+                tick,
+                ticks: step_ticks.min(row_ticks - tick),
+                note: step.note.clone(),
+                volume: held_volume,
+                commands: step.commands.clone(),
+            });
+            index = match phrase.hop_from(index).filter(|&(at, _)| at == index) {
+                Some((_, HOP_STOP)) => break,
+                Some((_, to)) => to,
+                None => (index + 1) % phrase.steps.len(),
+            };
+        }
+        timed
     }
 
     pub fn notes_played_in_row(&self, row: usize, track: usize) -> Vec<String> {

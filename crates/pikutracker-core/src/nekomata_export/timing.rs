@@ -46,10 +46,6 @@ impl Tempo {
     }
 }
 
-pub(super) fn whole_steps(ticks: u32, speed: u8) -> usize {
-    (ticks / u32::from(speed)) as usize
-}
-
 pub(super) fn steps_started(ticks: u32, speed: u8) -> usize {
     ticks.div_ceil(u32::from(speed)) as usize
 }

@@ -128,6 +128,8 @@ Audio Export writes each Tune of the Song to its own Ogg Vorbis file, `<project>
 
 Nekomata Export writes songs for the nekomata game engine into a nekomata project folder, which the first one asks for. Nekomata Export To picks another folder.
 
+Each Step becomes one nekomata step. A Phrase with a fade gets up to 8 nekomata steps per Step, so that the volume can change across the Step. It lasts as long as before, but its step numbers differ from the tracker's.
+
 ## Default shortcuts
 
 These are the keys of the default PcTracker preset. The M8-style column applies only when you switch presets under [Settings](#settings). "X+R" means hold X, then press R. Keys marked "same" are the same in both presets.

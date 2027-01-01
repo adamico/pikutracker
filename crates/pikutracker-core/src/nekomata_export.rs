@@ -1,4 +1,5 @@
 mod effects;
+mod fade;
 mod instruments;
 mod losses;
 mod lua;
@@ -6,6 +7,7 @@ mod names;
 mod played;
 mod row_marks;
 mod song;
+mod split;
 mod steps;
 mod timing;
 mod tune_list;

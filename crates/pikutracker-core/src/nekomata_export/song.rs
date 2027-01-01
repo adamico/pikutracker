@@ -3,8 +3,9 @@ use super::lua::{Lua, plain_data_file};
 use super::names::{chain_name, fallback_chain_name, instrument_file_name, phrase_copy_name};
 use super::played::{chain_rows, entry_on};
 use super::row_marks;
+use super::split::Split;
 use super::steps::{self, Ending};
-use super::timing::{Tempo, whole_steps};
+use super::timing::Tempo;
 use crate::project::{ChainRowPlace, PhraseId, Project, SongRowMarks, TRACKS, Tune};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -20,7 +21,7 @@ pub(super) struct WrittenSong {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Cut {
-    ToSteps(usize),
+    ToNekomataSteps(usize),
     ToTicks(u32),
 }
 
@@ -34,9 +35,9 @@ impl PhraseCopy {
     fn in_chain_row(project: &Project, phrase: PhraseId, row_ticks: u32) -> Self {
         let played = project.phrase(phrase);
         let cut = (played.loops() && played.ticks() > row_ticks).then(|| {
-            match whole_steps(row_ticks, played.speed()) {
+            match Split::of(played).whole_nekomata_steps(row_ticks) {
                 0 => Cut::ToTicks(row_ticks),
-                steps => Cut::ToSteps(steps),
+                nekomata_steps => Cut::ToNekomataSteps(nekomata_steps),
             }
         });
         Self { phrase, cut }
@@ -48,13 +49,21 @@ impl PhraseCopy {
 
     fn written(self, project: &Project, tempo: Tempo) -> steps::WrittenPhrase {
         let phrase = project.phrase(self.phrase);
-        let steps_per_beat = tempo.steps_per_beat(u32::from(phrase.speed()));
+        let split = Split::of(phrase);
+        let steps_per_beat = tempo.steps_per_beat(u32::from(phrase.speed())) * split.parts() as f64;
         let (length, steps_per_beat, ending) = match self.cut {
-            Some(Cut::ToSteps(steps)) => (steps, steps_per_beat, Ending::Silence),
+            Some(Cut::ToNekomataSteps(length)) => {
+                let (length, ending) = Ending::of_cut_copy(split, length);
+                (length, steps_per_beat, ending)
+            }
             Some(Cut::ToTicks(ticks)) => (1, tempo.steps_per_beat(ticks), Ending::Silence),
-            None => (phrase.length(), steps_per_beat, Ending::of(phrase)),
+            None => (
+                split.nekomata_steps(phrase.length()),
+                steps_per_beat,
+                Ending::of(phrase, split),
+            ),
         };
-        steps::phrase(phrase, length, steps_per_beat, ending)
+        steps::phrase(phrase, split, length, steps_per_beat, ending)
     }
 }
 
