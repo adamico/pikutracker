@@ -15,6 +15,18 @@ cargo install --locked cargo-about@0.9.3 --features cli
 
 cargo-about has to be the version `.github/workflows/ci.yml` installs, because another version can write `THIRD_PARTY_LICENSES` differently.
 
+## Before it
+
+If Nekomata Export, the synth or the supported nekomata version changed since the last release, check that Nekomata Export still sounds like the tracker:
+
+```sh
+scripts/measure-nekomata-export.sh /path/to/nekomata
+```
+
+It needs a nekomata 4.3 or later binary. CI doesn't run it, and neither does `scripts/release.sh`. It prints how far each test Project is from the tracker, and fails when one is over its limit, naming it and by how much. Add Project names to measure only those.
+
+When a Project is over its limit, fix the Export, or listen to the two sounds in the folder it prints: `tracker.wav` and `bounces/song/mix.wav`. The limits are in `crates/pikutracker-core/tests/nekomata_fidelity/limits.rs`. [ADR 0044](adr/0044-nekomata-export-plays-samples-of-our-synth.md) says how they are set.
+
 ## What it does
 
 1. Checks that the version is newer than the last release and that `## Unreleased` in `CHANGELOG.md` has entries.

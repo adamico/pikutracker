@@ -1,0 +1,117 @@
+use crate::comparison::Difference;
+use std::fmt;
+
+#[derive(Clone, Copy, Debug)]
+pub enum Limit {
+    Within(Difference),
+    NotBuiltYet { ticket: u16 },
+}
+
+const fn within(bands_db: f64, level_db: f64) -> Limit {
+    Limit::Within(Difference { bands_db, level_db })
+}
+
+const fn not_built_yet(ticket: u16) -> Limit {
+    Limit::NotBuiltYet { ticket }
+}
+
+pub const LIMITS: &[(&str, Limit)] = &[
+    ("triangle", within(0.3, 0.4)),
+    ("tilted_saw", within(0.3, 0.4)),
+    ("saw", within(0.8, 0.3)),
+    ("square", within(0.6, 0.3)),
+    ("pulse", within(0.8, 0.3)),
+    ("organ", within(0.3, 0.3)),
+    ("noise", not_built_yet(232)),
+    ("phaser", within(0.6, 0.9)),
+    ("noise_transposed", not_built_yet(232)),
+    ("noiz", not_built_yet(239)),
+    ("square_buzz", not_built_yet(233)),
+    ("saw_buzz", not_built_yet(233)),
+    ("saw_detune_1", not_built_yet(233)),
+    ("saw_detune_2", not_built_yet(233)),
+    ("triangle_detune_1", not_built_yet(233)),
+    ("triangle_detune_2", not_built_yet(233)),
+    ("saw_reverb", within(3.6, 0.5)),
+    ("saw_dampen_1", not_built_yet(233)),
+    ("saw_dampen_2", not_built_yet(233)),
+    ("slide", within(0.9, 0.3)),
+    ("vibrato", within(1.1, 0.3)),
+    ("drop", within(3.5, 0.2)),
+    ("fades", within(0.7, 0.4)),
+    ("fast_arpeggio", not_built_yet(237)),
+    ("slow_arpeggio", within(0.5, 0.3)),
+    ("triangle_effects", not_built_yet(237)),
+    ("waveform", not_built_yet(234)),
+    ("waveform_bass", not_built_yet(234)),
+    ("waveform_filtered", not_built_yet(234)),
+    ("sfx", not_built_yet(235)),
+    ("sfx_looping", not_built_yet(235)),
+    ("sfx_dampen", not_built_yet(235)),
+    ("sfx_vibrato", not_built_yet(235)),
+    ("sfx_slide", not_built_yet(238)),
+    ("sfx_arpeggio", not_built_yet(238)),
+    ("advent26", within(1.1, 0.3)),
+];
+
+impl Limit {
+    pub fn excesses(self, measured: Difference) -> Vec<String> {
+        let Self::Within(limit) = self else {
+            return Vec::new();
+        };
+        [
+            ("band", measured.bands_db, limit.bands_db),
+            ("level", measured.level_db.abs(), limit.level_db),
+        ]
+        .into_iter()
+        .filter(|(_, measured, limit)| measured > limit)
+        .map(|(kind, measured, limit)| {
+            let over = measured - limit;
+            format!("{over:.2} dB over its {kind} limit of {limit:.1} dB")
+        })
+        .collect()
+    }
+}
+
+impl fmt::Display for Limit {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Within(limit) => write!(
+                formatter,
+                "limits {:.1} and {:.1}",
+                limit.bands_db, limit.level_db
+            ),
+            Self::NotBuiltYet { ticket } => write!(formatter, "not built yet (#{ticket})"),
+        }
+    }
+}
+
+mod tests {
+    use super::*;
+
+    const MEASURED: Difference = Difference {
+        bands_db: 1.3,
+        level_db: -0.9,
+    };
+
+    #[test]
+    fn a_project_within_its_limits_has_no_excess() {
+        assert!(within(1.3, 0.9).excesses(MEASURED).is_empty());
+    }
+
+    #[test]
+    fn a_project_over_its_limits_says_by_how_much() {
+        assert_eq!(
+            within(1.0, 0.5).excesses(MEASURED),
+            [
+                "0.30 dB over its band limit of 1.0 dB",
+                "0.40 dB over its level limit of 0.5 dB"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_project_whose_feature_is_not_built_has_no_excess() {
+        assert!(not_built_yet(1).excesses(MEASURED).is_empty());
+    }
+}
