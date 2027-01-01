@@ -88,6 +88,8 @@ fn filters() -> Vec<TestProject> {
     };
     vec![
         filtered("noiz", NOISE, &|filters| filters.set_noiz(true)),
+        filtered("noise_dampen_1", NOISE, &|filters| filters.set_dampen(1)),
+        filtered("noise_dampen_2", NOISE, &|filters| filters.set_dampen(2)),
         filtered("square_buzz", SQUARE, &|filters| filters.set_buzz(true)),
         filtered("saw_buzz", SAW, &|filters| filters.set_buzz(true)),
         filtered("saw_detune_1", SAW, &|filters| filters.set_detune(1)),
@@ -133,6 +135,13 @@ fn effects() -> Vec<TestProject> {
         TestProject::moving(
             "slow_arpeggio",
             saw(16, &[24, 28, 31, 28, 24, 28, 31, 28], SLOW_ARPEGGIO),
+        ),
+        TestProject::moving(
+            "noise_arpeggio",
+            playing(
+                16,
+                &steps(&[24, 31, 36, 48, 24, 31, 36, 48], NOISE, FAST_ARPEGGIO),
+            ),
         ),
         TestProject::moving("triangle_effects", playing(16, &on_the_triangle)),
     ]

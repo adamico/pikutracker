@@ -3,9 +3,11 @@ mod effects;
 mod fade;
 mod filtered_instrument;
 mod instruments;
+mod levels;
 mod losses;
 mod lua;
 mod names;
+mod noise;
 mod played;
 mod row_marks;
 mod samples;
@@ -123,7 +125,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
     losses.extend(tune_list_losses);
     let sampled: BTreeSet<FilteredInstrument> = played_instruments
         .iter()
-        .filter_map(|&instrument| instruments::sampled_built_in(project, instrument))
+        .map(|&instrument| instruments::sampled_built_in(project, instrument))
         .collect();
     let samples = sampled
         .into_iter()

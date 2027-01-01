@@ -3,6 +3,7 @@ use super::effects::{Effect, Plan};
 use super::fade::Fade;
 use super::filtered_instrument::FilteredInstrument;
 use super::instruments;
+use super::levels::Levels;
 use super::lua::Lua;
 use super::split::Split;
 use crate::midi_import::MIDI_KEY_OF_PITCH_0;
@@ -65,11 +66,13 @@ impl Sounding {
         })
     }
 
-    fn volume_in(self, split: Split, part: usize) -> f64 {
-        let faded = self.fade.map_or(FULL_VOLUME, |fade| {
-            fade.volume_at(split.mean_progress(part))
-        });
-        f64::from(self.volume) / f64::from(MAX_VOLUME) * faded
+    fn volume_in(self, levels: Levels<'_>, split: Split, part: usize) -> f64 {
+        let progress = split.mean_progress(part);
+        let faded = self
+            .fade
+            .map_or(FULL_VOLUME, |fade| fade.volume_at(progress));
+        let level = levels.volume(self.instrument, self.pitch, self.effect.speed_at(progress));
+        f64::from(self.volume) / f64::from(MAX_VOLUME) * level * faded
     }
 
     fn holds(self, held: Self) -> bool {
@@ -199,6 +202,7 @@ const HOP_COLUMN: &str = "cmd3";
 pub(super) fn phrase(
     project: &Project,
     phrase: &Phrase,
+    levels: Levels<'_>,
     split: Split,
     length: usize,
     steps_per_beat: f64,
@@ -213,20 +217,24 @@ pub(super) fn phrase(
     let mut held_volume = None;
     let mut written: Vec<NekomataStepParts> = Vec::with_capacity(length);
     let steps_written = length.div_ceil(split.parts());
-    let plan = Plan::of(phrase, split);
+    let plan = Plan::of(project, phrase, split);
     for (index, effect) in plan.effects().take(steps_written).enumerate() {
         let step = phrase.step(index);
         let previous_step = index.checked_sub(1).map(|previous| phrase.step(previous));
         let previous = std::mem::replace(&mut held, Sounding::of(step, previous_step, effect));
         let first_note = plan.arpeggio_note(index, 0);
-        if let (Some(sounding), Some(note)) = (&mut held, first_note) {
-            sounding.pitch = note.pitch;
+        if let Some(sounding) = &mut held {
+            let goes_on_from = previous.filter(|_| effect.goes_on_with_an_arpeggio());
+            sounding.pitch = first_note
+                .map(|note| note.pitch)
+                .or(goes_on_from.map(|previous| previous.pitch))
+                .unwrap_or(sounding.pitch);
         }
-        let Some(sounding) = held else {
+        let Some(sounding) = &mut held else {
             written.extend((0..split.parts()).map(|_| (Lua::text(REST), Vec::new())));
             continue;
         };
-        let volume = sounding.volume_in(split, 0);
+        let volume = sounding.volume_in(levels, split, 0);
         if previous.is_some_and(|previous| sounding.holds(previous)) {
             let is_repeated_after_a_split_step =
                 split.is_split() && ending == Ending::HopTo(written.len());
@@ -246,12 +254,14 @@ pub(super) fn phrase(
                 instruments.insert(filtered(playing));
                 Lua::text(instruments::key(filtered(playing)))
             });
-            written.push(struck_note(sounding, volume, changed, split));
+            written.push(struck_note(*sounding, volume, changed, split));
         }
         held_volume = Some(volume);
         for part in 1..split.parts() {
-            let volume = sounding.volume_in(split, part);
-            written.push(plan.arpeggio_note(index, part).map_or_else(
+            let note = plan.arpeggio_note(index, part);
+            sounding.pitch = note.map_or(sounding.pitch, |note| note.pitch);
+            let volume = sounding.volume_in(levels, split, part);
+            written.push(note.map_or_else(
                 || tie(volume, held_volume, None),
                 |note| joined_note(note, volume),
             ));

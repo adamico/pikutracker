@@ -112,7 +112,7 @@ fn phrase_losses(
             first_play: at_step(0),
         });
     let played = project.phrase(phrase);
-    let arpeggios = Plan::of(played, Split::of(played))
+    let arpeggios = Plan::of(project, played, Split::of(project, played))
         .lost_arpeggios
         .into_iter()
         .map(|step| NekomataLoss::Arpeggio {

@@ -9,7 +9,7 @@ const CUT_TO_NEKOMATA_STEPS_INFIX: &str = "_c";
 const CUT_TO_TICKS_INFIX: &str = "_t";
 const TRANSPOSED_UP_INFIX: &str = "_p";
 const TRANSPOSED_DOWN_INFIX: &str = "_m";
-const FALLBACK_CHAIN_PREFIX: &str = "x";
+const FALLBACK_PREFIX: &str = "x";
 const MAX_NEKOMATA_NAME_LEN: usize = 8;
 pub(super) const MOST_STEPS_IN_A_CUT_NAME: usize = 999;
 
@@ -60,7 +60,7 @@ pub(super) fn phrase_copy_name(phrase: PhraseId, cut: Option<Cut>) -> String {
     }
 }
 
-pub(super) fn chain_name(phrase: &str, transpose: i8) -> Option<String> {
+pub(super) fn transposed_name(phrase: &str, transpose: i8) -> Option<String> {
     let name = match transpose {
         0 => phrase.to_owned(),
         up if up > 0 => format!("{phrase}{TRANSPOSED_UP_INFIX}{up}"),
@@ -69,8 +69,8 @@ pub(super) fn chain_name(phrase: &str, transpose: i8) -> Option<String> {
     (name.len() <= MAX_NEKOMATA_NAME_LEN).then_some(name)
 }
 
-pub(super) fn fallback_chain_name(number: usize) -> String {
-    format!("{FALLBACK_CHAIN_PREFIX}{number}")
+pub(super) fn fallback_name(number: usize) -> String {
+    format!("{FALLBACK_PREFIX}{number}")
 }
 
 pub(super) fn default_tune_name(number: usize) -> String {

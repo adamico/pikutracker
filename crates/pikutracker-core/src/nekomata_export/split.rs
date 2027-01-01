@@ -2,7 +2,7 @@ use super::effects::{self, Plan};
 use super::fade::Fade;
 use super::names::MOST_STEPS_IN_A_CUT_NAME;
 use super::steps::HOP_STOP;
-use crate::project::Phrase;
+use crate::project::{Phrase, Project};
 use crate::synth::FX_SLIDE;
 use std::cmp::Ordering;
 
@@ -19,12 +19,12 @@ pub(super) struct Split {
 }
 
 impl Split {
-    pub(super) fn of(phrase: &Phrase) -> Self {
+    pub(super) fn of(project: &Project, phrase: &Phrase) -> Self {
         let unsplit = Self {
             speed: phrase.speed(),
             parts: UNSPLIT,
         };
-        let unsplit_plan = Plan::of(phrase, unsplit);
+        let unsplit_plan = Plan::of(project, phrase, unsplit);
         let plays_arpeggio_notes =
             unsplit_plan.writes_arpeggio_notes() || !unsplit_plan.lost_arpeggios.is_empty();
         let fades = holds_a_fade(phrase);
@@ -45,13 +45,13 @@ impl Split {
         preferred
             .into_iter()
             .map(|parts| Self { parts, ..unsplit })
-            .map(|split| (split, split.misfit(phrase, fades)))
+            .map(|split| (split, split.misfit(project, phrase, fades)))
             .min_by(|(_, left), (_, right)| left.partial_cmp(right).unwrap_or(Ordering::Equal))
             .map_or(unsplit, |(split, _)| split)
     }
 
-    fn misfit(self, phrase: &Phrase, fades: bool) -> (f64, bool) {
-        let plan = Plan::of(phrase, self);
+    fn misfit(self, project: &Project, phrase: &Phrase, fades: bool) -> (f64, bool) {
+        let plan = Plan::of(project, phrase, self);
         let flat_fade = if fades && !self.is_split() && self.speed > 1 {
             effects::LOST
         } else {

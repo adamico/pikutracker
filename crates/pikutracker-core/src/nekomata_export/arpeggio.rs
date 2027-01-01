@@ -1,5 +1,6 @@
+use super::levels::follows_pitch;
 use super::split::{LARGEST_DIGIT, Split};
-use crate::project::{ARPEGGIO_GROUP, Phrase, arpeggio_group_start};
+use crate::project::{ARPEGGIO_GROUP, Phrase, Project, arpeggio_group_start};
 use crate::synth::arpeggio_ticks_per_pitch;
 use std::ops::Range;
 
@@ -38,9 +39,10 @@ pub(super) struct ArpeggioRun {
     ticks_per_pitch: usize,
     speed: usize,
     repeats: Option<Range<usize>>,
+    changes_level: bool,
 }
 
-pub(super) fn runs(phrase: &Phrase) -> Vec<ArpeggioRun> {
+pub(super) fn runs(project: &Project, phrase: &Phrase) -> Vec<ArpeggioRun> {
     let mut runs: Vec<(Key, ArpeggioRun)> = Vec::new();
     for index in 0..phrase.length() {
         let Some(key) = Key::of(phrase, index) else {
@@ -61,6 +63,7 @@ pub(super) fn runs(phrase: &Phrase) -> Vec<ArpeggioRun> {
                     ),
                     speed: usize::from(phrase.speed()),
                     repeats: phrase.phrase_loop(),
+                    changes_level: follows_pitch(project, key.instrument),
                 },
             )),
         }
@@ -87,7 +90,8 @@ impl ArpeggioRun {
                 .filter(|&interval| interval <= LARGEST_DIGIT)
         };
         let starts_on_a_change = first_tick.is_multiple_of(self.ticks_per_pitch);
-        let fits = up == back
+        let fits = !self.changes_level
+            && up == back
             && starts_on_a_change
             && split.holds_exact_digit(self.ticks_per_pitch)
             && self.repeats_in_phase();

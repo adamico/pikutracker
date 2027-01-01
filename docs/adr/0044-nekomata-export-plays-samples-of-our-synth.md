@@ -10,7 +10,7 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 | Tilted saw, saw, square, pulse | 1.6 to 3.1 dB | 0.1 to 0.6 dB |
 | Organ | 5.7 dB | 0.1 dB |
 | Phaser | 8.4 dB | 0.4 dB |
-| Noise | 19.4 dB | 3.7 dB |
+| Noise | 19.4 dB | 1.7 dB |
 | Waveform Instrument | 6.9 dB | under 0.1 dB |
 | SFX Instrument | 15.3 dB | 0.5 dB |
 | The website's `advent26` Tune | 7.9 dB | 1.5 dB |
@@ -18,9 +18,17 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 **Built-in and Waveform Instruments** become a looping sample of the wave. The loop holds as many cycles as the wave needs to repeat: 128 for the phaser, whose second wave runs at 127/128. It is written at 256 frames a cycle and at the level our synth puts out, so the part plays it at `amp` and `volume` 1, and its rate makes C4 play PICO-8's pitch. Its envelope is 3 ms in and 3 ms out, the length of the synth's crossfade. BUZZ and DETUNE are rendered into it. DAMPEN is a low-pass filter on the part, so Phrases that differ only in DAMPEN share a sample. Each combination of an Instrument and filters gets its own instrument file, such as `song_saw_buzz`.
 
 - The loop is the shortest that brings both waves back to their start. For the triangle that is 256 cycles with DETUNE 1 and 2 with DETUNE 2, for the phaser 128 and 64, and for the other waves 256 and 128. The saw with BUZZ needs 2, because its cycles alternate, and with DETUNE too it needs 512 and 256.
-- DAMPEN 1 is a cutoff of 0.82 and DAMPEN 2 one of 0.69, both with no resonance. Over the seven Built-in Instruments with a sample they are 0.35 dB and 0.43 dB from the tracker, and nearby cutoffs are no closer without changing the level more.
+- DAMPEN 1 is a cutoff of 0.82 and DAMPEN 2 one of 0.69, both with no resonance. Over the seven Built-in Instruments other than noise they are 0.35 dB and 0.43 dB from the tracker, and nearby cutoffs are no closer without changing the level more.
 - Saw phrases measured 1.8 dB with BUZZ, 1.4 dB with DETUNE and about 3 dB with both. The tracker starts counting BUZZ's alternate cycles again at each Tick, and its second wave starts each note wherever it has got to, which a loop can't follow.
 - A filter that doesn't change an Instrument's sound makes no other file. BUZZ and DETUNE do nothing to noise or to a Custom Instrument, and a Phrase's DAMPEN does nothing to a Custom Instrument whose own is as high. A Custom Instrument's own DAMPEN is in its file without being in the name.
+
+**Noise** is a looping sample too, 10 seconds long at C4, so its repeat takes at least a second at PICO-8's highest pitch. It is written at 44 100 Hz, so low notes keep their high frequencies. Playing it faster makes it brighter, as in the tracker, but not louder, and nothing in nekomata makes a level follow pitch. So the sample plays at the level of pitch 63, the loudest, and each Step's volume is lowered to the level its own pitch has in our synth. A pitch above 63 plays at the level of 63. A drop on noise also gets the volume it has halfway down.
+
+- nekomata transposes notes and not volumes, so a Phrase with noise is written once per transpose it is played at, named like the chain, as in `p0a_p12`. Other Phrases are still written once. When that name is longer than nekomata's 8 characters, the copy is named `x1`, `x2`, … as ADR 0041 does for chains.
+- A slide on noise takes its target's level at once.
+- An arpeggio on noise is always written as notes, as below, because one `ARP` can't change the level from pitch to pitch. Each note has the level of its own pitch.
+- DAMPEN filters noise on the part like any other Built-in Instrument, and the Step volumes stay the same.
+- The sample's peaks would clip at full level, so it is written at a quarter of it and played at `amp` 4.
 
 **SFX Instruments and NOIZ** change with time or pitch in ways a resampled loop can't follow, so each becomes one sample of 88 slices, one per semitone from C0, where nekomata picks the slice from the note. Slices are filled from the lowest to the highest pitch the Project plays, transposes included, and the others are silent. A slice lasts as long as the longest note the Project holds on that Instrument, with the Instrument's loop written out. The slice count is fixed and the loop is written out so that a kept instrument file still fits a sample that a later Export rewrites.
 
@@ -29,7 +37,7 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 - The split is at most 8 for a fade, and never more than the Phrase's Speed, so no nekomata step is shorter than a Tick. The last Step a loop can start on is 31, so its `HOP` target is at most 248, and `HOP` reaches 254. Measured on fades at Speeds 24 and 32, the level strayed by 0.5 dB with 8 and by 2 to 3 dB with 4.
 - A fade's nekomata step has the mean volume the tracker reaches in it. At Speed 1 a fade has one volume, so its Phrase isn't split.
 - `PVB` and `ARC` rates are single digits, so some splits would change the speed of a vibrato or an arpeggio. The Export takes the split with the least timing error, and the largest of those that are equal. A vibrato within a twelfth of its rate counts as exact. So a Phrase at Speed 16 is split in 8, but in 5 when it also holds a vibrato. At Speed 2, a fade beside a vibrato is split in 2 although the vibrato is then half as fast again: that measured 1.1 dB, against 1.6 dB with the fade at one volume.
-- One `ARP` plays an arpeggio exactly when it holds the pitches, a whole number of nekomata ticks from 1 to 15 fits the Ticks per pitch, and every repeat of the Phrase loop starts in phase. At Speed 8 or 16 a fast arpeggio needs 1.5 nekomata ticks per pitch, so its Phrase is split in 2, where `ARP` takes 3. Rounding to 2 measured 3.8 dB at Speed 16, against 0.3 dB.
+- One `ARP` plays an arpeggio exactly when it isn't on noise, `ARP` holds the pitches, a whole number of nekomata ticks from 1 to 15 fits the Ticks per pitch, and every repeat of the Phrase loop starts in phase. At Speed 8 or 16 a fast arpeggio needs 1.5 nekomata ticks per pitch, so its Phrase is split in 2, where `ARP` takes 3. Rounding to 2 measured 3.8 dB at Speed 16, against 0.3 dB.
 - Any other arpeggio is written as notes. Each change of pitch is a `PSL01` note, with a `DEL` when it falls inside a nekomata step, and the Phrase loop's first Step always names its pitch. A change within a quarter of a Tick counts as exact. Without a fade, the Phrase gets the smallest split that is exact. Measured at Speeds 11 to 64: 0.4 dB, against 6 dB for plain notes.
 - A nekomata step holds one change of pitch, so an arpeggio above Speed 32 can need a split of more than 8. It gets one unless the loop's `HOP` target would pass 254, a cut copy's name would pass 999 steps, or a slide would pass `PSLFF`. Then the arpeggio is a Loss, and its Steps play at their own pitches.
 - A cut copy of a split Phrase is named by its whole nekomata steps, as in `p0a_c76`. It then hops to the next nekomata step, which the row's end cuts, so it plays up to the row's last Tick without making the row longer. Other cut copies still end in silence, as ADR 0041 says.

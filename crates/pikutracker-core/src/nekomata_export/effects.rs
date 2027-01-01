@@ -1,7 +1,7 @@
 use super::arpeggio::{self, ArpeggioNote, ArpeggioRun, ArpeggioStart, ArpeggioStep};
 use super::instruments::is_custom;
 use super::split::{LARGEST_DIGIT, Split};
-use crate::project::{Phrase, SEMITONES_PER_OCTAVE, Step};
+use crate::project::{Phrase, Project, SEMITONES_PER_OCTAVE, Step};
 use crate::synth::{
     FX_DROP, FX_SLIDE, FX_VIBRATO, VIBRATO_SEMITONES, VIBRATO_STEPS, VIBRATO_TICKS_PER_STEP,
 };
@@ -71,6 +71,13 @@ impl Effect {
         }
     }
 
+    pub(super) fn speed_at(self, progress: f64) -> f64 {
+        match self {
+            Self::Drop => 1.0 - progress,
+            _ => 1.0,
+        }
+    }
+
     pub(super) fn timing_error(self, split: Split) -> f64 {
         match self {
             Self::Vibrato => heard_error(digit(vibrato_rate(split)), vibrato_rate(split)),
@@ -126,7 +133,7 @@ pub(super) struct Plan {
 }
 
 impl Plan {
-    pub(super) fn of(phrase: &Phrase, split: Split) -> Self {
+    pub(super) fn of(project: &Project, phrase: &Phrase, split: Split) -> Self {
         let mut plan = Self {
             effects: (0..phrase.length())
                 .map(|index| single_step_effect(phrase.step(index)))
@@ -135,7 +142,7 @@ impl Plan {
             lost_arpeggios: Vec::new(),
             timing_error: 0.0,
         };
-        for run in arpeggio::runs(phrase) {
+        for run in arpeggio::runs(project, phrase) {
             plan.add_arpeggio(phrase, split, &run);
         }
         let errors = plan.effects.iter().map(|effect| effect.timing_error(split));
