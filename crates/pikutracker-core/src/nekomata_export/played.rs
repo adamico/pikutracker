@@ -1,4 +1,7 @@
-use crate::project::{ChainRowPlace, PhraseId, Project, SongPlace, TRACKS, Tune};
+use super::filtered_instrument::FilteredInstrument;
+use super::timing::steps_started;
+use crate::project::{ChainRowPlace, Filters, Phrase, PhraseId, Project, SongPlace, TRACKS, Tune};
+use crate::synth::INST_TRIANGLE;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct PlayedEntry {
@@ -46,4 +49,30 @@ pub(super) fn played_entries<'a>(
         .flat_map(move |chain_row| {
             (0..TRACKS).filter_map(move |track| entry_on(project, chain_row, track))
         })
+}
+
+pub(super) fn first_instrument_heard(
+    project: &Project,
+    phrase: &Phrase,
+    steps: usize,
+) -> Option<FilteredInstrument> {
+    (0..steps.min(phrase.length()))
+        .find_map(|index| FilteredInstrument::heard_at(project, phrase, index))
+}
+
+pub(super) fn spare_instrument(project: &Project, tunes: &[Tune]) -> FilteredInstrument {
+    let in_the_song = played_entries(project, tunes).find_map(|played| {
+        let phrase = project.phrase(played.phrase);
+        let steps = steps_started(played.row_ticks, phrase.speed());
+        first_instrument_heard(project, phrase, steps)
+    });
+    let in_a_loose_phrase = || {
+        project.loose_phrases().into_iter().find_map(|phrase| {
+            let phrase = project.phrase(phrase);
+            first_instrument_heard(project, phrase, phrase.length())
+        })
+    };
+    in_the_song.or_else(in_a_loose_phrase).unwrap_or_else(|| {
+        FilteredInstrument::in_phrase(project, Filters::default(), INST_TRIANGLE)
+    })
 }

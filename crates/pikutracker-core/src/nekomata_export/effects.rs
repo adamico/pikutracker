@@ -1,8 +1,8 @@
 use super::arpeggio::{self, ArpeggioNote, ArpeggioRun, ArpeggioStart, ArpeggioStep};
 use super::filtered_instrument::FilteredInstrument;
-use super::instruments::{is_custom, plays_from_slices};
+use super::sample_kind::SampleKind;
 use super::split::{LARGEST_DIGIT, Split};
-use crate::project::{Phrase, Project, SEMITONES_PER_OCTAVE, Step};
+use crate::project::{Phrase, Project, SEMITONES_PER_OCTAVE};
 use crate::synth::{
     FX_DROP, FX_SLIDE, FX_VIBRATO, VIBRATO_SEMITONES, VIBRATO_STEPS, VIBRATO_TICKS_PER_STEP,
 };
@@ -137,15 +137,17 @@ impl Plan {
     pub(super) fn of(project: &Project, phrase: &Phrase, split: Split) -> Self {
         let mut plan = Self {
             effects: (0..phrase.length())
-                .map(|index| single_step_effect(project, phrase, phrase.step(index)))
+                .map(|index| single_step_effect(project, phrase, index))
                 .collect(),
             arpeggio_steps: BTreeMap::new(),
             lost_arpeggios: Vec::new(),
             timing_error: 0.0,
         };
         let heard_runs = arpeggio::runs(project, phrase).into_iter().filter(|run| {
-            let instrument = phrase.step(run.steps.start).instrument();
-            !ignores_pitch_effects(project, phrase, instrument)
+            !matches!(
+                kind_at(project, phrase, run.steps.start),
+                Some(SampleKind::NoizNoise)
+            )
         });
         for run in heard_runs {
             plan.add_arpeggio(phrase, split, &run);
@@ -196,19 +198,24 @@ impl Plan {
     }
 }
 
-fn ignores_pitch_effects(project: &Project, phrase: &Phrase, instrument: u8) -> bool {
-    FilteredInstrument::in_phrase(project, phrase.filters(), instrument).is_noise_with_noiz()
+fn kind_at<'a>(project: &'a Project, phrase: &Phrase, index: usize) -> Option<SampleKind<'a>> {
+    FilteredInstrument::heard_at(project, phrase, index)?.sample_kind(project)
 }
 
-fn single_step_effect(project: &Project, phrase: &Phrase, step: Step) -> Effect {
-    if ignores_pitch_effects(project, phrase, step.instrument()) {
+fn single_step_effect(project: &Project, phrase: &Phrase, index: usize) -> Effect {
+    let Some(kind) = kind_at(project, phrase, index) else {
         return Effect::Plain;
-    }
-    match step.effect() {
-        FX_SLIDE if plays_from_slices(project, phrase, step.instrument()) => Effect::Plain,
+    };
+    let is_custom = matches!(
+        kind,
+        SampleKind::DrawnWave(_) | SampleKind::SfxInstrument(_)
+    );
+    match phrase.step(index).effect() {
+        _ if matches!(kind, SampleKind::NoizNoise) => Effect::Plain,
+        FX_SLIDE if kind.is_sliced() => Effect::Plain,
         FX_SLIDE => Effect::Glide,
         FX_VIBRATO => Effect::Vibrato,
-        FX_DROP if !is_custom(step.instrument()) => Effect::Drop,
+        FX_DROP if !is_custom => Effect::Drop,
         _ => Effect::Plain,
     }
 }

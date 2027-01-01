@@ -123,6 +123,7 @@ impl Slices {
 pub(super) struct SlicedProject<'a> {
     pub(super) project: &'a Project,
     pub(super) slices: &'a Slices,
+    pub(super) spare_instrument: FilteredInstrument,
 }
 
 fn transposed_pitches(pitches: &[u8], transpose: i8) -> impl Iterator<Item = i16> + '_ {

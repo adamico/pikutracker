@@ -6,7 +6,9 @@ use nekomata_support::song::{NekomataStep, TIE};
 use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export_into, opened};
 use picotron_support::{note, project_playing};
 use pikutracker_core::app::{Action, App, KeyContext};
-use pikutracker_core::project::{PhraseId, Project, Step};
+use pikutracker_core::project::{
+    CustomInstrument, InstrumentSound, PhraseId, Project, Step, WaveformInstrument,
+};
 
 const SONG: &str = "songs/song.lua";
 const SLIDE: u8 = 1;
@@ -128,13 +130,17 @@ fn drop_bends_down_an_octave_by_the_middle_of_its_step() {
 
 #[test]
 fn drop_on_a_custom_instrument_writes_no_bend_since_pico_8_plays_none() {
-    let steps = written(&one_phrase_project(&[Step::new(
-        24,
+    let dropped = Step::new(24, CUSTOM_INSTRUMENT, 5, DROP).unwrap();
+    let mut project = one_phrase_project(&[dropped]);
+    project.set_custom_instrument(
         CUSTOM_INSTRUMENT,
-        5,
-        DROP,
-    )
-    .unwrap()]));
+        Some(CustomInstrument {
+            name: None,
+            sound: InstrumentSound::Waveform(WaveformInstrument::default()),
+        }),
+    );
+
+    let steps = written(&project);
 
     assert_eq!(steps[0], step("C4", &[]));
 }

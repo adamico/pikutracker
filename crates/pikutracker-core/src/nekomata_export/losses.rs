@@ -7,7 +7,9 @@ use super::split::Split;
 use super::tune_list::ListedTune;
 use crate::export::first_in_song_order;
 use crate::picotron_export::{LossPlace, filter_names};
-use crate::project::{Filters, InstrumentSound, PhraseId, PhraseStep, Project, SongPlace, Tune};
+use crate::project::{
+    Filters, InstrumentSound, Phrase, PhraseId, PhraseStep, Project, SongPlace, Tune,
+};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
@@ -118,9 +120,11 @@ fn first_plays(project: &Project, tunes: &[Tune]) -> Vec<PlayedEntry> {
     )
 }
 
-fn lost_filters(phrase_filters: Filters) -> Filters {
+fn lost_filters(phrase: &Phrase) -> Filters {
     let mut lost = Filters::default();
-    lost.set_reverb(phrase_filters.reverb().into());
+    if !phrase.is_silent() {
+        lost.set_reverb(phrase.filters().reverb().into());
+    }
     lost
 }
 
@@ -129,7 +133,7 @@ fn phrase_losses(
     phrase: PhraseId,
     at_step: impl Fn(usize) -> LossPlace,
 ) -> Vec<NekomataLoss> {
-    let filters = filter_names(lost_filters(project.phrase(phrase).filters()))
+    let filters = filter_names(lost_filters(project.phrase(phrase)))
         .into_iter()
         .map(|filter| NekomataLoss::Filter {
             phrase,

@@ -2,12 +2,9 @@ use super::filtered_instrument::FilteredInstrument;
 use super::lua::{Lua, plain_data_file};
 use super::names::{file_prefix, sample_name};
 use super::noise;
+use super::sample_kind::SampleKind;
 use super::slices::SLICES;
-use crate::project::{
-    CustomInstrument, InstrumentSound, Phrase, Project, SfxInstrument, WaveformInstrument,
-    slot_of_custom_instrument,
-};
-use crate::synth::INST_NOISE;
+use crate::project::{Project, slot_of_custom_instrument};
 
 const HEADER: &str =
     "Instrument file written by pikutracker's Nekomata Export, and kept once it exists.";
@@ -18,6 +15,7 @@ const SAMPLE_ENVELOPE: [(&str, f64); 4] = [
     ("sustain", 1.0),
     ("release", 3.0),
 ];
+const SFX_INSTRUMENT_SUFFIX: &str = "_sfx";
 const DAMPEN_1_CUTOFF: f64 = 0.82;
 const DAMPEN_2_CUTOFF: f64 = 0.69;
 
@@ -49,51 +47,21 @@ pub(super) fn key(played: FilteredInstrument) -> String {
 
 pub(super) fn file_key(project: &Project, played: FilteredInstrument) -> String {
     let instrument = played.instrument();
-    match project
+    let mut name = unfiltered_key(instrument).to_owned();
+    let given_name = project
         .custom_instrument_name(instrument)
-        .filter(|_| is_custom(instrument))
-    {
-        Some(name) => played.named_after(&format!(
-            "{}_{}",
-            unfiltered_key(instrument),
-            file_prefix(name)
-        )),
-        None => key(played),
+        .filter(|_| is_custom(instrument));
+    if let Some(given_name) = given_name {
+        name = format!("{name}_{}", file_prefix(given_name));
     }
+    if let Some(SampleKind::SfxInstrument(_)) = played.sample_kind(project) {
+        name.push_str(SFX_INSTRUMENT_SUFFIX);
+    }
+    played.named_after(&name)
 }
 
 pub(super) const fn is_custom(instrument: u8) -> bool {
     slot_of_custom_instrument(instrument).is_some()
-}
-
-pub(super) fn sfx_instrument(project: &Project, instrument: u8) -> Option<SfxInstrument> {
-    match project.custom_instrument(instrument) {
-        Some(CustomInstrument {
-            sound: InstrumentSound::Sfx(sfx),
-            ..
-        }) => Some(sfx.clone()),
-        None if is_custom(instrument) => Some(SfxInstrument::default()),
-        _ => None,
-    }
-}
-
-pub(super) fn is_sliced(project: &Project, sampled: FilteredInstrument) -> bool {
-    sampled.is_noise_with_noiz() || sfx_instrument(project, sampled.instrument()).is_some()
-}
-
-pub(super) fn plays_from_slices(project: &Project, phrase: &Phrase, instrument: u8) -> bool {
-    let played = FilteredInstrument::in_phrase(project, phrase.filters(), instrument);
-    is_sliced(project, played.undampened())
-}
-
-pub(super) fn waveform_instrument(
-    project: &Project,
-    instrument: u8,
-) -> Option<&WaveformInstrument> {
-    match &project.custom_instrument(instrument)?.sound {
-        InstrumentSound::Waveform(wave) => Some(wave),
-        InstrumentSound::Sfx(_) => None,
-    }
 }
 
 fn numbers<'a>(
@@ -140,16 +108,17 @@ pub(super) fn instrument_file(
     played: FilteredInstrument,
     prefix: &str,
 ) -> String {
-    let sampled = played.undampened();
-    let amp = if sampled.instrument() == INST_NOISE && !sampled.is_noise_with_noiz() {
-        noise::AMP
-    } else {
-        SYNTH_LEVEL
+    let kind = played.sample_kind(project);
+    let amp = match kind {
+        Some(SampleKind::Noise) => noise::AMP,
+        _ => SYNTH_LEVEL,
     };
     plain_data_file(
         HEADER,
-        &sample_part(sample_name(prefix, project, sampled), amp)
-            .with_fields(playing_once_or_looping(is_sliced(project, sampled)))
-            .with_fields(dampen_filter(played.dampen(project))),
+        &sample_part(sample_name(prefix, project, played.undampened()), amp)
+            .with_fields(playing_once_or_looping(
+                kind.is_some_and(SampleKind::is_sliced),
+            ))
+            .with_fields(dampen_filter(played.filters().dampen())),
     )
 }

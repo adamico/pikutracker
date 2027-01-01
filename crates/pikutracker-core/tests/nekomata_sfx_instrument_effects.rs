@@ -12,7 +12,7 @@ use pikutracker_core::project::{
 use pikutracker_core::synth::SAMPLES_PER_TICK;
 
 const SONG: &str = "songs/song.lua";
-const SAMPLE: &str = "sfx/song_inst9.wav";
+const SAMPLE: &str = "sfx/song_inst9_sfx.wav";
 const BASS: u8 = 9;
 const SAW: u8 = 2;
 const SLIDE: u8 = 1;

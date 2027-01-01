@@ -17,8 +17,8 @@ use pikutracker_core::synth::{SAMPLE_RATE, SAMPLES_PER_TICK};
 use support::{pane_text, render_play, status_line};
 
 const SONG: &str = "songs/song.lua";
-const SAMPLE: &str = "sfx/song_inst9_bass.wav";
-const INSTRUMENT: &str = "instruments/song_inst9_bass.lua";
+const SAMPLE: &str = "sfx/song_inst9_bass_sfx.wav";
+const INSTRUMENT: &str = "instruments/song_inst9_bass_sfx.lua";
 const BASS: u8 = 9;
 const SAW: u8 = 2;
 const PULSE: u8 = 4;
@@ -148,7 +148,7 @@ fn the_instrument_plays_the_slice_of_its_note_once() {
     let instrument = disk.instrument(&in_game(INSTRUMENT));
 
     let sample = instrument.only_sample();
-    assert_eq!(sample.name, "song_inst9_bass");
+    assert_eq!(sample.name, "song_inst9_bass_sfx");
     assert_eq!(sample.slices, Some(88));
     assert_eq!(sample.play_mode, "FORWARD");
     assert_eq!(
@@ -156,7 +156,7 @@ fn the_instrument_plays_the_slice_of_its_note_once() {
         (0.0, 0.0, 1.0)
     );
     assert!((instrument.level() - 1.0).abs() < f64::EPSILON);
-    assert_eq!(disk.written_in("sfx"), ["song_inst9_bass.wav"]);
+    assert_eq!(disk.written_in("sfx"), ["song_inst9_bass_sfx.wav"]);
 }
 
 #[test]
@@ -410,7 +410,7 @@ fn the_instruments_own_buzz_is_in_its_slices_and_its_dampen_on_its_part() {
         slice(&disk.sample(&in_game(SAMPLE)), 30),
         &in_the_tracker(buzzed, 30, 0, 1),
     );
-    let instrument = disk.instrument(&in_game(INSTRUMENT));
+    let instrument = disk.instrument(&in_game("instruments/song_inst9_bass_sfx_dampen2.lua"));
     assert_eq!(
         instrument.only_part().filter.as_ref().unwrap().kind,
         "LOWPASS"
@@ -447,19 +447,6 @@ fn an_sfx_instrument_is_not_a_loss() {
         "{}",
         status_line(&app)
     );
-    assert_eq!(log_items(&mut app), Vec::<String>::new());
-}
-
-#[test]
-fn a_custom_instrument_the_project_does_not_define_is_silent_as_in_the_tracker() {
-    let mut project = project_playing(&[(0, &[note(30, BASS, 7)])], &[[Some(0), None, None, None]]);
-    project.phrase_mut(PhraseId::new(0)).set_length(1);
-
-    let (mut app, disk) = exported_in_app(&project);
-
-    assert!(is_silent(
-        &disk.sample(&in_game("sfx/song_inst9.wav")).samples
-    ));
     assert_eq!(log_items(&mut app), Vec::<String>::new());
 }
 
@@ -508,7 +495,7 @@ fn notes_transposed_below_the_first_slice_are_losses_too() {
 
 #[test]
 fn an_edited_instrument_file_still_fits_the_sample_of_a_later_export() {
-    let edited = "return { sample = \"song_inst9_bass\", play_mode = synth.FORWARD, slices = 88, cutoff = 0.5 }\n";
+    let edited = "return { sample = \"song_inst9_bass_sfx\", play_mode = synth.FORWARD, slices = 88, cutoff = 0.5 }\n";
     let mut disk = Disk::nekomata_project().with(&in_game(INSTRUMENT), edited);
     let longer = [note(20, BASS, 7), note(20, BASS, 7), note(45, BASS, 5)];
     let mut app = opened(&playing(&longer, looping()), "song.ptrk", &mut disk);

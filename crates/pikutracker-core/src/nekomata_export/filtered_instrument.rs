@@ -1,5 +1,6 @@
 use super::instruments::is_custom;
-use crate::project::{CustomInstrument, Filters, InstrumentSound, Project};
+use super::sample_kind::SampleKind;
+use crate::project::{CustomInstrument, Filters, InstrumentSound, Phrase, Project};
 use crate::synth::INST_NOISE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -20,6 +21,15 @@ impl FilteredInstrument {
         }
     }
 
+    pub(super) fn heard_at(project: &Project, phrase: &Phrase, index: usize) -> Option<Self> {
+        let played = Self::in_phrase(project, phrase.filters(), phrase.step(index).instrument());
+        (phrase.sounds_at(index) && played.sample_kind(project).is_some()).then_some(played)
+    }
+
+    pub(super) fn sample_kind(self, project: &Project) -> Option<SampleKind<'_>> {
+        SampleKind::of(project, self)
+    }
+
     pub(super) const fn instrument(self) -> u8 {
         self.instrument
     }
@@ -36,12 +46,6 @@ impl FilteredInstrument {
         let mut filters = self.filters;
         filters.set_dampen(0);
         Self { filters, ..self }
-    }
-
-    pub(super) fn dampen(self, project: &Project) -> u8 {
-        self.filters
-            .dampen()
-            .max(own_dampen(project, self.instrument))
     }
 
     pub(super) fn named_after(self, name: &str) -> String {
@@ -71,9 +75,7 @@ fn heard_on_built_in_instrument(phrase_filters: Filters, instrument: u8) -> Filt
 
 fn heard_on_custom_instrument(phrase_filters: Filters, own_dampen: u8) -> Filters {
     let mut heard = Filters::default();
-    if phrase_filters.dampen() > own_dampen {
-        heard.set_dampen(phrase_filters.dampen().into());
-    }
+    heard.set_dampen(phrase_filters.dampen().max(own_dampen).into());
     heard
 }
 

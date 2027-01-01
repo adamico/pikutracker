@@ -301,10 +301,13 @@ fn a_filter_that_does_not_change_an_instrument_creates_no_other_file() {
 
     for (step, file) in [
         (note(12, NOISE, 5), "song_noise.lua"),
-        (note(12, BASS, 5), "song_inst9.lua"),
-        (silent, "song_saw.lua"),
+        (note(12, BASS, 5), "song_inst9_bass.lua"),
+        (silent, "song_triangle.lua"),
     ] {
-        let disk = exported(&phrases(&[(step, unfiltered), (step, every_wave_filter)]));
+        let mut project = phrases(&[(step, unfiltered), (step, every_wave_filter)]);
+        project.set_custom_instrument(BASS, Some(waveform_dampened(0)));
+
+        let disk = exported(&project);
 
         assert_eq!(disk.written_in("instruments"), [file]);
     }
@@ -331,8 +334,8 @@ fn a_custom_instrument_plays_the_higher_dampen_of_its_own_and_its_phrases() {
                 ("song_inst9_bass_dampen1", Some(1)),
             ],
         ),
-        (1, vec![("song_inst9_bass", Some(1))]),
-        (2, vec![("song_inst9_bass", Some(2))]),
+        (1, vec![("song_inst9_bass_dampen1", Some(1))]),
+        (2, vec![("song_inst9_bass_dampen2", Some(2))]),
     ] {
         let mut project = phrases(&[
             (note(12, BASS, 5), unfiltered),

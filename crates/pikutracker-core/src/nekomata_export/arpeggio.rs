@@ -1,6 +1,6 @@
+use super::filtered_instrument::FilteredInstrument;
 use super::held_notes::HeldNotes;
-use super::instruments::plays_from_slices;
-use super::levels::follows_pitch;
+use super::sample_kind::SampleKind;
 use super::split::{LARGEST_DIGIT, Split};
 use crate::project::{ARPEGGIO_GROUP, Phrase, Project, arpeggio_group_start};
 use crate::synth::arpeggio_ticks_per_pitch;
@@ -16,7 +16,8 @@ struct Key {
 }
 
 impl Key {
-    fn of(phrase: &Phrase, index: usize) -> Option<Self> {
+    fn of(project: &Project, phrase: &Phrase, index: usize) -> Option<Self> {
+        FilteredInstrument::heard_at(project, phrase, index)?;
         let step = phrase.step(index);
         let group = arpeggio_group_start(index);
         step.plays_arpeggio().then(|| Self {
@@ -50,7 +51,7 @@ pub(super) fn runs(project: &Project, phrase: &Phrase) -> Vec<ArpeggioRun> {
     let held_notes = HeldNotes::of_both_passes(project, phrase);
     let starts_an_instrument = |&index: &usize| held_notes.iter().any(|held| held.start_at(index));
     for index in 0..phrase.length() {
-        let Some(key) = Key::of(phrase, index) else {
+        let Some(key) = Key::of(project, phrase, index) else {
             continue;
         };
         match runs.last_mut() {
@@ -68,8 +69,13 @@ pub(super) fn runs(project: &Project, phrase: &Phrase) -> Vec<ArpeggioRun> {
                     ),
                     speed: usize::from(phrase.speed()),
                     repeats: phrase.phrase_loop(),
-                    needs_notes: follows_pitch(project, phrase.filters(), key.instrument)
-                        || plays_from_slices(project, phrase, key.instrument),
+                    needs_notes: FilteredInstrument::in_phrase(
+                        project,
+                        phrase.filters(),
+                        key.instrument,
+                    )
+                    .sample_kind(project)
+                    .is_some_and(SampleKind::needs_a_note_per_pitch),
                     instrument_starts: (0..phrase.length()).filter(starts_an_instrument).collect(),
                 },
             )),

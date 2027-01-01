@@ -1,5 +1,5 @@
 use super::filtered_instrument::FilteredInstrument;
-use super::instruments::{is_sliced, sfx_instrument};
+use super::sample_kind::SampleKind;
 use crate::player::sfx_instrument_ticks;
 use crate::project::{ARPEGGIO_GROUP, Phrase, Project, arpeggio_group_start};
 use crate::synth::{FX_DROP, FX_FADE_IN};
@@ -28,14 +28,16 @@ pub(super) struct HeldNotes<'a> {
 impl HeldNote {
     fn starting(project: &Project, phrase: &Phrase, pass: Pass, index: usize) -> Option<Self> {
         let step = phrase.step(index);
-        let played = FilteredInstrument::in_phrase(project, phrase.filters(), step.instrument());
-        let sampled = played.undampened();
-        is_sliced(project, sampled).then(|| Self {
+        let sampled = FilteredInstrument::heard_at(project, phrase, index)?.undampened();
+        let kind = sampled.sample_kind(project)?;
+        kind.is_sliced().then(|| Self {
             sampled,
             steps: index..index + 1,
             last_pitch: step.pitch(),
-            instrument_ticks: sfx_instrument(project, sampled.instrument())
-                .and_then(|sfx| sfx_instrument_ticks(&sfx)),
+            instrument_ticks: match kind {
+                SampleKind::SfxInstrument(sfx) => sfx_instrument_ticks(sfx),
+                _ => None,
+            },
             ticks_before_it_starts: u32::from(
                 step.effect() == FX_FADE_IN && !sampled.is_noise_with_noiz(),
             ),

@@ -11,6 +11,7 @@ mod names;
 mod noise;
 mod played;
 mod row_marks;
+mod sample_kind;
 mod samples;
 mod slices;
 mod slides;
@@ -107,6 +108,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
     let sounds = SlicedProject {
         project,
         slices: &slices,
+        spare_instrument: played::spare_instrument(project, &tunes),
     };
     let mut songs = Vec::new();
     let mut tune_list = None;

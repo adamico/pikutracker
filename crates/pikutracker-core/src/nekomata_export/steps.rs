@@ -6,11 +6,12 @@ use super::held_notes::{HeldNotes, Pass};
 use super::instruments;
 use super::levels::Levels;
 use super::lua::Lua;
+use super::played::first_instrument_heard;
 use super::slices::{Cue, SlicedProject};
 use super::split::Split;
 use crate::midi_import::MIDI_KEY_OF_PITCH_0;
 use crate::player::built_in_note;
-use crate::project::{Filters, MAX_VOLUME, NOTE_NAMES, Phrase, SEMITONES_PER_OCTAVE, Step};
+use crate::project::{MAX_VOLUME, NOTE_NAMES, Phrase, SEMITONES_PER_OCTAVE, Step};
 use crate::synth::slides_down_to_silence;
 use std::collections::BTreeSet;
 
@@ -131,15 +132,6 @@ fn struck_note(
     )
 }
 
-fn heard_filters(phrase: &Phrase) -> Filters {
-    let is_silent = (0..phrase.length()).all(|index| phrase.step(index).is_silent());
-    if is_silent {
-        Filters::default()
-    } else {
-        phrase.filters()
-    }
-}
-
 fn arpeggio_note(
     pitch: u8,
     volume: f64,
@@ -157,14 +149,6 @@ fn arpeggio_note(
             (SHAPE_COLUMN, delay.map(Lua::text)),
         ],
     )
-}
-
-fn starting_instrument(phrase: &Phrase) -> u8 {
-    (0..phrase.length())
-        .map(|index| phrase.step(index))
-        .find(|step| !step.is_silent())
-        .unwrap_or_else(|| phrase.step(0))
-        .instrument()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -207,6 +191,14 @@ const HOP: &str = "HOP";
 pub(super) const HOP_STOP: usize = 0xFF;
 const HOP_COLUMN: &str = "cmd3";
 
+fn starting_instrument(
+    sounds: SlicedProject<'_>,
+    phrase: &Phrase,
+    steps: usize,
+) -> FilteredInstrument {
+    first_instrument_heard(sounds.project, phrase, steps).unwrap_or(sounds.spare_instrument)
+}
+
 struct WrittenPass {
     steps: Vec<NekomataStepParts>,
     out_of_time: BTreeSet<usize>,
@@ -223,22 +215,24 @@ fn written_pass(
     pass: Pass,
 ) -> WrittenPass {
     let project = sounds.project;
-    let start = starting_instrument(phrase);
-    let filters = heard_filters(phrase);
-    let filtered = |instrument| FilteredInstrument::in_phrase(project, filters, instrument);
-    let mut instruments = BTreeSet::from([filtered(start)]);
+    let filtered =
+        |instrument| FilteredInstrument::in_phrase(project, phrase.filters(), instrument);
+    let steps_written = length.div_ceil(split.parts());
+    let start = starting_instrument(sounds, phrase, steps_written);
+    let mut instruments = BTreeSet::from([start]);
     let mut out_of_time = BTreeSet::new();
     let mut playing = start;
     let mut held: Option<Sounding> = None;
     let mut held_volume = None;
     let mut written: Vec<NekomataStepParts> = Vec::with_capacity(length);
-    let steps_written = length.div_ceil(split.parts());
     let plan = Plan::of(project, phrase, split);
     let held_notes = HeldNotes::of(project, phrase, pass);
     for (index, effect) in plan.effects().take(steps_written).enumerate() {
         let step = phrase.step(index);
         let previous_step = index.checked_sub(1).map(|previous| phrase.step(previous));
-        let previous = std::mem::replace(&mut held, Sounding::of(step, previous_step, effect));
+        let sounding = FilteredInstrument::heard_at(project, phrase, index)
+            .and_then(|_| Sounding::of(step, previous_step, effect));
+        let previous = std::mem::replace(&mut held, sounding);
         let first_note = plan.arpeggio_note(index, 0);
         if let Some(sounding) = &mut held {
             let goes_on_from = previous.filter(|_| effect.goes_on_with_an_arpeggio());
@@ -285,10 +279,11 @@ fn written_pass(
                 |note| written_arpeggio_note(note, volume),
             ));
         } else {
-            let changed = (sounding.instrument != playing).then(|| {
-                playing = sounding.instrument;
-                instruments.insert(filtered(playing));
-                Lua::text(instruments::key(filtered(playing)))
+            let named = filtered(sounding.instrument);
+            let changed = (named != playing).then(|| {
+                playing = named;
+                instruments.insert(playing);
+                Lua::text(instruments::key(playing))
             });
             let cue = cue_in_step(0.0);
             if cue.is_some_and(|cue| cue.is_misplaced) {
@@ -373,9 +368,8 @@ pub(super) fn phrase(
     let first = pass(Pass::First);
     let instruments = first.instruments.clone();
     let mut out_of_time = first.out_of_time.clone();
-    let filtered = |instrument| {
-        FilteredInstrument::in_phrase(sounds.project, heard_filters(phrase), instrument)
-    };
+    let filtered =
+        |instrument| FilteredInstrument::in_phrase(sounds.project, phrase.filters(), instrument);
     let steps = match (ending, phrase.phrase_loop()) {
         (Ending::HopTo(loop_start), Some(repeats)) => {
             let instrument = filtered(phrase.step(repeats.start).instrument());
@@ -385,7 +379,7 @@ pub(super) fn phrase(
         }
         _ => with_ending(first.steps, ending),
     };
-    let start = filtered(starting_instrument(phrase));
+    let start = starting_instrument(sounds, phrase, length.div_ceil(split.parts()));
     let lua = Lua::fields([
         ("steps_per_beat", Lua::Number(steps_per_beat)),
         ("instrument", Lua::text(instruments::key(start))),
