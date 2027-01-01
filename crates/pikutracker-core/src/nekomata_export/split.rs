@@ -1,9 +1,9 @@
-use super::effects::{self, Plan};
+use super::effects::{self, Effect, Plan};
 use super::fade::Fade;
+use super::held_notes::differ_between_passes;
 use super::names::MOST_STEPS_IN_A_CUT_NAME;
 use super::steps::HOP_STOP;
 use crate::project::{Phrase, Project};
-use crate::synth::FX_SLIDE;
 use std::cmp::Ordering;
 
 const NEKOMATA_TICKS_PER_NEKOMATA_STEP: u32 = 6;
@@ -31,9 +31,10 @@ impl Split {
         if !fades && !plays_arpeggio_notes {
             return unsplit;
         }
-        let few_parts = UNSPLIT..=MOST_PARTS.min(phrase.speed());
+        let most_for_the_hop = most_parts_for_the_hop(project, phrase);
+        let few_parts = UNSPLIT..=MOST_PARTS.min(phrase.speed()).min(most_for_the_hop);
         let many_parts = MOST_PARTS + 1..=if plays_arpeggio_notes {
-            most_parts_for_an_arpeggio(phrase)
+            most_parts_for_an_arpeggio(phrase, &unsplit_plan).min(most_for_the_hop)
         } else {
             MOST_PARTS
         };
@@ -113,20 +114,31 @@ impl Split {
     }
 }
 
-fn most_parts_for_an_arpeggio(phrase: &Phrase) -> u8 {
-    let for_the_loop = phrase.phrase_loop().map_or(usize::MAX, |repeats| {
-        let for_the_hop = (HOP_STOP - 1) / repeats.start.max(1);
-        for_the_hop.min(MOST_STEPS_IN_A_CUT_NAME / repeats.end)
-    });
-    let slides = (0..phrase.length())
-        .map(|index| phrase.step(index))
-        .any(|step| !step.is_silent() && step.effect() == FX_SLIDE);
+fn most_parts_for_the_hop(project: &Project, phrase: &Phrase) -> u8 {
+    phrase.phrase_loop().map_or(u8::MAX, |repeats| {
+        let last_target = if differ_between_passes(project, phrase) {
+            repeats.end
+        } else {
+            repeats.start
+        };
+        ((HOP_STOP - 1) / last_target.max(1)) as u8
+    })
+}
+
+fn most_parts_for_an_arpeggio(phrase: &Phrase, plan: &Plan) -> u8 {
+    let for_the_cut_name = phrase
+        .phrase_loop()
+        .map_or(usize::MAX, |repeats| MOST_STEPS_IN_A_CUT_NAME / repeats.end);
+    let slides = plan
+        .effects()
+        .enumerate()
+        .any(|(index, effect)| effect == Effect::Glide && !phrase.step(index).is_silent());
     let for_a_slide = if slides {
         LONGEST_GLIDE / NEKOMATA_TICKS_PER_NEKOMATA_STEP as usize
     } else {
         usize::MAX
     };
-    for_the_loop
+    for_the_cut_name
         .min(for_a_slide)
         .min(usize::from(phrase.speed())) as u8
 }

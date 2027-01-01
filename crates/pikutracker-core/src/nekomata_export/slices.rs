@@ -1,5 +1,5 @@
 use super::filtered_instrument::FilteredInstrument;
-use super::held_notes::HeldNotes;
+use super::held_notes::{HeldNotes, Pass};
 use super::played::played_entries;
 use super::wav::mono_wav;
 use crate::project::{Phrase, Project, Tune};
@@ -12,6 +12,19 @@ const SLICE_OF_PITCH_0: i16 = 24;
 const SLICED_PITCHES: RangeInclusive<i16> =
     -SLICE_OF_PITCH_0..=SLICES as i16 - 1 - SLICE_OF_PITCH_0;
 const LAST_CUE: f64 = 255.0;
+const UNHEARD_CUE_ERROR_IN_TICKS: f64 = 1.0;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Cue {
+    place: u8,
+    pub(super) is_misplaced: bool,
+}
+
+impl Cue {
+    pub(super) fn command(self) -> Option<String> {
+        (self.place > 0).then(|| format!("STA{:02X}", self.place))
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct FilledSlices {
@@ -32,10 +45,15 @@ impl FilledSlices {
         self.longest_ticks as usize * SAMPLES_PER_TICK as usize + CROSSFADE_LENGTH
     }
 
-    pub(super) fn cue_after(&self, ticks: u32) -> String {
-        let samples = f64::from(ticks) * f64::from(SAMPLES_PER_TICK);
-        let cue = (samples / self.samples_per_slice() as f64 * LAST_CUE).round() as u8;
-        format!("STA{cue:02X}")
+    pub(super) fn cue_after(&self, ticks: f64) -> Cue {
+        let slice_ticks = self.samples_per_slice() as f64 / f64::from(SAMPLES_PER_TICK);
+        let ticks = ticks.min(slice_ticks);
+        let place = (ticks / slice_ticks * LAST_CUE).round() as u8;
+        let error_in_ticks = (f64::from(place) / LAST_CUE * slice_ticks - ticks).abs();
+        Cue {
+            place,
+            is_misplaced: error_in_ticks > UNHEARD_CUE_ERROR_IN_TICKS,
+        }
     }
 
     pub(super) fn sample(&self, play: impl Fn(i16, usize) -> Vec<f32>) -> Vec<u8> {
@@ -77,9 +95,9 @@ impl Slices {
     }
 
     fn add(&mut self, project: &Project, phrase: &Phrase, transpose: i8, ticks: u32) {
-        for note in HeldNotes::of(project, phrase)
-            .into_notes()
+        for note in HeldNotes::of_both_passes(project, phrase)
             .into_iter()
+            .flat_map(HeldNotes::into_notes)
             .filter(|note| note.starts_before(phrase, ticks))
         {
             let filled = self.filled.entry(note.sampled).or_default();
@@ -119,7 +137,7 @@ pub(super) fn steps_past_the_slices(
     transpose: i8,
     ticks: u32,
 ) -> Vec<usize> {
-    HeldNotes::of(project, phrase)
+    HeldNotes::of(project, phrase, Pass::First)
         .into_notes()
         .into_iter()
         .filter(|note| note.starts_before(phrase, ticks))

@@ -13,6 +13,7 @@ mod played;
 mod row_marks;
 mod samples;
 mod slices;
+mod slides;
 mod song;
 mod split;
 mod steps;
@@ -120,7 +121,7 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
             &names::tune_list_name(prefix),
             tune_list::tune_list(&listed, &written.tune_rows),
         ));
-        losses.extend(losses::song_losses(project, &tunes));
+        losses.extend(losses::song_losses(project, &tunes, &written.out_of_time));
         tune_list_losses = losses::tune_list_losses(&listed);
         played_instruments.extend(written.instruments);
     }
@@ -131,7 +132,11 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
             &names::loose_phrase_song_name(prefix, phrase),
             written.contents,
         ));
-        losses.extend(losses::loose_phrase_losses(project, phrase));
+        losses.extend(losses::loose_phrase_losses(
+            project,
+            phrase,
+            &written.out_of_time,
+        ));
         played_instruments.extend(written.instruments);
     }
     losses.extend(losses::custom_instrument_losses(

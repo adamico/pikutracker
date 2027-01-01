@@ -1,3 +1,5 @@
+use super::held_notes::HeldNotes;
+use super::instruments::plays_from_slices;
 use super::levels::follows_pitch;
 use super::split::{LARGEST_DIGIT, Split};
 use crate::project::{ARPEGGIO_GROUP, Phrase, Project, arpeggio_group_start};
@@ -39,11 +41,14 @@ pub(super) struct ArpeggioRun {
     ticks_per_pitch: usize,
     speed: usize,
     repeats: Option<Range<usize>>,
-    changes_level: bool,
+    needs_notes: bool,
+    instrument_starts: Vec<usize>,
 }
 
 pub(super) fn runs(project: &Project, phrase: &Phrase) -> Vec<ArpeggioRun> {
     let mut runs: Vec<(Key, ArpeggioRun)> = Vec::new();
+    let held_notes = HeldNotes::of_both_passes(project, phrase);
+    let starts_an_instrument = |&index: &usize| held_notes.iter().any(|held| held.start_at(index));
     for index in 0..phrase.length() {
         let Some(key) = Key::of(phrase, index) else {
             continue;
@@ -63,7 +68,9 @@ pub(super) fn runs(project: &Project, phrase: &Phrase) -> Vec<ArpeggioRun> {
                     ),
                     speed: usize::from(phrase.speed()),
                     repeats: phrase.phrase_loop(),
-                    changes_level: follows_pitch(project, key.instrument),
+                    needs_notes: follows_pitch(project, key.instrument)
+                        || plays_from_slices(project, phrase, key.instrument),
+                    instrument_starts: (0..phrase.length()).filter(starts_an_instrument).collect(),
                 },
             )),
         }
@@ -90,7 +97,7 @@ impl ArpeggioRun {
                 .filter(|&interval| interval <= LARGEST_DIGIT)
         };
         let starts_on_a_change = first_tick.is_multiple_of(self.ticks_per_pitch);
-        let fits = !self.changes_level
+        let fits = !self.needs_notes
             && up == back
             && starts_on_a_change
             && split.holds_exact_digit(self.ticks_per_pitch)
@@ -133,6 +140,7 @@ impl ArpeggioRun {
             .is_some_and(|repeats| repeats.start == index);
         let acts_at_its_start = starts_run
             || is_repeated_from
+            || self.instrument_starts.contains(&index)
             || phrase.step(index).volume() != phrase.step(index - 1).volume();
         let first_tick = index * self.speed;
         let mut step = ArpeggioStep {
@@ -196,6 +204,10 @@ pub(super) struct ArpeggioStep {
 }
 
 impl ArpeggioStep {
+    pub(super) fn notes(&self) -> impl Iterator<Item = ArpeggioNote> + '_ {
+        self.notes.iter().copied()
+    }
+
     pub(super) fn note_in(&self, part: usize) -> Option<ArpeggioNote> {
         self.notes.iter().find(|note| note.part == part).copied()
     }
@@ -209,8 +221,11 @@ pub(super) struct ArpeggioNote {
 }
 
 impl ArpeggioNote {
-    pub(super) fn joined_commands(self) -> [Option<String>; 2] {
-        let delay = (self.delay > 0).then(|| format!("DEL{:02X}", self.delay));
-        [Some("PSL01".to_owned()), delay]
+    pub(super) fn ticks_into_its_step(self, split: Split) -> f64 {
+        split.ticks_before(self.part, self.delay)
+    }
+
+    pub(super) fn delay_command(self) -> Option<String> {
+        (self.delay > 0).then(|| format!("DEL{:02X}", self.delay))
     }
 }

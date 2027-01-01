@@ -34,6 +34,8 @@ fn loss_item(loss: &NekomataLoss, hints: &LossHints) -> LogItem {
             (&hints.go_to_phrase, loss_location(*first_play))
         }
         NekomataLoss::Arpeggio { first_play, .. }
+        | NekomataLoss::Slide { first_play, .. }
+        | NekomataLoss::OutOfTime { first_play, .. }
         | NekomataLoss::PastTheSlices { first_play, .. } => {
             (&hints.go_to_note, loss_location(*first_play))
         }

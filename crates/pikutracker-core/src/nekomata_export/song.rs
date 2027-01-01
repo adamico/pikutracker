@@ -1,6 +1,7 @@
 use super::filtered_instrument::FilteredInstrument;
 use super::instruments;
 use super::levels::{self, Levels};
+use super::losses::StepsOutOfTime;
 use super::lua::{Lua, plain_data_file};
 use super::names::{fallback_name, instrument_file_name, phrase_copy_name, transposed_name};
 use super::played::{PlayedEntry, chain_rows, entry_on};
@@ -20,6 +21,7 @@ const INSTRUMENT_MODULE: &str = "instruments";
 pub(super) struct WrittenSong {
     pub(super) contents: String,
     pub(super) tune_rows: Vec<usize>,
+    pub(super) out_of_time: StepsOutOfTime,
     pub(super) instruments: BTreeSet<FilteredInstrument>,
 }
 
@@ -208,7 +210,7 @@ pub(super) fn nekomata_song(
         marks,
         tune_rows,
     } = nekomata_rows(project, tunes);
-    let (contents, instruments) = song_of_rows(
+    let written = song_of_rows(
         sounds,
         prefix,
         Tempo::for_song(project, tunes),
@@ -216,9 +218,8 @@ pub(super) fn nekomata_song(
         &marks,
     );
     WrittenSong {
-        contents,
         tune_rows,
-        instruments,
+        ..written
     }
 }
 
@@ -238,18 +239,13 @@ pub(super) fn loose_phrase_song(
         loop_back: played.loops(),
         ..SongRowMarks::default()
     };
-    let (contents, instruments) = song_of_rows(
+    song_of_rows(
         sounds,
         prefix,
         Tempo::for_phrase(played.speed()),
         &[cells],
         &[marks],
-    );
-    WrittenSong {
-        contents,
-        tune_rows: Vec::new(),
-        instruments,
-    }
+    )
 }
 
 fn song_of_rows(
@@ -258,16 +254,19 @@ fn song_of_rows(
     tempo: Tempo,
     rows: &[Cells],
     marks: &[SongRowMarks],
-) -> (String, BTreeSet<FilteredInstrument>) {
+) -> WrittenSong {
     let project = sounds.project;
     let placed = || rows.iter().flatten().flatten().copied();
     let phrase_names = names_in_song_order(placed().map(|cell| cell.copy), PhraseCopy::name);
     let mut instruments = BTreeSet::new();
+    let mut out_of_time = StepsOutOfTime::new();
     let phrases: BTreeMap<&str, Lua> = phrase_names
         .iter()
         .map(|(copy, name)| {
             let written = copy.written(sounds, tempo);
             instruments.extend(written.instruments);
+            let steps = out_of_time.entry(copy.phrase).or_default();
+            steps.extend(written.out_of_time);
             (name.as_str(), written.lua)
         })
         .collect();
@@ -301,5 +300,10 @@ fn song_of_rows(
             ),
         ),
     ]);
-    (plain_data_file(HEADER, &song), instruments)
+    WrittenSong {
+        contents: plain_data_file(HEADER, &song),
+        tune_rows: Vec::new(),
+        out_of_time,
+        instruments,
+    }
 }

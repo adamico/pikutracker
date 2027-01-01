@@ -212,7 +212,7 @@ A sample that Nekomata Export writes for an SFX Instrument, cut into 88 slices o
 _Avoid_: Multisample, drum kit
 
 **Split Phrase**:
-A Phrase that Nekomata Export writes with several nekomata steps per Step, the same number for every Step, because it holds a fade, or an arpeggio that one `ARP` can't play exactly. It lasts as long as before, but its step numbers differ from the tracker's.
+A Phrase that Nekomata Export writes with several nekomata steps per Step, the same number for every Step, because it holds a fade, or an arpeggio that one `ARP` can't play exactly, such as any on a sliced sample. It lasts as long as before, but its step numbers differ from the tracker's.
 _Avoid_: Subdivided Phrase, fine Phrase
 
 **Filtered Instrument**:
@@ -258,7 +258,7 @@ The Export of each Tune and each Loose Phrase into its own audio file, sounding 
 _Avoid_: Render, bounce, Ogg Export
 
 **Loss**:
-Something a Picotron Export, a C64 Export or a Nekomata Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. A Nekomata Export carries over Custom Instruments and every filter but REVERB. Its Losses are: the REVERB of a Phrase or a Custom Instrument; a note on a sliced sample transposed past its slices; a slide into a note on an SFX Instrument; a Tune listed under a suffixed name because its Tune name is taken; an arpeggio above Speed 32 whose Phrase loop starts out of `HOP`'s reach; and a looping Loose Phrase that replays its lead-in on every repeat. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
+Something a Picotron Export, a C64 Export or a Nekomata Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. A Nekomata Export carries over Custom Instruments and every filter but REVERB. Its Losses are: the REVERB of a Phrase or a Custom Instrument; a note on a sliced sample transposed past its slices; a slide to another pitch on an SFX Instrument; a note that starts inside a slice too long to place it in time; a Tune listed under a suffixed name because its Tune name is taken; an arpeggio above Speed 32 whose Phrase loop is out of `HOP`'s reach; and a looping Loose Phrase that replays its lead-in on every repeat. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
 _Avoid_: Error, failure (those stop an Export)
 
 **Target Cart**:

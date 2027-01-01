@@ -57,8 +57,11 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("sfx_held", within(0.6, 0.4)),
     ("sfx_drop", within(0.8, 0.4)),
     ("sfx_after_vibrato", within(1.0, 0.4)),
-    ("sfx_slide", not_built_yet(238)),
-    ("sfx_arpeggio", not_built_yet(238)),
+    ("sfx_slide", within(5.6, 0.3)),
+    ("sfx_arpeggio", within(0.6, 0.4)),
+    ("sfx_held_arpeggio", within(0.7, 0.4)),
+    ("sfx_long_note", within(0.7, 0.4)),
+    ("sfx_held_into_loop", within(0.8, 0.4)),
     ("advent26", within(1.1, 0.3)),
 ];
 
