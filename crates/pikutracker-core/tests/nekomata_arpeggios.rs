@@ -401,3 +401,16 @@ fn an_arpeggio_above_speed_28_is_a_loss_when_the_repeats_of_a_loop_to_the_last_s
         ["PHRASE 00 STEP 00 LOSES ITS ARPEGGIO ENTER GO TO NOTE"]
     );
 }
+
+#[test]
+fn an_arpeggio_above_speed_168_is_a_loss_beside_a_slide() {
+    let mut steps = arpeggio(ARP_FAST, FOUR_PITCHES);
+    steps.push(with_effect(12, 5, SLIDE));
+    let losses = |speed| log_items(&mut exported_in_app(&one_phrase(speed, &steps)).0);
+
+    assert_eq!(losses(168), Vec::<String>::new());
+    assert_eq!(
+        losses(169),
+        ["PHRASE 00 STEP 00 LOSES ITS ARPEGGIO ENTER GO TO NOTE"]
+    );
+}

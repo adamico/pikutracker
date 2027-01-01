@@ -1,4 +1,5 @@
 use super::arpeggio::{self, ArpeggioNote, ArpeggioRun, ArpeggioStart, ArpeggioStep};
+use super::commands;
 use super::filtered_instrument::FilteredInstrument;
 use super::sample_kind::SampleKind;
 use super::split::{LARGEST_DIGIT, Split};
@@ -12,9 +13,8 @@ const BEND_UNITS_PER_SEMITONE: f64 = 16.0;
 const LOWEST_BEND_IN_SEMITONES: f64 = -48.0;
 const VIBRATO_DEPTH_UNITS_PER_SEMITONE: f32 = 8.0;
 const VIBRATO_CYCLE_UNITS: f64 = 64.0;
-const ARPEGGIO_UP_AND_DOWN: u8 = 2;
 const UNHEARD_RATE_ERROR: f64 = 1.0 / 12.0;
-pub(super) const LOST: f64 = 1.0;
+pub(super) const MISFIT_OF_A_LOST_EFFECT: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Effect {
@@ -49,22 +49,21 @@ impl Effect {
 
     pub(super) fn note_commands(self, split: Split) -> [Option<String>; 2] {
         match self {
-            Self::Glide => [Some(glide(split)), None],
+            Self::Glide => [Some(commands::glide(split.nekomata_ticks_per_step())), None],
             Self::StartsArpeggio(start) => [
-                Some(format!("ARP{:02X}", start.arp)),
-                Some(format!(
-                    "ARC{ARPEGGIO_UP_AND_DOWN:X}{:X}",
-                    digit(split.nekomata_ticks(start.ticks_per_pitch as f64))
-                )),
+                Some(commands::arpeggio(start.arp)),
+                Some(commands::arpeggio_rate(digit(
+                    split.nekomata_ticks(start.ticks_per_pitch as f64),
+                ))),
             ],
             _ => [self.tie_command(split, 0), None],
         }
     }
 
-    pub(super) fn tie_command(self, split: Split, part: usize) -> Option<String> {
+    pub(super) fn tie_command(self, split: Split, share: usize) -> Option<String> {
         match self {
-            Self::Vibrato => (part == 0).then(|| vibrato(split)),
-            Self::Drop => drop(split, part),
+            Self::Vibrato => (share == 0).then(|| vibrato(split)),
+            Self::Drop => drop(split, share),
             Self::Plain
             | Self::Glide
             | Self::StartsArpeggio(_)
@@ -84,7 +83,7 @@ impl Effect {
         }
     }
 
-    pub(super) fn timing_error(self, split: Split) -> f64 {
+    fn rate_error(self, split: Split) -> f64 {
         match self {
             Self::Vibrato => heard_error(digit(vibrato_rate(split)), vibrato_rate(split)),
             _ => 0.0,
@@ -92,30 +91,26 @@ impl Effect {
     }
 }
 
-fn glide(split: Split) -> String {
-    format!("PSL{:02X}", split.nekomata_ticks_per_step())
-}
-
-fn semitones_fallen_before(split: Split, part: usize) -> f64 {
-    let left = 1.0 - split.progress_before(part);
+fn semitones_fallen_before(split: Split, share: usize) -> f64 {
+    let left = 1.0 - split.progress_before(share);
     (f64::from(SEMITONES_PER_OCTAVE) * left.log2()).max(LOWEST_BEND_IN_SEMITONES)
 }
 
-fn bend_in(split: Split, part: usize) -> i8 {
-    let units_per_semitone = BEND_UNITS_PER_SEMITONE / split.nekomata_ticks_per_part();
+fn bend_in(split: Split, share: usize) -> i8 {
+    let units_per_semitone = BEND_UNITS_PER_SEMITONE / split.nekomata_ticks_per_share();
     let mut fallen = 0.0;
     let mut bend = 0;
-    for part in 0..=part {
-        let wanted = (semitones_fallen_before(split, part + 1) - fallen) * units_per_semitone;
+    for share in 0..=share {
+        let wanted = (semitones_fallen_before(split, share + 1) - fallen) * units_per_semitone;
         bend = wanted.round().clamp(f64::from(i8::MIN), 0.0) as i8;
         fallen += f64::from(bend) / units_per_semitone;
     }
     bend
 }
 
-fn drop(split: Split, part: usize) -> Option<String> {
-    let bend = bend_in(split, part);
-    (bend != 0).then(|| format!("PBN{:02X}", bend as u8))
+fn drop(split: Split, share: usize) -> Option<String> {
+    let bend = bend_in(split, share);
+    (bend != 0).then(|| commands::bend(bend))
 }
 
 fn digit(value: f64) -> u8 {
@@ -140,14 +135,14 @@ fn vibrato(split: Split) -> String {
     let depth = digit(f64::from(
         VIBRATO_SEMITONES * VIBRATO_DEPTH_UNITS_PER_SEMITONE,
     ));
-    format!("PVB{rate:X}{depth:X}")
+    commands::vibrato(rate, depth)
 }
 
 pub(super) struct Plan {
     effects: Vec<Effect>,
     arpeggio_steps: BTreeMap<usize, ArpeggioStep>,
     pub(super) lost_arpeggios: Vec<usize>,
-    pub(super) timing_error: f64,
+    pub(super) misfit: f64,
 }
 
 impl Plan {
@@ -158,7 +153,7 @@ impl Plan {
                 .collect(),
             arpeggio_steps: BTreeMap::new(),
             lost_arpeggios: Vec::new(),
-            timing_error: 0.0,
+            misfit: 0.0,
         };
         let heard_runs = arpeggio::runs(project, phrase).into_iter().filter(|run| {
             !matches!(
@@ -169,8 +164,8 @@ impl Plan {
         for run in heard_runs {
             plan.add_arpeggio(phrase, split, &run);
         }
-        let errors = plan.effects.iter().map(|effect| effect.timing_error(split));
-        plan.timing_error = errors.fold(plan.timing_error, f64::max);
+        let errors = plan.effects.iter().map(|effect| effect.rate_error(split));
+        plan.misfit = errors.fold(plan.misfit, f64::max);
         plan
     }
 
@@ -185,10 +180,10 @@ impl Plan {
         }
         let Some(steps) = run.notes(phrase, split) else {
             self.lost_arpeggios.push(run.steps.start);
-            self.timing_error = self.timing_error.max(LOST);
+            self.misfit = self.misfit.max(MISFIT_OF_A_LOST_EFFECT);
             return;
         };
-        self.timing_error = self.timing_error.max(run.timing_error(&steps));
+        self.misfit = self.misfit.max(run.timing_error(&steps));
         for (index, step) in run.steps.clone().zip(steps) {
             self.effects[index] = Effect::ArpeggioNotes {
                 starts_run: step.starts_run,
@@ -201,8 +196,8 @@ impl Plan {
         self.effects.iter().copied()
     }
 
-    pub(super) fn arpeggio_note(&self, index: usize, part: usize) -> Option<ArpeggioNote> {
-        self.arpeggio_steps.get(&index)?.note_in(part)
+    pub(super) fn arpeggio_note(&self, index: usize, share: usize) -> Option<ArpeggioNote> {
+        self.arpeggio_steps.get(&index)?.note_in(share)
     }
 
     pub(super) fn writes_arpeggio_notes(&self) -> bool {

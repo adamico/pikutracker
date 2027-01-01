@@ -340,21 +340,21 @@ fn vibrato_bends_the_slice_and_the_note_after_it_goes_on_inside_the_slice() {
             .iter()
             .any(|command| command.starts_with("PVB"))
     );
-    let [None, None, Some(cued)] = cues(&written)[..] else {
+    let [None, None, Some(place)] = places_in_the_slice(&written)[..] else {
         panic!("{written:?}");
     };
-    assert!((cued - 2.0 / 3.0).abs() < 0.01, "{cued}");
+    assert!((place - 2.0 / 3.0).abs() < 0.01, "{place}");
 }
 
-fn cues(steps: &[NekomataStep]) -> Vec<Option<f64>> {
+fn places_in_the_slice(steps: &[NekomataStep]) -> Vec<Option<f64>> {
     steps
         .iter()
         .map(|step| {
-            let cue = step
+            let place = step
                 .commands
                 .iter()
                 .find_map(|command| command.strip_prefix("STA"))?;
-            Some(f64::from(u8::from_str_radix(cue, 16).unwrap()) / 255.0)
+            Some(f64::from(u8::from_str_radix(place, 16).unwrap()) / 255.0)
         })
         .collect()
 }
@@ -366,10 +366,10 @@ fn a_drop_to_another_pitch_goes_on_inside_the_slice_as_in_the_tracker() {
     let disk = exported(&playing(&[note(30, BASS, 5), drop], looped_pluck()));
 
     assert_eq!(tokens(&disk), ["F#4", "A4"]);
-    let [None, Some(cued)] = cues(&nekomata_steps(&disk))[..] else {
+    let [None, Some(place)] = places_in_the_slice(&nekomata_steps(&disk))[..] else {
         panic!("{:?}", nekomata_steps(&disk));
     };
-    assert!((cued - 0.5).abs() < 0.01, "{cued}");
+    assert!((place - 0.5).abs() < 0.01, "{place}");
     assert_eq!(slice_length(&disk), steps_long(2) + CROSSFADE_SAMPLES);
 }
 

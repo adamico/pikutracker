@@ -1,3 +1,4 @@
+use super::commands;
 use super::filtered_instrument::FilteredInstrument;
 use super::held_notes::HeldNotes;
 use super::sample_kind::SampleKind;
@@ -177,7 +178,7 @@ impl ArpeggioRun {
         if acts_at_its_start {
             step.notes.push(ArpeggioNote {
                 pitch: self.pitch_at(first_tick),
-                part: 0,
+                share: 0,
                 delay: 0,
             });
         }
@@ -190,19 +191,19 @@ impl ArpeggioRun {
                     .is_some_and(|before| self.pitch_at(before) != self.pitch_at(tick))
         });
         for ticks in changes {
-            let (part, delay) = match split.part_and_delay(ticks) {
+            let (share, delay) = match split.share_and_delay(ticks) {
                 (0, _) if acts_at_its_start => (1, 0),
                 place => place,
             };
-            let is_free = step.notes.last().is_none_or(|note| note.part < part);
-            if !is_free || part >= split.parts() {
+            let is_free = step.notes.last().is_none_or(|note| note.share < share);
+            if !is_free || share >= split.shares() {
                 return None;
             }
-            let error_in_ticks = (split.ticks_before(part, delay) - ticks as f64).abs();
+            let error_in_ticks = (split.ticks_before(share, delay) - ticks as f64).abs();
             step.largest_error_in_ticks = step.largest_error_in_ticks.max(error_in_ticks);
             step.notes.push(ArpeggioNote {
                 pitch: self.pitch_at(first_tick + ticks),
-                part,
+                share,
                 delay,
             });
         }
@@ -230,24 +231,24 @@ pub(super) struct ArpeggioStep {
 }
 
 impl ArpeggioStep {
-    pub(super) fn note_in(&self, part: usize) -> Option<ArpeggioNote> {
-        self.notes.iter().find(|note| note.part == part).copied()
+    pub(super) fn note_in(&self, share: usize) -> Option<ArpeggioNote> {
+        self.notes.iter().find(|note| note.share == share).copied()
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct ArpeggioNote {
     pub(super) pitch: u8,
-    part: usize,
+    share: usize,
     delay: u32,
 }
 
 impl ArpeggioNote {
     pub(super) fn ticks_into_its_step(self, split: Split) -> f64 {
-        split.ticks_before(self.part, self.delay)
+        split.ticks_before(self.share, self.delay)
     }
 
     pub(super) fn delay_command(self) -> Option<String> {
-        (self.delay > 0).then(|| format!("DEL{:02X}", self.delay))
+        (self.delay > 0).then(|| commands::delay(self.delay))
     }
 }

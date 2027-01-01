@@ -1,3 +1,5 @@
+use super::arpeggio::ArpeggioNote;
+use super::commands::{self, HOP_STOP};
 use super::effects::{Effect, Plan};
 use super::filtered_instrument::FilteredInstrument;
 use super::held_notes::{HeldNotes, Pass};
@@ -6,7 +8,7 @@ use super::levels::Levels;
 use super::lua::Lua;
 use super::played::first_instrument_heard;
 use super::prepared_project::PreparedProject;
-use super::slices::{Cue, FilledSlices};
+use super::slices::{FilledSlices, SlicePlace};
 use super::split::Split;
 use super::volume_change::VolumeChange;
 use crate::midi_import::MIDI_KEY_OF_PITCH_0;
@@ -18,7 +20,6 @@ const REST: &str = "-";
 const TIE: &str = "&";
 const COMMAND_COLUMNS: [&str; 3] = ["cmd", "cmd2", "cmd3"];
 const INSTRUMENT: &str = "instrument";
-const JOINED: &str = "PSL01";
 const NOTE_NAME_PADDING: char = '-';
 const OCTAVE_OF_MIDI_KEY_0: i32 = -1;
 
@@ -72,8 +73,8 @@ impl Sounding {
         })
     }
 
-    fn volume_in(self, levels: Levels<'_>, split: Split, part: usize) -> f64 {
-        let progress = split.mean_progress(part);
+    fn volume_in(self, levels: Levels<'_>, split: Split, share: usize) -> f64 {
+        let progress = split.mean_progress(share);
         let level = levels.volume(self.instrument, self.pitch, self.effect.speed_at(progress));
         self.volume.volume_at(progress) * level
     }
@@ -116,12 +117,10 @@ impl Ending {
             _ if index == last => HOP_STOP,
             _ => return None,
         };
-        Some(format!("{HOP}{to:02X}"))
+        Some(commands::hop(to))
     }
 }
 
-const HOP: &str = "HOP";
-pub(super) const HOP_STOP: usize = 0xFF;
 const HOP_COLUMN: usize = 2;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -164,7 +163,7 @@ impl NekomataStep {
         }
     }
 
-    fn share_a_named_volume(&mut self, other: &mut Self) {
+    fn both_name_a_volume(&mut self, other: &mut Self) {
         if self.note == TIE && other.note == TIE && self.volume == other.volume {
             let either_names_it = self.names_volume || other.names_volume;
             self.names_volume = either_names_it;
@@ -282,32 +281,30 @@ impl<'a> PassWriter<'a> {
         let previous = self.held.take();
         let Some(mut sounding) = self.sounding_at(index, previous) else {
             self.steps
-                .extend(std::iter::repeat_n(NekomataStep::rest(), split.parts()));
+                .extend(std::iter::repeat_n(NekomataStep::rest(), split.shares()));
             self.remember_loop_start(index, self.playing, false);
             return;
         };
         let playing_before = self.playing;
-        let place = self.place_in_slice(index);
+        let in_slice = self.step_in_slice(index);
         let is_struck = self.strikes(index, previous, sounding);
-        for part in 0..split.parts() {
-            let note = self.plan.arpeggio_note(index, part);
+        for share in 0..split.shares() {
+            let note = self.plan.arpeggio_note(index, share);
             sounding.pitch = note.map_or(sounding.pitch, |note| note.pitch);
-            let volume = sounding.volume_in(levels, split, part);
-            let places = note
+            let volume = sounding.volume_in(levels, split, share);
+            let is_struck = is_struck && share == 0;
+            let place = note
                 .map(|note| note.ticks_into_its_step(split))
-                .or((is_struck && part == 0).then_some(0.0))
-                .and_then(|ticks| Some(place.as_ref()?.after(ticks)));
-            if places.is_some_and(|place| place.is_misplaced) {
+                .or(is_struck.then_some(0.0))
+                .and_then(|ticks| Some(in_slice.as_ref()?.after(ticks)));
+            if place.is_some_and(|place| place.is_misplaced) {
                 self.out_of_time.insert(index);
             }
             let step = match note {
-                _ if is_struck && part == 0 => self.struck(sounding, volume, places),
-                Some(note) => {
-                    let command = places.map_or_else(|| Some(JOINED.to_owned()), Cue::command);
-                    NekomataStep::note(note.pitch, volume, [command, note.delay_command()])
-                }
+                _ if is_struck => self.struck(sounding, volume, place),
+                Some(note) => joined(note, volume, place),
                 None => {
-                    let command = sounding.effect.tie_command(split, part);
+                    let command = sounding.effect.tie_command(split, share);
                     NekomataStep::tie(volume, self.held_volume, command)
                 }
             };
@@ -325,13 +322,13 @@ impl<'a> PassWriter<'a> {
         }
     }
 
-    fn place_in_slice(&self, index: usize) -> Option<PlaceInSlice> {
+    fn step_in_slice(&self, index: usize) -> Option<StepInSlice> {
         let PhraseWriting {
             prepared, phrase, ..
         } = self.writing;
         let instrument_ticks = self.held_notes.instrument_ticks_before(index)?;
         let played = FilteredInstrument::heard_at(prepared.project, phrase, index)?;
-        Some(PlaceInSlice {
+        Some(StepInSlice {
             instrument_ticks,
             slices: prepared.slices.filled_for(played.undampened()),
         })
@@ -348,7 +345,12 @@ impl<'a> PassWriter<'a> {
             || !previous.is_some_and(|previous| sounding.holds(previous))
     }
 
-    fn struck(&mut self, sounding: Sounding, volume: f64, place: Option<Cue>) -> NekomataStep {
+    fn struck(
+        &mut self,
+        sounding: Sounding,
+        volume: f64,
+        place: Option<SlicePlace>,
+    ) -> NekomataStep {
         let PhraseWriting {
             prepared,
             phrase,
@@ -361,7 +363,7 @@ impl<'a> PassWriter<'a> {
         self.playing = named;
         self.instruments.insert(named);
         let [command, shape] = sounding.effect.note_commands(split);
-        let shape = shape.or_else(|| place.and_then(Cue::command));
+        let shape = shape.or_else(|| place.and_then(SlicePlace::command));
         NekomataStep {
             instrument: is_new.then_some(named),
             ..NekomataStep::note(sounding.pitch, volume, [command, shape])
@@ -369,15 +371,20 @@ impl<'a> PassWriter<'a> {
     }
 }
 
-struct PlaceInSlice {
+fn joined(note: ArpeggioNote, volume: f64, place: Option<SlicePlace>) -> NekomataStep {
+    let command = place.map_or_else(|| Some(commands::joined()), SlicePlace::command);
+    NekomataStep::note(note.pitch, volume, [command, note.delay_command()])
+}
+
+struct StepInSlice {
     instrument_ticks: u32,
     slices: FilledSlices,
 }
 
-impl PlaceInSlice {
-    fn after(&self, ticks_into_its_step: f64) -> Cue {
+impl StepInSlice {
+    fn after(&self, ticks_into_its_step: f64) -> SlicePlace {
         let ticks = f64::from(self.instrument_ticks) + ticks_into_its_step;
-        self.slices.cue_after(ticks)
+        self.slices.place_after(ticks)
     }
 }
 
@@ -410,7 +417,7 @@ impl<'a> PhraseWriting<'a> {
     }
 
     fn steps_written(self) -> usize {
-        self.length.div_ceil(self.split.parts())
+        self.length.div_ceil(self.split.shares())
     }
 
     fn both_passes(self, repeats: Range<usize>) -> BothPasses<'a> {
@@ -423,7 +430,7 @@ impl<'a> PhraseWriting<'a> {
         };
         let before_the_loop = self.split.nekomata_steps(repeats.start);
         let mut repeat = PassWriter::repeat_after(&first, loop_start).write(repeats);
-        first.steps[before_the_loop].share_a_named_volume(&mut repeat.steps[0]);
+        first.steps[before_the_loop].both_name_a_volume(&mut repeat.steps[0]);
         let differing = first.steps[before_the_loop..]
             .iter()
             .zip(&repeat.steps)

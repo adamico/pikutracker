@@ -88,7 +88,8 @@ impl PhraseCopy {
         let project = prepared.project;
         let phrase = project.phrase(self.phrase);
         let split = prepared.splits.of_phrase(self.phrase);
-        let steps_per_beat = tempo.steps_per_beat(u32::from(phrase.speed())) * split.parts() as f64;
+        let steps_per_beat =
+            tempo.steps_per_beat(u32::from(phrase.speed())) * split.shares() as f64;
         let (length, steps_per_beat, ending) = match self.cut {
             Some(Cut::ToNekomataSteps(length)) => {
                 let (length, ending) = Ending::of_cut_copy(split, length);

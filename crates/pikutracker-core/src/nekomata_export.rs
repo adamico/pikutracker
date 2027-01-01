@@ -1,4 +1,5 @@
 mod arpeggio;
+mod commands;
 mod effects;
 mod filtered_instrument;
 mod held_notes;

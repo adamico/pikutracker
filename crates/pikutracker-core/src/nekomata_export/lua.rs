@@ -82,7 +82,7 @@ fn write_value(out: &mut String, value: &Lua, depth: usize) {
 }
 
 fn write_table(out: &mut String, items: &[Lua], fields: &[(String, Lua)], depth: usize) {
-    let parts: Vec<String> = items
+    let texts: Vec<String> = items
         .iter()
         .map(|item| inline(item, depth + 1))
         .chain(
@@ -91,7 +91,7 @@ fn write_table(out: &mut String, items: &[Lua], fields: &[(String, Lua)], depth:
                 .map(|(key, value)| format!("{} = {}", key_text(key), inline(value, depth + 1))),
         )
         .collect();
-    if parts.is_empty() {
+    if texts.is_empty() {
         out.push_str("{}");
         return;
     }
@@ -99,7 +99,7 @@ fn write_table(out: &mut String, items: &[Lua], fields: &[(String, Lua)], depth:
         .iter()
         .chain(fields.iter().map(|(_, value)| value))
         .any(Lua::is_table);
-    let one_line = format!("{{ {} }}", parts.join(", "));
+    let one_line = format!("{{ {} }}", texts.join(", "));
     let fits = !one_line.contains('\n') && one_line.len() <= MAX_INLINE;
     if fits && !nested {
         out.push_str(&one_line);
@@ -107,9 +107,9 @@ fn write_table(out: &mut String, items: &[Lua], fields: &[(String, Lua)], depth:
     }
     let inner = INDENT.repeat(depth + 1);
     let lines = if fields.is_empty() {
-        packed_lines(parts, MAX_INLINE.saturating_sub(inner.len()))
+        packed_lines(texts, MAX_INLINE.saturating_sub(inner.len()))
     } else {
-        parts.into_iter().map(|part| format!("{part},")).collect()
+        texts.into_iter().map(|text| format!("{text},")).collect()
     };
     out.push_str("{\n");
     for line in lines {
@@ -121,12 +121,12 @@ fn write_table(out: &mut String, items: &[Lua], fields: &[(String, Lua)], depth:
     out.push('}');
 }
 
-fn packed_lines(parts: Vec<String>, width: usize) -> Vec<String> {
+fn packed_lines(texts: Vec<String>, width: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
-    for part in parts {
-        let item = format!("{part},");
+    for text in texts {
+        let item = format!("{text},");
         match lines.last_mut() {
-            Some(line) if !part.contains('\n') && line.len() + 1 + item.len() <= width => {
+            Some(line) if !text.contains('\n') && line.len() + 1 + item.len() <= width => {
                 line.push(' ');
                 line.push_str(&item);
             }

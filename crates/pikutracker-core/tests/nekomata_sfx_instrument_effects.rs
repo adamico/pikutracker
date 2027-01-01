@@ -19,7 +19,7 @@ use pikutracker_core::synth::SAMPLES_PER_TICK;
 
 const SAMPLE: &str = "sfx/song_inst9_sfx.wav";
 const BASS: u8 = 9;
-const LARGEST_CUE: f64 = 255.0;
+const LARGEST_PLACE: f64 = 255.0;
 const LARGEST_TIMING_ERROR_IN_TICKS: f64 = 0.25 + 1e-6;
 
 fn bass(pitch: u8, effect: u8) -> Step {
@@ -71,7 +71,7 @@ fn struck_notes(disk: &Disk) -> Vec<Struck> {
             Struck {
                 tick: step.tick + delay * step.ticks / NEKOMATA_TICKS_PER_STEP,
                 note: step.note.clone(),
-                instrument_tick: f64::from(argument(step, "STA").unwrap_or(0)) / LARGEST_CUE
+                instrument_tick: f64::from(argument(step, "STA").unwrap_or(0)) / LARGEST_PLACE
                     * slice_ticks,
             }
         })
@@ -80,7 +80,8 @@ fn struck_notes(disk: &Disk) -> Vec<Struck> {
 
 fn assert_struck(disk: &Disk, expected: &[(usize, u8, usize)], what: &str) {
     let struck = struck_notes(disk);
-    let largest_cue_error = slice_ticks(disk) / LARGEST_CUE / 2.0 + LARGEST_TIMING_ERROR_IN_TICKS;
+    let largest_place_error =
+        slice_ticks(disk) / LARGEST_PLACE / 2.0 + LARGEST_TIMING_ERROR_IN_TICKS;
     assert_eq!(struck.len(), expected.len(), "{what}: {struck:#?}");
     for (struck, &(tick, pitch, instrument_tick)) in struck.iter().zip(expected) {
         assert_eq!(struck.note, note_name(pitch), "{what}: {struck:?}");
@@ -89,7 +90,7 @@ fn assert_struck(disk: &Disk, expected: &[(usize, u8, usize)], what: &str) {
             "{what}: {struck:?} at {tick}"
         );
         assert!(
-            (struck.instrument_tick - instrument_tick as f64).abs() <= largest_cue_error,
+            (struck.instrument_tick - instrument_tick as f64).abs() <= largest_place_error,
             "{what}: {struck:?} at tick {instrument_tick} of the instrument"
         );
     }
@@ -360,7 +361,7 @@ fn an_arpeggio_out_of_reach_plays_its_own_pitches_and_is_a_loss() {
 }
 
 #[test]
-fn an_arpeggio_beside_a_note_too_long_for_its_cues_is_a_loss_at_each_of_its_steps() {
+fn an_arpeggio_beside_a_note_too_long_to_place_it_in_is_a_loss_at_each_of_its_steps() {
     let arpeggio = [24, 24, 31, 31].map(|pitch| bass(pitch, ARP_FAST));
     let beside_a_note_of = |speed: i32| {
         let mut project = playing(16, &arpeggio);

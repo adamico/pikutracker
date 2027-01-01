@@ -1,22 +1,23 @@
-use super::effects::{self, Effect, Plan};
+use super::commands::HOP_STOP;
+use super::effects::{Effect, MISFIT_OF_A_LOST_EFFECT, Plan};
 use super::held_notes::Pass;
 use super::played::played_entries;
-use super::steps::{self, HOP_STOP};
+use super::steps;
 use super::volume_change::VolumeChange;
 use crate::project::{Phrase, PhraseId, Project, Tune};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
 const NEKOMATA_TICKS_PER_NEKOMATA_STEP: u32 = 6;
-const MOST_PARTS: u8 = 8;
+const MOST_SHARES: u8 = 8;
 const UNSPLIT: u8 = 1;
-const LONGEST_GLIDE: usize = 0xFF;
+const LONGEST_GLIDE: u8 = 0xFF;
 pub(super) const LARGEST_DIGIT: u8 = 0xF;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Split {
     speed: u8,
-    parts: u8,
+    shares: u8,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -43,7 +44,7 @@ impl Split {
     fn of(project: &Project, phrase: &Phrase) -> Self {
         let unsplit = Self {
             speed: phrase.speed(),
-            parts: UNSPLIT,
+            shares: UNSPLIT,
         };
         let unsplit_plan = Plan::of(project, phrase, unsplit);
         let plays_arpeggio_notes =
@@ -53,20 +54,20 @@ impl Split {
         if !moves_within_a_step && !plays_arpeggio_notes {
             return unsplit;
         }
-        let few_parts = UNSPLIT..=MOST_PARTS.min(phrase.speed());
-        let many_parts = MOST_PARTS + 1..=if plays_arpeggio_notes {
-            most_parts_for_an_arpeggio(phrase, &unsplit_plan)
+        let few_shares = UNSPLIT..=MOST_SHARES.min(phrase.speed());
+        let many_shares = MOST_SHARES + 1..=if plays_arpeggio_notes {
+            most_shares_for_an_arpeggio(phrase, &unsplit_plan)
         } else {
-            MOST_PARTS
+            MOST_SHARES
         };
         let preferred: Vec<u8> = if moves_within_a_step {
-            few_parts.rev().chain(many_parts).collect()
+            few_shares.rev().chain(many_shares).collect()
         } else {
-            few_parts.chain(many_parts).collect()
+            few_shares.chain(many_shares).collect()
         };
         let mut candidates: Vec<(Self, (f64, bool))> = preferred
             .into_iter()
-            .map(|parts| Self { parts, ..unsplit })
+            .map(|shares| Self { shares, ..unsplit })
             .map(|split| (split, split.misfit(project, phrase, moves_within_a_step)))
             .collect();
         candidates
@@ -90,12 +91,12 @@ impl Split {
     fn misfit(self, project: &Project, phrase: &Phrase, moves_within_a_step: bool) -> (f64, bool) {
         let plan = Plan::of(project, phrase, self);
         let unmoved = if moves_within_a_step && !self.is_split() && self.speed > 1 {
-            effects::LOST
+            MISFIT_OF_A_LOST_EFFECT
         } else {
             0.0
         };
         (
-            plan.timing_error.max(unmoved),
+            plan.misfit.max(unmoved),
             moves_within_a_step && plan.writes_arpeggio_notes(),
         )
     }
@@ -105,7 +106,7 @@ impl Split {
         nekomata_ticks.fract() == 0.0 && (1.0..=f64::from(LARGEST_DIGIT)).contains(&nekomata_ticks)
     }
 
-    pub(super) fn part_and_delay(self, ticks: usize) -> (usize, u32) {
+    pub(super) fn share_and_delay(self, ticks: usize) -> (usize, u32) {
         let nekomata_ticks = self.nekomata_ticks(ticks as f64).round() as u32;
         (
             (nekomata_ticks / NEKOMATA_TICKS_PER_NEKOMATA_STEP) as usize,
@@ -113,33 +114,33 @@ impl Split {
         )
     }
 
-    pub(super) fn ticks_before(self, part: usize, delay: u32) -> f64 {
-        let nekomata_ticks = part as u32 * NEKOMATA_TICKS_PER_NEKOMATA_STEP + delay;
+    pub(super) fn ticks_before(self, share: usize, delay: u32) -> f64 {
+        let nekomata_ticks = share as u32 * NEKOMATA_TICKS_PER_NEKOMATA_STEP + delay;
         f64::from(nekomata_ticks) * f64::from(self.speed)
             / f64::from(self.nekomata_ticks_per_step())
     }
 
     pub(super) const fn is_split(self) -> bool {
-        self.parts > UNSPLIT
+        self.shares > UNSPLIT
     }
 
-    pub(super) fn parts(self) -> usize {
-        usize::from(self.parts)
+    pub(super) fn shares(self) -> usize {
+        usize::from(self.shares)
     }
 
     pub(super) fn nekomata_steps(self, steps: usize) -> usize {
-        steps * self.parts()
+        steps * self.shares()
     }
 
     pub(super) fn whole_nekomata_steps(self, ticks: u32) -> usize {
-        (ticks * u32::from(self.parts) / u32::from(self.speed)) as usize
+        (ticks * u32::from(self.shares) / u32::from(self.speed)) as usize
     }
 
     pub(super) fn nekomata_ticks_per_step(self) -> u32 {
-        NEKOMATA_TICKS_PER_NEKOMATA_STEP * u32::from(self.parts)
+        NEKOMATA_TICKS_PER_NEKOMATA_STEP * u32::from(self.shares)
     }
 
-    pub(super) fn nekomata_ticks_per_part(self) -> f64 {
+    pub(super) fn nekomata_ticks_per_share(self) -> f64 {
         f64::from(NEKOMATA_TICKS_PER_NEKOMATA_STEP)
     }
 
@@ -147,30 +148,26 @@ impl Split {
         f64::from(self.nekomata_ticks_per_step()) * ticks / f64::from(self.speed)
     }
 
-    pub(super) fn progress_before(self, part: usize) -> f64 {
+    pub(super) fn progress_before(self, share: usize) -> f64 {
         let speed = f64::from(self.speed);
-        let middle_of_the_tick = part as f64 / f64::from(self.parts) - 0.5 / speed;
+        let middle_of_the_tick = share as f64 / f64::from(self.shares) - 0.5 / speed;
         middle_of_the_tick.clamp(0.0, (speed - 1.0) / speed)
     }
 
-    pub(super) fn mean_progress(self, part: usize) -> f64 {
-        let middle = (part as f64 + 0.5) / f64::from(self.parts);
+    pub(super) fn mean_progress(self, share: usize) -> f64 {
+        let middle = (share as f64 + 0.5) / f64::from(self.shares);
         let half_a_tick = 0.5 / f64::from(self.speed);
         middle - half_a_tick
     }
 }
 
-fn most_parts_for_an_arpeggio(phrase: &Phrase, plan: &Plan) -> u8 {
-    let slides = plan
-        .effects()
-        .enumerate()
-        .any(|(index, effect)| effect == Effect::Glide && !phrase.step(index).is_silent());
-    let for_a_slide = if slides {
-        LONGEST_GLIDE / NEKOMATA_TICKS_PER_NEKOMATA_STEP as usize
+fn most_shares_for_an_arpeggio(phrase: &Phrase, plan: &Plan) -> u8 {
+    let for_a_glide = if plan.effects().any(|effect| effect == Effect::Glide) {
+        LONGEST_GLIDE / NEKOMATA_TICKS_PER_NEKOMATA_STEP as u8
     } else {
-        usize::MAX
+        u8::MAX
     };
-    for_a_slide.min(usize::from(phrase.speed())) as u8
+    for_a_glide.min(phrase.speed())
 }
 
 fn volume_changes(phrase: &Phrase) -> bool {

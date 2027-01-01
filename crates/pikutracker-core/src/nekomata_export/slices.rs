@@ -1,3 +1,4 @@
+use super::commands;
 use super::filtered_instrument::FilteredInstrument;
 use super::held_notes::{HeldNote, HeldNotes, Pass};
 use super::played::played_entries;
@@ -11,18 +12,18 @@ pub(super) const SLICES: u8 = 88;
 const SLICE_OF_PITCH_0: i16 = 24;
 const SLICED_PITCHES: RangeInclusive<i16> =
     -SLICE_OF_PITCH_0..=SLICES as i16 - 1 - SLICE_OF_PITCH_0;
-const LAST_CUE: f64 = 255.0;
-const UNHEARD_CUE_ERROR_IN_TICKS: f64 = 1.0;
+const LAST_PLACE: f64 = 255.0;
+const UNHEARD_PLACE_ERROR_IN_TICKS: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Cue {
-    place: u8,
+pub(super) struct SlicePlace {
+    byte: u8,
     pub(super) is_misplaced: bool,
 }
 
-impl Cue {
+impl SlicePlace {
     pub(super) fn command(self) -> Option<String> {
-        (self.place > 0).then(|| format!("STA{:02X}", self.place))
+        (self.byte > 0).then(|| commands::start_inside_the_sample(self.byte))
     }
 }
 
@@ -45,14 +46,14 @@ impl FilledSlices {
         self.longest_ticks as usize * SAMPLES_PER_TICK as usize + CROSSFADE_LENGTH
     }
 
-    pub(super) fn cue_after(&self, ticks: f64) -> Cue {
+    pub(super) fn place_after(&self, ticks: f64) -> SlicePlace {
         let slice_ticks = self.samples_per_slice() as f64 / f64::from(SAMPLES_PER_TICK);
         let ticks = ticks.min(slice_ticks);
-        let place = (ticks / slice_ticks * LAST_CUE).round() as u8;
-        let error_in_ticks = (f64::from(place) / LAST_CUE * slice_ticks - ticks).abs();
-        Cue {
-            place,
-            is_misplaced: error_in_ticks > UNHEARD_CUE_ERROR_IN_TICKS,
+        let byte = (ticks / slice_ticks * LAST_PLACE).round() as u8;
+        let error_in_ticks = (f64::from(byte) / LAST_PLACE * slice_ticks - ticks).abs();
+        SlicePlace {
+            byte,
+            is_misplaced: error_in_ticks > UNHEARD_PLACE_ERROR_IN_TICKS,
         }
     }
 
