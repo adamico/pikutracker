@@ -1,23 +1,20 @@
-use super::instruments::is_custom;
-use crate::project::{ARPEGGIO_GROUP, Phrase, SEMITONES_PER_OCTAVE, Step, arpeggio_group_start};
+use super::arpeggio::{self, ArpeggioNote, ArpeggioRun, ArpeggioStart, ArpeggioStep};
+use super::commands;
+use super::filtered_instrument::FilteredInstrument;
+use super::sample_kind::SampleKind;
+use super::split::{LARGEST_DIGIT, Split};
+use crate::project::{Phrase, Project, SEMITONES_PER_OCTAVE};
 use crate::synth::{
     FX_DROP, FX_SLIDE, FX_VIBRATO, VIBRATO_SEMITONES, VIBRATO_STEPS, VIBRATO_TICKS_PER_STEP,
-    arpeggio_ticks_per_pitch,
 };
+use std::collections::BTreeMap;
 
-const TICKS_PER_NEKOMATA_STEP: u8 = 6;
-const LARGEST_DIGIT: u8 = 0xF;
-const BEND_UNITS_PER_SEMITONE: i32 = 16;
+const BEND_UNITS_PER_SEMITONE: f64 = 16.0;
+const LOWEST_BEND_IN_SEMITONES: f64 = -48.0;
 const VIBRATO_DEPTH_UNITS_PER_SEMITONE: f32 = 8.0;
 const VIBRATO_CYCLE_UNITS: f64 = 64.0;
-const ARPEGGIO_UP_AND_DOWN: u8 = 2;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct ArpeggioStart {
-    pub(super) pitch: u8,
-    arp: u8,
-    arc: u8,
-}
+const UNHEARD_RATE_ERROR: f64 = 1.0 / 12.0;
+pub(super) const MISFIT_OF_A_LOST_EFFECT: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Effect {
@@ -27,6 +24,7 @@ pub(super) enum Effect {
     Drop,
     StartsArpeggio(ArpeggioStart),
     ArpeggioGoesOn,
+    ArpeggioNotes { starts_run: bool },
 }
 
 impl Effect {
@@ -35,188 +33,200 @@ impl Effect {
             Self::Vibrato => matches!(next, Self::Vibrato),
             Self::Drop => false,
             Self::StartsArpeggio(_) | Self::ArpeggioGoesOn => matches!(next, Self::ArpeggioGoesOn),
-            Self::Plain | Self::Glide => !matches!(next, Self::StartsArpeggio(_)),
+            Self::ArpeggioNotes { .. } => matches!(next, Self::ArpeggioNotes { starts_run: false }),
+            Self::Plain | Self::Glide => {
+                !matches!(next, Self::StartsArpeggio(_) | Self::ArpeggioNotes { .. })
+            }
         }
     }
 
-    pub(super) fn note_commands(self, speed: u8) -> [Option<String>; 2] {
+    pub(super) const fn goes_on_with_an_arpeggio(self) -> bool {
+        matches!(
+            self,
+            Self::ArpeggioGoesOn | Self::ArpeggioNotes { starts_run: false }
+        )
+    }
+
+    pub(super) fn note_commands(self, split: Split) -> [Option<String>; 2] {
         match self {
-            Self::Glide => [Some(glide()), None],
+            Self::Glide => [Some(commands::glide(split.nekomata_ticks_per_step())), None],
             Self::StartsArpeggio(start) => [
-                Some(format!("ARP{:02X}", start.arp)),
-                Some(format!("ARC{:02X}", start.arc)),
+                Some(commands::arpeggio(start.arp)),
+                Some(commands::arpeggio_rate(digit(
+                    split.nekomata_ticks(start.ticks_per_pitch as f64),
+                ))),
             ],
-            _ => [self.tie_command(speed), None],
+            _ => [self.tie_command(split, 0), None],
         }
     }
 
-    pub(super) fn tie_command(self, speed: u8) -> Option<String> {
+    pub(super) fn tie_command(self, split: Split, share: usize) -> Option<String> {
         match self {
-            Self::Vibrato => Some(vibrato(speed)),
-            Self::Drop => Some(drop()),
-            Self::Plain | Self::Glide | Self::StartsArpeggio(_) | Self::ArpeggioGoesOn => None,
+            Self::Vibrato => (share == 0).then(|| vibrato(split)),
+            Self::Drop => drop(split, share),
+            Self::Plain
+            | Self::Glide
+            | Self::StartsArpeggio(_)
+            | Self::ArpeggioGoesOn
+            | Self::ArpeggioNotes { .. } => None,
+        }
+    }
+
+    pub(super) const fn changes_across_its_step(self) -> bool {
+        matches!(self, Self::Drop)
+    }
+
+    pub(super) fn speed_at(self, progress: f64) -> f64 {
+        match self {
+            Self::Drop => 1.0 - progress,
+            _ => 1.0,
+        }
+    }
+
+    fn rate_error(self, split: Split) -> f64 {
+        match self {
+            Self::Vibrato => heard_error(digit(vibrato_rate(split)), vibrato_rate(split)),
+            _ => 0.0,
         }
     }
 }
 
-fn glide() -> String {
-    format!("PSL{TICKS_PER_NEKOMATA_STEP:02X}")
+fn semitones_fallen_before(split: Split, share: usize) -> f64 {
+    let left = 1.0 - split.progress_before(share);
+    (f64::from(SEMITONES_PER_OCTAVE) * left.log2()).max(LOWEST_BEND_IN_SEMITONES)
 }
 
-fn drop() -> String {
-    let ticks_to_halfway = i32::from(TICKS_PER_NEKOMATA_STEP / 2);
-    let bend = -SEMITONES_PER_OCTAVE * BEND_UNITS_PER_SEMITONE / ticks_to_halfway;
-    format!("PBN{:02X}", bend as i8 as u8)
+fn bend_in(split: Split, share: usize) -> i8 {
+    let units_per_semitone = BEND_UNITS_PER_SEMITONE / split.nekomata_ticks_per_share();
+    let mut fallen = 0.0;
+    let mut bend = 0;
+    for share in 0..=share {
+        let wanted = (semitones_fallen_before(split, share + 1) - fallen) * units_per_semitone;
+        bend = wanted.round().clamp(f64::from(i8::MIN), 0.0) as i8;
+        fallen += f64::from(bend) / units_per_semitone;
+    }
+    bend
+}
+
+fn drop(split: Split, share: usize) -> Option<String> {
+    let bend = bend_in(split, share);
+    (bend != 0).then(|| commands::bend(bend))
 }
 
 fn digit(value: f64) -> u8 {
     value.round().clamp(1.0, f64::from(LARGEST_DIGIT)) as u8
 }
 
-fn vibrato(speed: u8) -> String {
-    let cycle_ticks = VIBRATO_STEPS * VIBRATO_TICKS_PER_STEP;
-    let cycle_steps = cycle_ticks / f64::from(speed);
-    let rate = digit(VIBRATO_CYCLE_UNITS / (cycle_steps * f64::from(TICKS_PER_NEKOMATA_STEP)));
+fn heard_error(written: impl Into<f64>, wanted: f64) -> f64 {
+    let error = (written.into() / wanted - 1.0).abs();
+    if error > UNHEARD_RATE_ERROR {
+        error
+    } else {
+        0.0
+    }
+}
+
+fn vibrato_rate(split: Split) -> f64 {
+    VIBRATO_CYCLE_UNITS / split.nekomata_ticks(VIBRATO_STEPS * VIBRATO_TICKS_PER_STEP)
+}
+
+fn vibrato(split: Split) -> String {
+    let rate = digit(vibrato_rate(split));
     let depth = digit(f64::from(
         VIBRATO_SEMITONES * VIBRATO_DEPTH_UNITS_PER_SEMITONE,
     ));
-    format!("PVB{rate:X}{depth:X}")
+    commands::vibrato(rate, depth)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct ArpeggioKey {
-    effect: u8,
-    instrument: u8,
-    cycle: [u8; ARPEGGIO_GROUP],
-}
-
-fn arpeggio_key(phrase: &Phrase, index: usize) -> Option<ArpeggioKey> {
-    let step = phrase.step(index);
-    let group = arpeggio_group_start(index);
-    step.plays_arpeggio().then(|| ArpeggioKey {
-        effect: step.effect(),
-        instrument: step.instrument(),
-        cycle: std::array::from_fn(|offset| phrase.step(group + offset).pitch()),
-    })
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Verdict {
-    Fits,
-    Holds,
-    Lost,
-}
-
-fn arpeggio_start(phrase: &Phrase, index: usize, key: ArpeggioKey) -> Option<ArpeggioStart> {
-    let speed = usize::from(phrase.speed().max(1));
-    let ticks_per_pitch = arpeggio_ticks_per_pitch(key.effect, i32::from(phrase.speed()).max(1));
-    let phase = index * speed / ticks_per_pitch;
-    let heard: [u8; ARPEGGIO_GROUP] =
-        std::array::from_fn(|offset| key.cycle[(phase + offset) % ARPEGGIO_GROUP]);
-    let [base, up, top, back] = heard;
-    let above = |pitch: u8| {
-        pitch
-            .checked_sub(base)
-            .filter(|&interval| interval <= LARGEST_DIGIT)
-    };
-    if back != heard[1] {
-        return None;
-    }
-    let (up, top) = (above(up)?, above(top)?);
-    let ticks = (usize::from(TICKS_PER_NEKOMATA_STEP) * ticks_per_pitch) as f64 / speed as f64;
-    Some(ArpeggioStart {
-        pitch: base,
-        arp: (up << 4) | top,
-        arc: (ARPEGGIO_UP_AND_DOWN << 4) | digit(ticks),
-    })
-}
-
-fn verdict(start: Option<ArpeggioStart>, key: ArpeggioKey) -> Verdict {
-    if key.cycle.iter().all(|&pitch| pitch == key.cycle[0]) {
-        Verdict::Holds
-    } else if start.is_some() {
-        Verdict::Fits
-    } else {
-        Verdict::Lost
-    }
-}
-
-struct Planned {
+pub(super) struct Plan {
     effects: Vec<Effect>,
-    lost_arpeggios: Vec<usize>,
+    arpeggio_steps: BTreeMap<usize, ArpeggioStep>,
+    pub(super) lost_arpeggios: Vec<usize>,
+    pub(super) misfit: f64,
 }
 
-fn plan(phrase: &Phrase, length: usize) -> Planned {
-    let mut effects = Vec::with_capacity(length);
-    let mut lost_arpeggios = Vec::new();
-    let mut run: Option<(ArpeggioKey, Verdict)> = None;
-    for index in 0..length {
-        let step = phrase.step(index);
-        let key = arpeggio_key(phrase, index);
-        let effect = match key {
-            Some(key) => match run.filter(|&(running, _)| running == key) {
-                Some((_, Verdict::Fits)) => Effect::ArpeggioGoesOn,
-                Some(_) => Effect::Plain,
-                None => {
-                    let start = arpeggio_start(phrase, index, key);
-                    let verdict = verdict(start, key);
-                    run = Some((key, verdict));
-                    match (verdict, start) {
-                        (Verdict::Fits, Some(start)) => Effect::StartsArpeggio(start),
-                        (Verdict::Lost, _) => {
-                            lost_arpeggios.push(index);
-                            Effect::Plain
-                        }
-                        _ => Effect::Plain,
-                    }
-                }
-            },
-            None => single_step_effect(step),
+impl Plan {
+    pub(super) fn of(project: &Project, phrase: &Phrase, split: Split) -> Self {
+        let mut plan = Self {
+            effects: (0..phrase.length())
+                .map(|index| single_step_effect(project, phrase, index))
+                .collect(),
+            arpeggio_steps: BTreeMap::new(),
+            lost_arpeggios: Vec::new(),
+            misfit: 0.0,
         };
-        if key.is_none() {
-            run = None;
+        let heard_runs = arpeggio::runs(project, phrase).into_iter().filter(|run| {
+            !matches!(
+                kind_at(project, phrase, run.steps.start),
+                Some(SampleKind::NoizNoise)
+            )
+        });
+        for run in heard_runs {
+            plan.add_arpeggio(phrase, split, &run);
         }
-        effects.push(effect);
+        let errors = plan.effects.iter().map(|effect| effect.rate_error(split));
+        plan.misfit = errors.fold(plan.misfit, f64::max);
+        plan
     }
-    Planned {
-        effects,
-        lost_arpeggios,
+
+    fn add_arpeggio(&mut self, phrase: &Phrase, split: Split, run: &ArpeggioRun) {
+        if run.holds_one_pitch() {
+            return;
+        }
+        if let Some(start) = run.one_arp(split) {
+            self.effects[run.steps.clone()].fill(Effect::ArpeggioGoesOn);
+            self.effects[run.steps.start] = Effect::StartsArpeggio(start);
+            return;
+        }
+        let Some(steps) = run.notes(phrase, split) else {
+            self.lost_arpeggios.push(run.steps.start);
+            self.misfit = self.misfit.max(MISFIT_OF_A_LOST_EFFECT);
+            return;
+        };
+        self.misfit = self.misfit.max(run.timing_error(&steps));
+        for (index, step) in run.steps.clone().zip(steps) {
+            self.effects[index] = Effect::ArpeggioNotes {
+                starts_run: step.starts_run,
+            };
+            self.arpeggio_steps.insert(index, step);
+        }
+    }
+
+    pub(super) fn effects(&self) -> impl Iterator<Item = Effect> + '_ {
+        self.effects.iter().copied()
+    }
+
+    pub(super) fn arpeggio_note(&self, index: usize, share: usize) -> Option<ArpeggioNote> {
+        self.arpeggio_steps.get(&index)?.note_in(share)
+    }
+
+    pub(super) fn writes_arpeggio_notes(&self) -> bool {
+        !self.arpeggio_steps.is_empty()
+    }
+
+    pub(super) fn effect(&self, index: usize) -> Effect {
+        self.effects[index]
     }
 }
 
-fn single_step_effect(step: Step) -> Effect {
-    match step.effect() {
+fn kind_at<'a>(project: &'a Project, phrase: &Phrase, index: usize) -> Option<SampleKind<'a>> {
+    FilteredInstrument::heard_at(project, phrase, index)?.sample_kind(project)
+}
+
+fn single_step_effect(project: &Project, phrase: &Phrase, index: usize) -> Effect {
+    let Some(kind) = kind_at(project, phrase, index) else {
+        return Effect::Plain;
+    };
+    let is_custom = matches!(
+        kind,
+        SampleKind::DrawnWave(_) | SampleKind::SfxInstrument(_)
+    );
+    match phrase.step(index).effect() {
+        _ if matches!(kind, SampleKind::NoizNoise) => Effect::Plain,
+        FX_SLIDE if kind.is_sliced() => Effect::Plain,
         FX_SLIDE => Effect::Glide,
         FX_VIBRATO => Effect::Vibrato,
-        FX_DROP if !is_custom(step.instrument()) => Effect::Drop,
+        FX_DROP if !is_custom => Effect::Drop,
         _ => Effect::Plain,
     }
-}
-
-pub(super) fn effects(phrase: &Phrase, length: usize) -> Vec<Effect> {
-    plan(phrase, length).effects
-}
-
-pub(super) fn lost_arpeggios(phrase: &Phrase) -> Vec<usize> {
-    plan(phrase, phrase.length()).lost_arpeggios
-}
-
-pub(super) fn arpeggio_lost_on_repeats(phrase: &Phrase) -> Option<usize> {
-    let repeats = phrase.phrase_loop()?;
-    let effects = plan(phrase, repeats.end).effects;
-    let carried_over = effects[repeats.clone()]
-        .iter()
-        .all(|&effect| effect == Effect::ArpeggioGoesOn);
-    let key = arpeggio_key(phrase, repeats.start)?;
-    let in_phase = carried_over && repeats_in_phase(phrase, key, repeats.len());
-    (effects[repeats.start] == Effect::ArpeggioGoesOn && !in_phase).then_some(repeats.start)
-}
-
-fn repeats_in_phase(phrase: &Phrase, key: ArpeggioKey, loop_steps: usize) -> bool {
-    let speed = usize::from(phrase.speed().max(1));
-    let ticks_per_pitch = arpeggio_ticks_per_pitch(key.effect, i32::from(phrase.speed()).max(1));
-    let nekomata_ticks_per_pitch = usize::from(TICKS_PER_NEKOMATA_STEP) * ticks_per_pitch;
-    let exact_rate = nekomata_ticks_per_pitch.is_multiple_of(speed)
-        && nekomata_ticks_per_pitch / speed <= usize::from(LARGEST_DIGIT);
-    exact_rate && (loop_steps * speed).is_multiple_of(ARPEGGIO_GROUP * ticks_per_pitch)
 }

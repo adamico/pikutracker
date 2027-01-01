@@ -204,8 +204,20 @@ The Lua data for the nekomata game engine that a nekomata game plays, under `son
 _Avoid_: Song (that is the whole arrangement), song file
 
 **Nekomata step**:
-One step of a nekomata phrase. Each Step of ours becomes one nekomata step, written at the steps per beat its Speed needs, so a nekomata step lasts as long as the Step it stands for. nekomata counts 6 of its own ticks in every nekomata step, whatever the tempo, where a Step lasts Speed Ticks.
+One step of a nekomata phrase. Each Step of ours becomes one nekomata step, written at the steps per beat its Speed needs, so it lasts as long as the Step. In a split Phrase, each Step becomes several nekomata steps that share its length. nekomata counts 6 of its own ticks in every nekomata step, whatever the tempo, where a Step lasts Speed Ticks.
 _Avoid_: Step (that is ours), row
+
+**Sliced sample**:
+A sample that Nekomata Export writes for an SFX Instrument, or for noise with NOIZ, cut into 88 slices of equal length, one per semitone from nekomata's C0, so pitch 0 is slice 24. The note picks the slice, which plays once at its own speed. The slices from the lowest to the highest pitch played are filled and the others are silent.
+_Avoid_: Multisample, drum kit
+
+**Split Phrase**:
+A Phrase that Nekomata Export writes with several nekomata steps per Step, the same number for every Step, because it holds a fade, a slide to another volume, a drop on a Built-in Instrument, or an arpeggio that one `ARP` can't play exactly, such as any on an SFX Instrument. It lasts as long as before, but its step numbers differ from the tracker's.
+_Avoid_: Subdivided Phrase, fine Phrase
+
+**Filtered Instrument**:
+An Instrument together with the filters of the Phrase playing it, counting only those that change its sound. Nekomata Export writes one instrument file for each, named after both, such as `song_saw_buzz`. An SFX Instrument's name also has `_sfx`, and a Custom Instrument's own DAMPEN counts like the Phrase's. REVERB is never part of it.
+_Avoid_: Variant, patch
 
 **Tune list**:
 The file written with a Nekomata song that gives each Tune's name and its first row, for a game to start it by.
@@ -246,7 +258,7 @@ The Export of each Tune and each Loose Phrase into its own audio file, sounding 
 _Avoid_: Render, bounce, Ogg Export
 
 **Loss**:
-Something a Picotron Export, a C64 Export or a Nekomata Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. A Nekomata Export carries over Custom Instruments and every filter but REVERB. Its Losses are: a Phrase's REVERB; a slide into a note on an SFX Instrument; a Tune listed under a suffixed name because its Tune name is taken; and a looping Loose Phrase that replays its lead-in on every repeat. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
+Something a Picotron Export, a C64 Export or a Nekomata Export could not carry over: a Custom Instrument it cannot rebuild, written as a triangle placeholder named after it; the parts of an SFX Instrument its rebuild leaves out, such as vibrato or NOIZ; or a Phrase's filters, dropped. A Nekomata Export carries over Custom Instruments and every filter but REVERB. Its Losses are: the REVERB of a Custom Instrument, or of a Phrase where it is heard; a note on a sliced sample transposed past its slices; a slide to another pitch on an SFX Instrument; a slide to another volume that starts the repeats of a Loose Phrase; a note that starts inside a slice too long to place it in time; a Tune listed under a suffixed name because its Tune name is taken; an arpeggio above Speed 28 whose Phrase loop is out of `HOP`'s reach, or above Speed 168 beside a slide; and a looping Loose Phrase that replays its lead-in on every repeat. Each is one warning in the Log that jumps to where it is; it does not stop the Export. Unlike a refusal, which writes nothing.
 _Avoid_: Error, failure (those stop an Export)
 
 **Target Cart**:

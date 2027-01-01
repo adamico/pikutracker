@@ -2,15 +2,13 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
+use nekomata_support::projects::{SONG, VIBRATO};
 use nekomata_support::{
     Disk, GAME, PICO8_TICKS_PER_SECOND, exported, in_game, nekomata_export_into, opened,
 };
 use picotron_support::{note, project_playing};
 use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, Step};
 use support::status_line;
-
-const SONG: &str = "songs/song.lua";
-const VIBRATO: u8 = 2;
 
 fn phrase_of_length(project: &mut Project, id: u8, length: i32) {
     let phrase = project.phrase_mut(PhraseId::new(id));

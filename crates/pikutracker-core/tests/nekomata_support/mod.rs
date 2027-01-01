@@ -2,9 +2,12 @@
 
 pub mod instrument;
 pub mod plain_data;
+pub mod projects;
+pub mod slices;
 pub mod song;
 
 use crate::support::pane_text;
+use crate::support::wav::{self, Recording};
 use instrument::{NekomataInstrument, read_instrument};
 use pikutracker_core::app::{
     Action, App, Direction, DirectoryEntry, FileRequest, FileResponse, layout,
@@ -97,6 +100,43 @@ impl Disk {
     pub fn instrument(&self, path: &Path) -> NekomataInstrument {
         read_instrument(self.written_file(path))
             .unwrap_or_else(|problem| panic!("{}: {problem}", path.display()))
+    }
+
+    pub fn sample(&self, path: &Path) -> Recording {
+        wav::read(self.written_bytes(path))
+            .unwrap_or_else(|problem| panic!("{}: {problem}", path.display()))
+    }
+
+    pub fn written_in(&self, folder: &str) -> Vec<String> {
+        let folder = in_game(folder);
+        self.written
+            .iter()
+            .filter_map(|path| path.strip_prefix(&folder).ok())
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    pub fn save_game_to(&self, folder: &Path) -> std::io::Result<()> {
+        let game = in_folder(GAME);
+        let texts = self
+            .files
+            .iter()
+            .map(|(path, text)| (path, text.as_bytes()));
+        let binaries = self
+            .bytes
+            .iter()
+            .map(|(path, bytes)| (path, bytes.as_slice()));
+        for (path, contents) in texts.chain(binaries) {
+            let Ok(inside) = path.strip_prefix(&game) else {
+                continue;
+            };
+            let saved = folder.join(inside);
+            if let Some(parent) = saved.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(saved, contents)?;
+        }
+        Ok(())
     }
 
     pub fn serve(&mut self, app: &mut App) {

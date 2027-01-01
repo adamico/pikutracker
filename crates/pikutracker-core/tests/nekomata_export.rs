@@ -2,6 +2,7 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
+use nekomata_support::projects::SONG;
 use nekomata_support::song::{NekomataEntry, REST, TIE};
 use nekomata_support::{
     Disk, GAME, PICO8_TICKS_PER_SECOND, USE_THIS_FOLDER, exported, in_game, log_items,
@@ -14,7 +15,6 @@ use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, Step};
 use std::collections::BTreeMap;
 use support::status_line;
 
-const SONG: &str = "songs/song.lua";
 const TUNES: &str = "song_tunes.lua";
 
 fn one_note_project() -> Project {
@@ -240,37 +240,6 @@ fn all_4_tracks_are_written_whatever_is_muted_or_soloed() {
 }
 
 #[test]
-fn each_built_in_instrument_used_is_written_as_an_instrument_file_on_a_synth_model() {
-    let project = project_playing(
-        &[(0, &[note(12, 1, 5), note(12, 6, 5)])],
-        &[[Some(0), None, None, None]],
-    );
-
-    let disk = exported(&project);
-
-    let song = disk.song(&in_game(SONG));
-    assert_eq!(
-        song.instruments,
-        BTreeMap::from([
-            ("noise".to_owned(), "song_noise".to_owned()),
-            ("tilted_saw".to_owned(), "song_tilted_saw".to_owned()),
-        ])
-    );
-    for file in [
-        "instruments/song_noise.lua",
-        "instruments/song_tilted_saw.lua",
-    ] {
-        assert_eq!(disk.instrument(&in_game(file)).models.len(), 1);
-    }
-    let written_instruments = disk
-        .written()
-        .iter()
-        .filter(|path| path.starts_with(in_game("instruments")))
-        .count();
-    assert_eq!(written_instruments, 2);
-}
-
-#[test]
 fn an_instrument_file_that_exists_is_left_untouched() {
     let tuned = "return { model = synth.FM2 }";
     let mut disk = Disk::nekomata_project().with(&in_game("instruments/song_saw.lua"), tuned);
@@ -376,20 +345,8 @@ fn a_repeat_after_a_rest_or_on_another_instrument_is_struck_again() {
 }
 
 #[test]
-fn a_slide_to_volume_0_after_a_sounding_step_glides_at_the_previous_volume() {
-    let project = one_phrase_project(&[note(12, 2, 5), slide(19, 2, 0)]);
-
-    let song = exported(&project).song(&in_game(SONG));
-
-    let step = &song.phrase_at(0, 0).unwrap().steps[1];
-    assert_eq!(step.note, "G3");
-    assert_eq!(step.commands, ["PSL06"]);
-    assert_eq!(song.played_steps(0, 0)[1].volume, 5.0 / 7.0);
-}
-
-#[test]
 fn a_slide_to_volume_0_after_a_silent_step_stays_a_rest() {
-    let project = one_phrase_project(&[
+    let mut project = one_phrase_project(&[
         note(12, 2, 5),
         Step::default(),
         slide(19, 2, 0),
@@ -397,6 +354,7 @@ fn a_slide_to_volume_0_after_a_silent_step_stays_a_rest() {
         slide(19, 2, 0),
         slide(21, 2, 0),
     ]);
+    project.phrase_mut(PhraseId::new(0)).set_speed(1);
 
     let song = exported(&project).song(&in_game(SONG));
 
@@ -405,16 +363,4 @@ fn a_slide_to_volume_0_after_a_silent_step_stays_a_rest() {
         .map(|step| step.note.clone())
         .collect();
     assert_eq!(notes, ["C3", REST, REST, "C3", "G3", REST]);
-}
-
-#[test]
-fn a_slide_to_volume_0_on_the_held_pitch_is_a_tie_at_the_previous_volume() {
-    let project = one_phrase_project(&[note(12, 2, 5), slide(12, 2, 0)]);
-
-    let song = exported(&project).song(&in_game(SONG));
-
-    let step = &song.phrase_at(0, 0).unwrap().steps[1];
-    assert_eq!(step.note, TIE);
-    assert_eq!(step.commands, Vec::<String>::new());
-    assert_eq!(song.played_steps(0, 0)[1].volume, 5.0 / 7.0);
 }

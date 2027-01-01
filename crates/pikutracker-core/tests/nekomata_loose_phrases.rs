@@ -2,6 +2,7 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
+use nekomata_support::projects::{ARP_FAST, exported_in_app};
 use nekomata_support::{
     Disk, GAME, PICO8_TICKS_PER_SECOND, exported, in_game, log_items, nekomata_export_into, opened,
 };
@@ -180,29 +181,32 @@ fn a_loose_phrase_filter_is_a_loss_that_jumps_to_the_phrase() {
     );
 }
 
-fn with_custom_bass(mut project: Project) -> Project {
+fn with_echoing_bass(mut project: Project) -> Project {
     project.set_custom_instrument(
         BASS,
         Some(CustomInstrument {
             name: Some("BASS".to_owned()),
-            sound: InstrumentSound::Waveform(WaveformInstrument::default()),
+            sound: InstrumentSound::Waveform(WaveformInstrument {
+                reverb: 1,
+                ..WaveformInstrument::default()
+            }),
         }),
     );
     project
 }
 
 #[test]
-fn a_custom_instrument_a_loose_phrase_plays_gets_a_stand_in_and_one_loss() {
+fn a_waveform_instrument_two_loose_phrases_and_a_tune_play_is_one_loss_for_its_reverb() {
     let project = project_playing(&[(0, &[note(12, BASS, 5)])], &[[Some(0), None, None, None]]);
     let project = with_loose_phrase(project, 7, &[note(20, BASS, 5)]);
-    let project = with_loose_phrase(with_custom_bass(project), 8, &[note(22, BASS, 5)]);
+    let project = with_loose_phrase(with_echoing_bass(project), 8, &[note(22, BASS, 5)]);
     let mut disk = Disk::nekomata_project();
     let mut app = opened(&project, "song.ptrk", &mut disk);
     nekomata_export_into(&mut app, &mut disk, GAME);
 
     assert_eq!(
         log_items(&mut app),
-        ["INSTRUMENT 9 BASS IS A TRIANGLE STAND-IN ENTER GO TO INSTRUMENT"]
+        ["INSTRUMENT 9 BASS LOSES REVERB ENTER GO TO INSTRUMENT"]
     );
     let song = disk.song(&in_game("songs/song_p08.lua"));
     assert_eq!(
@@ -213,33 +217,37 @@ fn a_custom_instrument_a_loose_phrase_plays_gets_a_stand_in_and_one_loss() {
 }
 
 #[test]
-fn a_custom_instrument_only_a_loose_phrase_plays_is_still_a_loss() {
-    let project = with_custom_bass(with_loose_phrase(Project::new(), 7, &[note(20, BASS, 5)]));
+fn the_reverb_of_a_waveform_instrument_only_a_loose_phrase_plays_is_still_a_loss() {
+    let project = with_echoing_bass(with_loose_phrase(Project::new(), 7, &[note(20, BASS, 5)]));
     let mut disk = Disk::nekomata_project();
     let mut app = opened(&project, "song.ptrk", &mut disk);
     nekomata_export_into(&mut app, &mut disk, GAME);
 
     assert_eq!(
         log_items(&mut app),
-        ["INSTRUMENT 9 BASS IS A TRIANGLE STAND-IN ENTER GO TO INSTRUMENT"]
+        ["INSTRUMENT 9 BASS LOSES REVERB ENTER GO TO INSTRUMENT"]
     );
     disk.instrument(&in_game("instruments/song_inst9_bass.lua"));
 }
 
-const ARP_FAST: u8 = 6;
-
 #[test]
-fn a_loose_phrase_arpeggio_that_does_not_fit_one_arp_is_a_loss_that_jumps_to_its_note() {
-    let mut steps = rising(2);
+fn a_loose_phrase_arpeggio_too_fine_for_its_loop_is_a_loss_that_jumps_to_its_note() {
+    let mut steps = rising(16);
     steps.extend([12, 16, 19, 24].map(|pitch| Step::new(pitch, 0, 5, ARP_FAST).unwrap()));
-    let project = with_loose_phrase(Project::new(), 7, &steps);
+    let mut project = with_loose_phrase(Project::new(), 7, &steps);
+    let phrase = project.phrase_mut(PhraseId::new(7));
+    phrase.set_speed(64);
+    phrase.set_loop(16, 20);
     let mut disk = Disk::nekomata_project();
     let mut app = opened(&project, "song.ptrk", &mut disk);
     nekomata_export_into(&mut app, &mut disk, GAME);
 
     assert_eq!(
         log_items(&mut app),
-        ["PHRASE 07 STEP 02 LOSES ITS ARPEGGIO ENTER GO TO NOTE"]
+        [
+            "PHRASE 07 STEP 10 LOSES ITS ARPEGGIO ENTER GO TO NOTE",
+            "PHRASE 07 REPLAYS ITS LEAD-IN ENTER GO TO PHRASE",
+        ]
     );
     app.apply(Action::FocusNext);
     app.apply(Action::Confirm);
@@ -254,21 +262,14 @@ fn a_loose_phrase_arpeggio_that_does_not_fit_one_arp_is_a_loss_that_jumps_to_its
     let changed: Vec<usize> = (0..steps.len())
         .filter(|&index| phrase.step(index) != steps[index])
         .collect();
-    assert_eq!(changed, [2]);
-}
-
-fn exported_in_app(project: &Project) -> pikutracker_core::app::App {
-    let mut disk = Disk::nekomata_project();
-    let mut app = opened(project, "song.ptrk", &mut disk);
-    nekomata_export_into(&mut app, &mut disk, GAME);
-    app
+    assert_eq!(changed, [16]);
 }
 
 #[test]
 fn a_looping_loose_phrase_with_a_lead_in_replays_it_and_is_a_loss_that_jumps_to_the_phrase() {
     let mut project = with_loose_phrase(Project::new(), 0x1A, &rising(6));
     project.phrase_mut(PhraseId::new(0x1A)).set_loop(4, 6);
-    let mut app = exported_in_app(&project);
+    let (mut app, _) = exported_in_app(&project);
 
     assert_eq!(
         log_items(&mut app),
@@ -288,7 +289,7 @@ fn a_looping_loose_phrase_with_a_lead_in_replays_it_and_is_a_loss_that_jumps_to_
 fn a_looping_loose_phrase_whose_loop_starts_at_step_0_is_not_a_loss() {
     let mut project = with_loose_phrase(Project::new(), 0x1A, &rising(6));
     project.phrase_mut(PhraseId::new(0x1A)).set_loop(0, 6);
-    let app = exported_in_app(&project);
+    let (app, _) = exported_in_app(&project);
 
     assert!(
         status_line(&app).starts_with("EXPORTED TO GAME: 0 LOSSES."),

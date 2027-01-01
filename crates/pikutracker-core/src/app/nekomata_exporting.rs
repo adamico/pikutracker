@@ -1,13 +1,15 @@
 use super::App;
 use super::exporting::refusal_report;
 use super::file_conversations::Asked;
+use super::file_queue::FileQueue;
 use super::files::{DirectoryEntry, FileRequest, cannot_use, shown_name};
 use super::key_hints::{LossHints, export_failure_hints};
 use super::messages::{Location, LogItem, Report, Severity};
 use super::panes::file_list::Purpose;
 use super::picotron_exporting::{counted_losses, loss_location};
 use crate::nekomata_export::{
-    self, INSTRUMENTS_FOLDER, MAIN_FILE, NekomataExported, NekomataLoss, file_prefix,
+    self, INSTRUMENTS_FOLDER, MAIN_FILE, NekomataExported, NekomataLoss, SAMPLES_FOLDER,
+    file_prefix,
 };
 use std::path::{Path, PathBuf};
 
@@ -31,11 +33,8 @@ fn loss_item(loss: &NekomataLoss, hints: &LossHints) -> LogItem {
         | NekomataLoss::LeadInReplayed { first_play, .. } => {
             (&hints.go_to_phrase, loss_location(*first_play))
         }
-        NekomataLoss::Arpeggio { first_play, .. }
-        | NekomataLoss::ArpeggioOnRepeats { first_play, .. } => {
-            (&hints.go_to_note, loss_location(*first_play))
-        }
-        NekomataLoss::CustomInstrument { instrument, .. } => {
+        NekomataLoss::Step { first_play, .. } => (&hints.go_to_note, loss_location(*first_play)),
+        NekomataLoss::CustomInstrumentReverb { instrument, .. } => {
             (&hints.go_to_instrument, Location::Instrument(*instrument))
         }
         NekomataLoss::TuneSuffixed { first_row, .. } => (
@@ -53,7 +52,7 @@ fn loss_item(loss: &NekomataLoss, hints: &LossHints) -> LogItem {
 
 impl App {
     pub(super) fn nekomata_export(&mut self) {
-        if self.exported_nekomata_files().is_none() {
+        if !self.can_nekomata_export() {
             return;
         }
         match self.remembered_nekomata_folder() {
@@ -63,22 +62,20 @@ impl App {
     }
 
     pub(super) fn nekomata_export_to(&mut self) {
-        if self.exported_nekomata_files().is_some() {
+        if self.can_nekomata_export() {
             self.browse(Purpose::NekomataFolder);
         }
     }
 
-    fn exported_nekomata_files(&mut self) -> Option<NekomataExported> {
-        let prefix = file_prefix(&self.project_stem_or_untitled());
-        match nekomata_export::export(&self.project, &prefix) {
-            Ok(exported) => Some(exported),
-            Err(failures) => {
-                self.overlays.close_file_list();
-                let hints = export_failure_hints(self.keyboard.keymap());
-                self.report(refusal_report(&failures, &hints));
-                None
-            }
+    fn can_nekomata_export(&mut self) -> bool {
+        let failures = nekomata_export::refusals(&self.project);
+        if failures.is_empty() {
+            return true;
         }
+        self.overlays.close_file_list();
+        let hints = export_failure_hints(self.keyboard.keymap());
+        self.report(refusal_report(&failures, &hints));
+        false
     }
 
     pub(super) fn check_nekomata_folder(&mut self, folder: PathBuf) {
@@ -99,9 +96,8 @@ impl App {
             return;
         }
         self.remember_nekomata_folder(&folder);
-        let Some(exported) = self.exported_nekomata_files() else {
-            return;
-        };
+        let prefix = file_prefix(&self.project_stem_or_untitled());
+        let exported = nekomata_export::export(&self.project, &prefix);
         let directory = folder.join(INSTRUMENTS_FOLDER);
         self.files.ask(
             FileRequest::List { directory },
@@ -116,18 +112,28 @@ impl App {
     ) {
         let PendingNekomataExport { folder, exported } = pending;
         let report = self.nekomata_export_report(&folder, &exported.losses);
+        let samples = exported
+            .samples
+            .into_iter()
+            .map(|sample| FileRequest::WriteBytes {
+                path: folder.join(sample.path),
+                contents: sample.contents,
+            });
         let missing_instruments = exported
             .instruments
             .into_iter()
             .filter(|file| !holds_a_file(existing_instruments, &file.file_name()));
-        let writes = missing_instruments
+        let texts = missing_instruments
             .chain(exported.songs)
             .chain(exported.tune_list)
             .map(|file| FileRequest::Write {
                 path: folder.join(file.path),
                 contents: file.contents,
             });
-        self.write_files_then_report(writes, report);
+        self.write_next_file(
+            FileQueue::new(samples.chain(texts), report)
+                .showing_paths_in(folder.join(SAMPLES_FOLDER)),
+        );
     }
 
     fn nekomata_export_report(&self, folder: &Path, losses: &[NekomataLoss]) -> Report {

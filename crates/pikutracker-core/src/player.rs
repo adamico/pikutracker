@@ -1,11 +1,11 @@
 use crate::project::{
     CHAIN_ENTRIES, ChainEntry, ChainId, ChainRowPlace, FIRST_CUSTOM_INSTRUMENT, Filters,
-    InstrumentSound, MAX_STEPS, Phrase, PhraseId, Project, SfxInstrument, Step, TRACKS, Track,
-    WaveformInstrument,
+    InstrumentSound, MAX_STEPS, MAX_VOLUME, Phrase, PhraseId, Project, SfxInstrument, Step, TRACKS,
+    Track, WaveformInstrument,
 };
 use crate::synth::{
     Instrument, Instruments, Note, SAMPLE_RATE, SAMPLES_PER_TICK, Sound, Voice, Waveform,
-    packed_filters,
+    packed_filters, without_reverb,
 };
 use std::sync::Arc;
 
@@ -81,6 +81,7 @@ fn saturated(mix: f32) -> f32 {
     }
 }
 
+const QUIETEST_HEARD: f32 = 1.0 / 32_768.0;
 const AUDITION_PITCH: u8 = 24;
 const AUDITION_VOLUME: u8 = 5;
 const AUDITION_SPEED: u8 = 255;
@@ -275,7 +276,10 @@ impl Playback {
 
     fn sound(&self, track: usize) -> Option<Sound> {
         let entry = self.entry(track).filter(|_| self.sounds(track))?;
-        Some(entry_sound(self.project.phrase(entry.phrase()), entry))
+        Some(phrase_sound(
+            self.project.phrase(entry.phrase()),
+            entry.transpose(),
+        ))
     }
 
     fn playhead(&self) -> Playhead {
@@ -653,16 +657,26 @@ impl Player {
     }
 }
 
-fn entry_sound(phrase: &Phrase, entry: ChainEntry) -> Sound {
+fn phrase_sound(phrase: &Phrase, transpose: i8) -> Sound {
     match phrase.phrase_loop() {
-        Some(_) => sound(
-            phrase,
-            entry.transpose(),
-            phrase.loop_start(),
-            phrase.loop_end(),
-        ),
-        None => sound(phrase, entry.transpose(), 0, phrase.length() as u8),
+        Some(_) => sound(phrase, transpose, phrase.loop_start(), phrase.loop_end()),
+        None => sound(phrase, transpose, 0, phrase.length() as u8),
     }
+}
+
+pub(crate) fn phrase_reverb_is_heard(project: &Project, phrase: &Phrase, ticks: u32) -> bool {
+    let mut voice = Voice::new();
+    voice.set_instruments(Arc::new(without_reverb(instruments(project))));
+    voice.play(phrase_sound(phrase, 0), 0);
+    (0..ticks).any(|tick| {
+        if tick == phrase.ticks() && !phrase.loops() {
+            voice.rest();
+        }
+        (0..SAMPLES_PER_TICK).any(|_| {
+            voice.next_sample();
+            voice.echo().abs() > QUIETEST_HEARD
+        })
+    })
 }
 
 fn sound(phrase: &Phrase, transpose: i8, loop_start: u8, loop_end: u8) -> Sound {
@@ -686,7 +700,7 @@ fn sound(phrase: &Phrase, transpose: i8, loop_start: u8, loop_end: u8) -> Sound 
     }
 }
 
-fn packed(filters: Filters) -> u8 {
+pub(crate) fn packed(filters: Filters) -> u8 {
     packed_filters(
         filters.noiz(),
         filters.buzz(),
@@ -728,6 +742,56 @@ fn sfx_instrument_sound(sfx: &SfxInstrument) -> Sound {
     }
 }
 
+pub(crate) fn sfx_instrument_ticks(sfx: &SfxInstrument) -> Option<u32> {
+    let sound = sfx_instrument_sound(sfx);
+    sound
+        .notes_until_it_ends()
+        .map(|notes| notes as u32 * u32::from(sound.speed.max(1)))
+}
+
+pub(crate) fn sfx_instrument_note(sfx: &SfxInstrument, pitch: i16, samples: usize) -> Vec<f32> {
+    let mut voice = Voice::new();
+    voice.set_instrument(
+        FIRST_CUSTOM_INSTRUMENT,
+        Instrument::Sfx(sfx_instrument_sound(sfx)),
+    );
+    let note = loudest_note(pitch, FIRST_CUSTOM_INSTRUMENT, true);
+    held_note(voice, note, Filters::default(), samples)
+}
+
+pub(crate) fn built_in_instrument_note(
+    instrument: u8,
+    filters: Filters,
+    pitch: i16,
+    samples: usize,
+) -> Vec<f32> {
+    let note = loudest_note(pitch, instrument, false);
+    held_note(Voice::new(), note, filters, samples)
+}
+
+const fn loudest_note(pitch: i16, instrument: u8, custom: bool) -> Note {
+    Note {
+        pitch,
+        instrument,
+        custom,
+        volume: MAX_VOLUME as u8,
+        effect: 0,
+    }
+}
+
+fn held_note(mut voice: Voice, note: Note, filters: Filters, samples: usize) -> Vec<f32> {
+    voice.play(
+        Sound {
+            notes: [note; MAX_STEPS],
+            speed: u8::MAX,
+            filters: packed(filters),
+            ..Sound::default()
+        },
+        0,
+    );
+    (0..samples).map(|_| voice.next_sample()).collect()
+}
+
 pub(crate) fn built_in_note(step: Step) -> Note {
     Note {
         pitch: i16::from(step.pitch()),
@@ -738,7 +802,7 @@ pub(crate) fn built_in_note(step: Step) -> Note {
     }
 }
 
-fn waveform(wave: &WaveformInstrument) -> Waveform {
+pub(crate) fn waveform(wave: &WaveformInstrument) -> Waveform {
     Waveform {
         samples: wave.samples,
         bass: wave.bass,

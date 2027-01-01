@@ -7,6 +7,7 @@ pub const NOTES: usize = 32;
 pub const WAVEFORM_SAMPLES: usize = 64;
 
 const RATE: f64 = SAMPLE_RATE as f64;
+const BUZZ: u8 = 0x4;
 const NOIZ_AND_BUZZ: u8 = 0x6;
 const WAVEFORM_FULL_SCALE: f32 = 192.0;
 const WAVEFORM_FIRST_VOICE: f32 = 0.7;
@@ -18,13 +19,14 @@ const NOISE_SEED: u32 = 0x1234_5678;
 pub(crate) const MIDDLE_KEY: i16 = 24;
 const NO_INSTRUMENT: u8 = 0xff;
 const NO_KEY: i16 = i16::MAX;
-const CROSSFADE_SAMPLES: f32 = 64.0;
+pub(crate) const CROSSFADE_LENGTH: usize = 64;
+const CROSSFADE_SAMPLES: f32 = CROSSFADE_LENGTH as f32;
 const TICK_FLOOR_TOLERANCE: f64 = 1e-9;
 pub(crate) const VIBRATO_STEPS: f64 = 8.0;
 pub(crate) const VIBRATO_TICKS_PER_STEP: f64 = 2.0;
 pub(crate) const VIBRATO_SEMITONES: f32 = 0.27;
 const SAW_LEVEL: f32 = 2.0 / 3.0;
-const OUTPUT_GAIN: f32 = 0.9841;
+pub(crate) const OUTPUT_GAIN: f32 = 0.9841;
 const NOISE_LEVEL: f32 = 0.844;
 const NOIZ_LEVEL: f32 = 0.25;
 const NOIZ_HOLD_PITCH: i16 = 64;
@@ -86,6 +88,23 @@ impl Sound {
     fn len(&self) -> Option<u8> {
         (self.loop_end == 0 && self.loop_start > 0).then_some(self.loop_start)
     }
+
+    pub(crate) fn notes_until_it_ends(&self) -> Option<usize> {
+        if self.loop_end > self.loop_start {
+            return None;
+        }
+        let after_the_last_note = (0..NOTES)
+            .rposition(|index| {
+                let previous_volume = index.checked_sub(1).map_or(0, |i| self.notes[i].volume);
+                sounds(self.notes[index], previous_volume)
+            })
+            .map_or(0, |index| index + 1);
+        Some(
+            self.len()
+                .map_or(NOTES, usize::from)
+                .min(after_the_last_note),
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,13 +120,33 @@ pub enum Instrument {
     Waveform(Waveform),
 }
 
-pub type Instruments = BTreeMap<u8, Instrument>;
-
-pub const fn packed_filters(noiz: bool, buzz: bool, detune: u8, reverb: u8, dampen: u8) -> u8 {
-    (noiz as u8) * 2 + (buzz as u8) * 4 + detune * 8 + reverb * 24 + dampen * 72
+impl Instrument {
+    fn without_reverb(mut self) -> Self {
+        let filters = match &mut self {
+            Self::Sfx(sound) => &mut sound.filters,
+            Self::Waveform(wave) => &mut wave.filters,
+        };
+        *filters -= reverb_level(*filters) * REVERB_UNIT;
+        self
+    }
 }
 
-fn pitch_increment(pitch: i16) -> f32 {
+pub(crate) fn without_reverb(instruments: Instruments) -> Instruments {
+    instruments
+        .into_iter()
+        .map(|(number, instrument)| (number, instrument.without_reverb()))
+        .collect()
+}
+
+pub type Instruments = BTreeMap<u8, Instrument>;
+
+const REVERB_UNIT: u8 = 24;
+
+pub const fn packed_filters(noiz: bool, buzz: bool, detune: u8, reverb: u8, dampen: u8) -> u8 {
+    (noiz as u8) * 2 + (buzz as u8) * 4 + detune * 8 + reverb * REVERB_UNIT + dampen * 72
+}
+
+pub(crate) fn pitch_increment(pitch: i16) -> f32 {
     let octaves_up = i32::from(pitch.div_euclid(12)) - TABLE_OCTAVE;
     let phase_units = u64::from(OCTAVE_PHASE_UNITS[pitch.rem_euclid(12) as usize]);
     let phase_units = if octaves_up >= 0 {
@@ -354,7 +393,7 @@ fn waveform(p: &mut SynthParam, rng: &mut Rng) -> f32 {
         return interpolated(wave, t);
     }
     let noiz = p.filters & 0x2 != 0;
-    let buzz = p.filters & 0x4 != 0;
+    let buzz = p.filters & BUZZ != 0;
     match p.instrument {
         INST_TRIANGLE => triangle_wave(t, buzz),
         INST_TILTED_SAW => tilted_saw_wave(t, buzz),
@@ -397,6 +436,18 @@ fn smoothed_noise(last: f32, cycles: f32, rng: &mut Rng) -> f32 {
     (last + smoothing * rng.next()) / (1.0 + smoothing)
 }
 
+pub(crate) fn looping_noise(count: usize, cycles_per_sample: f32) -> Vec<f32> {
+    let round_the_loop = |from: f32| {
+        let mut rng = Rng(NOISE_SEED);
+        (0..count).scan(from, move |last, _| {
+            *last = smoothed_noise(*last, cycles_per_sample, &mut rng);
+            Some(*last)
+        })
+    };
+    let at_the_loop_end = round_the_loop(0.0).last().unwrap_or(0.0);
+    round_the_loop(at_the_loop_end).collect()
+}
+
 fn voiced_noise(sample: f32, key: i16) -> f32 {
     let factor = 1.0 - f32::from(key) / HIGHEST_KEY;
     NOISE_LEVEL * sample * 1.5 * (1.0 + factor * factor)
@@ -414,19 +465,33 @@ pub fn smoothed_noise_samples(count: usize, cycles_per_sample: f32) -> Vec<f32> 
 }
 
 pub fn noise_loudness(key: i16) -> f32 {
-    let smoothing = pitch_increment(key) * NOISE_SMOOTHING_PER_CYCLE;
+    slowed_noise_loudness(key, 1.0)
+}
+
+pub(crate) fn slowed_noise_loudness(key: i16, speed: f32) -> f32 {
+    let smoothing = pitch_increment(key) * speed * NOISE_SMOOTHING_PER_CYCLE;
     let kept = 1.0 / (1.0 + smoothing);
     let added = smoothing / (1.0 + smoothing);
     let variance = added * added * WHITE_NOISE_VARIANCE / (1.0 - kept * kept);
     voiced_noise(variance.sqrt(), key)
 }
 
-fn waveform_detune_factor(detune: u8) -> f32 {
-    if detune == 1 {
-        199.0 / 200.0
-    } else {
-        400.0 / 199.0
+fn waveform_second_wave_ratio(detune: u8) -> (u32, u32) {
+    match detune {
+        0 => (1, 1),
+        1 => (199, 200),
+        _ => (400, 199),
     }
+}
+
+fn waveform_detune_factor(detune: u8) -> f32 {
+    let (second_wave_cycles, cycles) = waveform_second_wave_ratio(detune);
+    second_wave_cycles as f32 / cycles as f32
+}
+
+fn second_wave_reads(instrument: u8, detune: u8) -> u32 {
+    let reads_twice_over = detune == 2 && !matches!(instrument, INST_TRIANGLE | INST_PHASER);
+    if reads_twice_over { 2 } else { 1 }
 }
 
 fn synth_sample(p: &mut SynthParam, rng: &mut Rng) -> f32 {
@@ -439,8 +504,7 @@ fn synth_sample(p: &mut SynthParam, rng: &mut Rng) -> f32 {
         if plays_waveform {
             second.phi *= f64::from(waveform_detune_factor(detune));
         } else {
-            let reads_twice_over = detune == 2 && p.instrument != INST_TRIANGLE;
-            second.phi.main = p.phi.second * if reads_twice_over { 2.0 } else { 1.0 };
+            second.phi.main = p.phi.second * f64::from(second_wave_reads(p.instrument, detune));
         }
         let detuned = waveform(&mut second, rng);
         wave = if plays_waveform {
@@ -450,6 +514,59 @@ fn synth_sample(p: &mut SynthParam, rng: &mut Rng) -> f32 {
         };
     }
     (wave * p.volume).clamp(-1.0, 1.0)
+}
+
+fn cycles_until_both_waves_repeat(instrument: u8, filters: u8) -> u32 {
+    let detune = detune_level(filters);
+    let (second_wave_cycles, cycles) = second_wave_ratio(instrument, detune);
+    let second_wave_cycles = second_wave_cycles * second_wave_reads(instrument, detune);
+    let alternates = instrument == INST_SAW && filters & BUZZ != 0;
+    let shape_cycles = if alternates { 2 } else { 1 };
+    (1..)
+        .map(|repeat| repeat * shape_cycles)
+        .find(|main_cycles| {
+            (main_cycles * second_wave_cycles).is_multiple_of(cycles * shape_cycles)
+        })
+        .unwrap_or(shape_cycles)
+}
+
+pub(crate) fn built_in_wave(instrument: u8, filters: u8, frames_per_cycle: u32) -> Vec<f32> {
+    let (second_wave_cycles, cycles) = second_wave_ratio(instrument, detune_level(filters));
+    let second_wave = f64::from(second_wave_cycles) / f64::from(cycles);
+    let mut rng = Rng(NOISE_SEED);
+    (0..cycles_until_both_waves_repeat(instrument, filters) * frames_per_cycle)
+        .map(|frame| {
+            let main = f64::from(frame) / f64::from(frames_per_cycle);
+            let mut held = SynthParam {
+                instrument,
+                filters,
+                volume: 1.0,
+                phi: Phase {
+                    main,
+                    second: main * second_wave,
+                },
+                ..SynthParam::default()
+            };
+            OUTPUT_GAIN * synth_sample(&mut held, &mut rng)
+        })
+        .collect()
+}
+
+pub(crate) fn drawn_wave(wave: &Waveform, frames_per_cycle: u32) -> Vec<f32> {
+    let (_, cycles) = waveform_second_wave_ratio(detune_level(wave.filters));
+    let mut rng = Rng(NOISE_SEED);
+    (0..cycles * frames_per_cycle)
+        .map(|frame| {
+            let mut held = SynthParam {
+                filters: wave.filters & !NOIZ_AND_BUZZ,
+                volume: 1.0,
+                phi: Phase::at(f64::from(frame) / f64::from(frames_per_cycle)),
+                wave: Some(wave.samples),
+                ..SynthParam::default()
+            };
+            OUTPUT_GAIN * synth_sample(&mut held, &mut rng)
+        })
+        .collect()
 }
 
 fn dampen_keep(dampen: u8) -> f32 {
@@ -502,6 +619,7 @@ pub struct Voice {
     silent_instrument_key: Option<(u8, i16)>,
     tick_sample: u32,
     rng: Rng,
+    echo: f32,
 }
 
 impl Default for Voice {
@@ -534,7 +652,12 @@ impl Voice {
             silent_instrument_key: None,
             tick_sample: 0,
             rng: Rng(NOISE_SEED),
+            echo: 0.0,
         }
+    }
+
+    pub(crate) const fn echo(&self) -> f32 {
+        self.echo
     }
 
     pub fn with_phase(phase_units: u16) -> Self {
@@ -833,12 +956,11 @@ impl Voice {
 
         let index_1 = self.reverb_index % REVERB_1_SAMPLES;
         let index_2 = self.reverb_index % REVERB_2_SAMPLES;
-        if reverb_1 > 0.0 {
-            value += reverb_1 * self.reverb_1[index_1] * 0.5;
-        }
-        if reverb_2 > 0.0 {
-            value += reverb_2 * self.reverb_2[index_2] * 0.5;
-        }
+        let echo_1 = reverb_1.max(0.0) * self.reverb_1[index_1] * 0.5;
+        let echo_2 = reverb_2.max(0.0) * self.reverb_2[index_2] * 0.5;
+        value += echo_1;
+        value += echo_2;
+        self.echo = echo_1 + echo_2;
 
         self.tick_sample += 1;
         if self.tick_sample == SAMPLES_PER_TICK {
@@ -920,23 +1042,6 @@ fn update_sound(
         next_offset = (next_offset - loop_start) % loop_range + loop_start;
     }
 
-    let mut has_end = false;
-    let mut end_time = NOTES as f64;
-    if let Some(len) = sound.len() {
-        has_end = true;
-        end_time = end_time.min(f64::from(len));
-    }
-    if loop_range <= 0.0 {
-        has_end = true;
-        let last_note = (0..NOTES)
-            .rposition(|index| {
-                let previous_volume = index.checked_sub(1).map_or(0, |i| sound.notes[i].volume);
-                sounds(sound.notes[index], previous_volume)
-            })
-            .map_or(0, |index| index + 1);
-        end_time = end_time.min(last_note as f64);
-    }
-
     if offset < NOTES as f64 {
         let note_index = offset.floor() as usize;
         let next_note_index = next_offset.floor() as usize;
@@ -1000,7 +1105,10 @@ fn update_sound(
 
     state.offset = next_offset;
     state.time = next_time;
-    if has_end && next_time >= end_time {
+    let has_ended = sound
+        .notes_until_it_ends()
+        .is_some_and(|notes| next_time >= notes as f64);
+    if has_ended {
         state.playing = false;
     }
 }

@@ -1,194 +1,124 @@
+use super::filtered_instrument::FilteredInstrument;
 use super::lua::{Lua, plain_data_file};
-use super::names::file_prefix;
-use crate::project::{
-    CustomInstrument, InstrumentSound, Project, SfxInstrument, WAVEFORM_SAMPLES,
-    WaveformInstrument, slot_of_custom_instrument,
-};
-use crate::synth::{FixedShape, INST_TRIANGLE};
+use super::names::{file_prefix, sample_name};
+use super::noise;
+use super::sample_kind::SampleKind;
+use super::slices::SLICES;
+use crate::project::{Project, slot_of_custom_instrument};
 
 const HEADER: &str =
     "Instrument file written by pikutracker's Nekomata Export, and kept once it exists.";
-const VOLUME: f64 = 0.5;
-const HELD_ENVELOPE: [(&str, f64); 4] = [
-    ("attack", 2.0),
-    ("decay", 10.0),
+const SYNTH_LEVEL: f64 = 1.0;
+const SAMPLE_ENVELOPE: [(&str, f64); 4] = [
+    ("attack", 3.0),
+    ("decay", 1.0),
     ("sustain", 1.0),
-    ("release", 30.0),
+    ("release", 3.0),
 ];
+const SFX_INSTRUMENT_SUFFIX: &str = "_sfx";
+const DAMPEN_1_CUTOFF: f64 = 0.82;
+const DAMPEN_2_CUTOFF: f64 = 0.69;
 
-struct BuiltInDefinition {
-    key: &'static str,
-    model: &'static str,
-    controls: &'static [(&'static str, f64)],
-}
-
-const BUILT_IN_DEFINITIONS: [BuiltInDefinition; 8] = [
-    BuiltInDefinition {
-        key: "triangle",
-        model: "VA",
-        controls: &[("timbre", 0.0), ("morph", 0.0), ("aux", 1.0), ("amp", 1.76)],
-    },
-    BuiltInDefinition {
-        key: "tilted_saw",
-        model: "VA",
-        controls: &[("timbre", 0.0), ("morph", 0.24), ("amp", 2.4)],
-    },
-    BuiltInDefinition {
-        key: "saw",
-        model: "VA",
-        controls: &[("timbre", 0.0), ("morph", 0.48), ("amp", 3.0)],
-    },
-    BuiltInDefinition {
-        key: "square",
-        model: "VA",
-        controls: &[("timbre", 0.5), ("morph", 1.0), ("amp", 4.1)],
-    },
-    BuiltInDefinition {
-        key: "pulse",
-        model: "VA",
-        controls: &[("timbre", 0.36), ("morph", 1.0), ("amp", 4.1)],
-    },
-    BuiltInDefinition {
-        key: "organ",
-        model: "ADDITIVE",
-        controls: &[("amp", 1.0)],
-    },
-    BuiltInDefinition {
-        key: "noise",
-        model: "PARTICLE",
-        controls: &[
-            ("harmonics", 0.0),
-            ("timbre", 1.0),
-            ("pin", 20000.0),
-            ("amp", 3.0),
-        ],
-    },
-    BuiltInDefinition {
-        key: "phaser",
-        model: "PHASE_DISTORTION",
-        controls: &[("amp", 1.0)],
-    },
+const BUILT_IN_KEYS: [&str; 8] = [
+    "triangle",
+    "tilted_saw",
+    "saw",
+    "square",
+    "pulse",
+    "organ",
+    "noise",
+    "phaser",
 ];
 
 const CUSTOM_KEYS: [&str; 8] = [
     "inst8", "inst9", "insta", "instb", "instc", "instd", "inste", "instf",
 ];
 
-fn definition(built_in: u8) -> &'static BuiltInDefinition {
-    BUILT_IN_DEFINITIONS
-        .get(usize::from(built_in))
-        .unwrap_or(&BUILT_IN_DEFINITIONS[usize::from(INST_TRIANGLE)])
-}
-
-pub(super) fn key(instrument: u8) -> &'static str {
+fn unfiltered_key(instrument: u8) -> &'static str {
     slot_of_custom_instrument(instrument).map_or_else(
-        || definition(instrument).key,
+        || BUILT_IN_KEYS[usize::from(instrument)],
         |slot| CUSTOM_KEYS[usize::from(slot)],
     )
 }
 
-pub(super) fn file_key(project: &Project, instrument: u8) -> String {
-    match project
+pub(super) fn key(played: FilteredInstrument) -> String {
+    played.named_after(unfiltered_key(played.instrument()))
+}
+
+pub(super) fn file_key(project: &Project, played: FilteredInstrument) -> String {
+    let instrument = played.instrument();
+    let mut name = unfiltered_key(instrument).to_owned();
+    let given_name = project
         .custom_instrument_name(instrument)
-        .filter(|_| is_custom(instrument))
-    {
-        Some(name) => format!("{}_{}", key(instrument), file_prefix(name)),
-        None => key(instrument).to_owned(),
+        .filter(|_| is_custom(instrument));
+    if let Some(given_name) = given_name {
+        name = format!("{name}_{}", file_prefix(given_name));
     }
+    if let Some(SampleKind::SfxInstrument(_)) = played.sample_kind(project) {
+        name.push_str(SFX_INSTRUMENT_SUFFIX);
+    }
+    played.named_after(&name)
 }
 
 pub(super) const fn is_custom(instrument: u8) -> bool {
     slot_of_custom_instrument(instrument).is_some()
 }
 
-pub(super) fn stand_in(project: &Project, instrument: u8) -> u8 {
-    match project.custom_instrument(instrument) {
-        Some(CustomInstrument {
-            sound: InstrumentSound::Waveform(wave),
-            ..
-        }) => nearest_shape(wave),
-        Some(CustomInstrument {
-            sound: InstrumentSound::Sfx(sfx),
-            ..
-        }) => first_note_instrument(sfx),
-        None => INST_TRIANGLE,
-    }
+fn numbers<'a>(
+    values: &'a [(&'static str, f64)],
+) -> impl Iterator<Item = (&'static str, Lua)> + 'a {
+    values.iter().map(|&(key, value)| (key, Lua::Number(value)))
 }
 
-pub(super) fn built_in_of(project: &Project, instrument: u8) -> u8 {
-    if is_custom(instrument) {
-        stand_in(project, instrument)
+fn playing_once_or_looping(is_sliced: bool) -> Vec<(&'static str, Lua)> {
+    if is_sliced {
+        vec![
+            ("play_mode", Lua::Synth("FORWARD")),
+            ("slices", Lua::Number(f64::from(SLICES))),
+        ]
     } else {
-        instrument
+        vec![("play_mode", Lua::Synth("FORWARD_LOOP"))]
     }
 }
 
-fn first_note_instrument(sfx: &SfxInstrument) -> u8 {
-    sfx.steps
-        .iter()
-        .find(|step| !step.is_silent())
-        .map(|step| step.instrument())
-        .filter(|&instrument| !is_custom(instrument))
-        .unwrap_or(INST_TRIANGLE)
+fn sample_part(sample: String, amp: f64) -> Lua {
+    Lua::fields([
+        ("sample", Lua::Text(sample)),
+        ("amp", Lua::Number(amp)),
+        ("volume", Lua::Number(SYNTH_LEVEL)),
+        ("shape", Lua::Synth("ADSR")),
+    ])
+    .with_fields(numbers(&SAMPLE_ENVELOPE))
 }
 
-fn centred(values: impl Iterator<Item = f64>) -> Vec<f64> {
-    let values: Vec<f64> = values.collect();
-    let mean = values.iter().sum::<f64>() / values.len() as f64;
-    values.into_iter().map(|value| value - mean).collect()
+fn dampen_filter(dampen: u8) -> Vec<(&'static str, Lua)> {
+    let cutoff = match dampen {
+        0 => return Vec::new(),
+        1 => DAMPEN_1_CUTOFF,
+        _ => DAMPEN_2_CUTOFF,
+    };
+    vec![
+        ("filter", Lua::Synth("LOWPASS")),
+        ("cutoff", Lua::Number(cutoff)),
+    ]
 }
 
-fn likeness(wave: &[f64], shape: &[f64]) -> f64 {
-    let size = |values: &[f64]| values.iter().map(|value| value * value).sum::<f64>().sqrt();
-    let sizes = size(wave) * size(shape);
-    if sizes == 0.0 {
-        return 0.0;
-    }
-    (0..shape.len())
-        .map(|shift| {
-            wave.iter()
-                .enumerate()
-                .map(|(index, value)| value * shape[(index + shift) % shape.len()])
-                .sum::<f64>()
-        })
-        .fold(f64::NEG_INFINITY, f64::max)
-        / sizes
-}
-
-fn nearest_shape(wave: &WaveformInstrument) -> u8 {
-    let samples = centred(wave.samples.iter().map(|&sample| f64::from(sample)));
-    let mut nearest = (INST_TRIANGLE, 0.0);
-    for (built_in, shape) in (0..).zip(FixedShape::ALL) {
-        let cycle = centred(
-            (0..WAVEFORM_SAMPLES)
-                .map(|index| f64::from(shape.unbuzzed(index as f32 / WAVEFORM_SAMPLES as f32))),
-        );
-        let likeness = likeness(&samples, &cycle);
-        if likeness > nearest.1 {
-            nearest = (built_in, likeness);
-        }
-    }
-    nearest.0
-}
-
-pub(super) fn instrument_file(project: &Project, instrument: u8) -> String {
-    let definition = definition(built_in_of(project, instrument));
-    let fields = [("model", Lua::Synth(definition.model))]
-        .into_iter()
-        .chain(
-            definition
-                .controls
-                .iter()
-                .map(|&(control, value)| (control, Lua::Number(value))),
-        )
-        .chain([
-            ("volume", Lua::Number(VOLUME)),
-            ("shape", Lua::Synth("ADSR")),
-        ])
-        .chain(
-            HELD_ENVELOPE
-                .iter()
-                .map(|&(stage, value)| (stage, Lua::Number(value))),
-        );
-    plain_data_file(HEADER, &Lua::fields(fields))
+pub(super) fn instrument_file(
+    project: &Project,
+    played: FilteredInstrument,
+    prefix: &str,
+) -> String {
+    let kind = played.sample_kind(project);
+    let amp = match kind {
+        Some(SampleKind::Noise) => noise::AMP,
+        _ => SYNTH_LEVEL,
+    };
+    plain_data_file(
+        HEADER,
+        &sample_part(sample_name(prefix, project, played.undampened()), amp)
+            .with_fields(playing_once_or_looping(
+                kind.is_some_and(SampleKind::is_sliced),
+            ))
+            .with_fields(dampen_filter(played.filters().dampen())),
+    )
 }

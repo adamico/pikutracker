@@ -1,4 +1,4 @@
-const SYNTH_CONSTANTS: [&str; 54] = [
+const SYNTH_CONSTANTS: [&str; 60] = [
     "AHD",
     "ADSR",
     "DRUM",
@@ -53,6 +53,12 @@ const SYNTH_CONSTANTS: [&str; 54] = [
     "HIGHPASS",
     "BANDPASS",
     "NOTCH",
+    "FORWARD",
+    "REVERSE",
+    "FORWARD_LOOP",
+    "REVERSE_LOOP",
+    "PING_PONG",
+    "REVERSE_PING_PONG",
 ];
 
 const LUA_KEYWORDS: [&str; 22] = [

@@ -4,6 +4,16 @@ Each release has a `## X.Y.Z` section. The release workflow uses that section as
 
 ## Unreleased
 
+- Nekomata Export plays PICO-8's own waves for every Built-in Instrument, from samples it writes to the game's `sfx/` folder. Exported songs now need nekomata 4.0 or later. Instrument files from earlier Exports keep their old sound: delete them from the game's `instruments/` folder, then export again.
+- Noise in Nekomata Export gets brighter and louder with pitch, as it does in the tracker. A Phrase that plays noise is written once for each transpose it is played at.
+- Nekomata Export carries over BUZZ, DETUNE and DAMPEN. Phrases that play one Instrument with different filters each get their own instrument file, such as `song_saw_buzz`.
+- Nekomata Export plays each Waveform Instrument from the wave you drew, with its Bass, DETUNE and DAMPEN.
+- Nekomata Export plays each SFX Instrument with its own notes, Speed, effects, loop and filters, at every pitch the Project uses. Arpeggios play on it too. A slide becomes a new note, and the Log lists it. The Log also lists a note transposed too far to play. Its instrument file's name ends in `_sfx`, and a Custom Instrument's DAMPEN is in its file's name.
+- Nekomata Export carries over NOIZ on noise, at every pitch the Project uses. REVERB is the only filter it loses, and the Log lists it only where the tracker plays it.
+- Nekomata Export plays fades in and out across the Step, moves the volume across a slide, and lets a drop fall as it does in the tracker. A Phrase with any of these gets several nekomata steps per Step.
+- Nekomata Export plays each repeat of a Phrase loop from how the loop ended. A note held into a loop is no longer silent, or at the wrong pitch or volume, on the repeats.
+- Nekomata Export plays every arpeggio at its own pitches and rate, on every repeat of a Phrase loop. A Phrase with an arpeggio that one nekomata command can't play exactly gets several nekomata steps per Step.
+
 ## 0.2.0
 
 ### Breaking changes

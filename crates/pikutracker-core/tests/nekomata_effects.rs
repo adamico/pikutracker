@@ -2,21 +2,17 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
+use nekomata_support::projects::{
+    ARP_FAST, ARP_SLOW, DROP, SLIDE, SONG, VIBRATO, exported_in_app, one_phrase,
+};
 use nekomata_support::song::{NekomataStep, TIE};
-use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export_into, opened};
+use nekomata_support::{exported, in_game, log_items};
 use picotron_support::{note, project_playing};
-use pikutracker_core::app::{Action, App, KeyContext};
-use pikutracker_core::project::{PhraseId, Project, Step};
-use support::status_line;
+use pikutracker_core::app::{Action, KeyContext};
+use pikutracker_core::project::{
+    CustomInstrument, InstrumentSound, PhraseId, Project, Step, WaveformInstrument,
+};
 
-const SONG: &str = "songs/song.lua";
-const SLIDE: u8 = 1;
-const VIBRATO: u8 = 2;
-const DROP: u8 = 3;
-const FADE_IN: u8 = 4;
-const FADE_OUT: u8 = 5;
-const ARP_FAST: u8 = 6;
-const ARP_SLOW: u8 = 7;
 const CUSTOM_INSTRUMENT: u8 = 8;
 
 fn one_phrase_project(steps: &[Step]) -> Project {
@@ -54,13 +50,6 @@ fn step(note: &str, commands: &[&str]) -> (String, Vec<String>) {
         note.to_owned(),
         commands.iter().map(|&command| command.to_owned()).collect(),
     )
-}
-
-fn exported_in_app(project: &Project) -> App {
-    let mut disk = Disk::nekomata_project();
-    let mut app = opened(project, "song.ptrk", &mut disk);
-    nekomata_export_into(&mut app, &mut disk, GAME);
-    app
 }
 
 #[test]
@@ -108,63 +97,39 @@ fn vibrato_on_a_held_note_is_a_tie_that_swings() {
 #[test]
 fn the_step_after_vibrato_or_drop_strikes_its_note_again_to_stop_it() {
     for effect in [VIBRATO, DROP] {
-        let steps = written(&one_phrase_project(&[
-            with_effect(12, 5, effect),
-            note(12, 2, 5),
-        ]));
+        let steps = written(&one_phrase(
+            16,
+            &[with_effect(12, 5, effect), note(12, 2, 5), note(19, 2, 5)],
+        ));
 
-        assert_eq!(steps[1], step("C3", &[]), "after effect {effect}");
+        assert_eq!(
+            steps[steps.len() / 3],
+            step("C3", &[]),
+            "after effect {effect}"
+        );
     }
 }
 
 #[test]
-fn drop_bends_down_an_octave_by_the_middle_of_its_step() {
-    let steps = written(&one_phrase_project(&[
-        with_effect(24, 5, DROP),
-        note(12, 2, 5),
-        with_effect(12, 5, DROP),
-    ]));
-
-    assert_eq!(steps[0], step("C4", &["PBNC0"]));
-    assert_eq!(steps[2], step(TIE, &["PBNC0"]));
-}
-
-#[test]
 fn drop_on_a_custom_instrument_writes_no_bend_since_pico_8_plays_none() {
-    let steps = written(&one_phrase_project(&[Step::new(
-        24,
+    let dropped = Step::new(24, CUSTOM_INSTRUMENT, 5, DROP).unwrap();
+    let mut project = one_phrase_project(&[dropped]);
+    project.set_custom_instrument(
         CUSTOM_INSTRUMENT,
-        5,
-        DROP,
-    )
-    .unwrap()]));
+        Some(CustomInstrument {
+            name: None,
+            sound: InstrumentSound::Waveform(WaveformInstrument::default()),
+        }),
+    );
+
+    let steps = written(&project);
 
     assert_eq!(steps[0], step("C4", &[]));
 }
 
 #[test]
-fn a_fade_is_written_at_the_volume_it_reaches_halfway_through_its_step() {
-    let song = exported(&one_phrase_project(&[
-        with_effect(12, 6, FADE_IN),
-        note(12, 2, 6),
-        with_effect(12, 6, FADE_OUT),
-    ]))
-    .song(&in_game(SONG));
-
-    let played = song.played_steps(0, 0);
-    let volumes: Vec<f64> = played.iter().take(3).map(|step| step.volume).collect();
-    assert_eq!(volumes, [3.0 / 7.0, 6.0 / 7.0, 3.0 / 7.0]);
-    let notes: Vec<&str> = played
-        .iter()
-        .take(3)
-        .map(|step| step.note.as_str())
-        .collect();
-    assert_eq!(notes, ["C3", TIE, TIE]);
-}
-
-#[test]
 fn a_fast_arpeggio_is_one_arp_of_its_groups_intervals_held_through_its_group() {
-    let steps = written(&one_phrase_project(&arpeggio(ARP_FAST, [12, 16, 19, 16])));
+    let steps = written(&at_speed(12, &arpeggio(ARP_FAST, [12, 16, 19, 16])));
 
     assert_eq!(
         steps[..4],
@@ -186,7 +151,7 @@ fn a_slow_arpeggio_walks_at_half_the_fast_rate() {
 
 #[test]
 fn an_arpeggio_of_two_pitches_is_an_arp_with_one_interval() {
-    let steps = written(&one_phrase_project(&arpeggio(ARP_FAST, [12, 19, 12, 19])));
+    let steps = written(&at_speed(12, &arpeggio(ARP_FAST, [12, 19, 12, 19])));
 
     assert_eq!(steps[0], step("C3", &["ARP70", "ARC22"]));
 }
@@ -207,35 +172,16 @@ fn the_step_after_an_arpeggio_strikes_its_note_again() {
     let mut steps = arpeggio(ARP_FAST, [12, 16, 19, 16]).to_vec();
     steps.push(note(16, 2, 5));
 
-    assert_eq!(written(&one_phrase_project(&steps))[4], step("E3", &[]));
-}
-
-#[test]
-fn an_arpeggio_that_does_not_fit_one_arp_plays_its_notes_and_is_one_loss() {
-    let project = one_phrase_project(&arpeggio(ARP_FAST, [12, 16, 19, 24]));
-
-    let steps = written(&project);
-    let mut app = exported_in_app(&project);
-
-    assert_eq!(steps[0], step("C3", &[]));
-    assert_eq!(steps[3], step("C4", &[]));
-    assert!(
-        status_line(&app).starts_with("! EXPORTED TO GAME: 1 LOSS."),
-        "{}",
-        status_line(&app)
-    );
-    assert_eq!(
-        log_items(&mut app),
-        ["PHRASE 00 STEP 00 LOSES ITS ARPEGGIO ENTER GO TO NOTE"]
-    );
+    assert_eq!(written(&at_speed(12, &steps))[4], step("E3", &[]));
 }
 
 #[test]
 fn selecting_an_arpeggio_loss_jumps_to_its_step() {
-    let mut steps = vec![note(12, 2, 5); 4];
+    let mut steps = vec![note(12, 2, 5); 16];
     steps.extend(arpeggio(ARP_FAST, [12, 24, 16, 19]));
-    let project = one_phrase_project(&steps);
-    let mut app = exported_in_app(&project);
+    let mut project = at_speed(64, &steps);
+    project.phrase_mut(PhraseId::new(0)).set_loop(16, 20);
+    let (mut app, _) = exported_in_app(&project);
     log_items(&mut app);
     app.apply(Action::FocusNext);
 
@@ -244,52 +190,18 @@ fn selecting_an_arpeggio_loss_jumps_to_its_step() {
 
     assert_eq!(app.key_context(), KeyContext::PhrasePitch);
     let phrase = app.project().phrase(PhraseId::new(0));
-    let changed: Vec<usize> = (0..8)
+    let changed: Vec<usize> = (0..20)
         .filter(|&index| phrase.step(index) != steps[index])
         .collect();
-    assert_eq!(changed, [4]);
+    assert_eq!(changed, [16]);
 }
 
 #[test]
 fn an_arpeggio_on_the_last_step_keeps_its_commands_beside_the_phrase_ending() {
-    let mut project = one_phrase_project(&arpeggio(ARP_FAST, [12, 16, 19, 16]));
+    let mut project = at_speed(12, &arpeggio(ARP_FAST, [12, 16, 19, 16]));
     project.phrase_mut(PhraseId::new(0)).set_length(1);
 
     let steps = written_steps(&project);
 
     assert_eq!(steps[0].commands, ["ARP47", "ARC22", "HOPFF"]);
-}
-
-fn looping_arpeggio(loop_start: i32) -> Project {
-    let mut steps = arpeggio(ARP_FAST, [12, 16, 19, 16]).to_vec();
-    steps.extend(arpeggio(ARP_FAST, [12, 16, 19, 16]));
-    let mut project = at_speed(2, &steps);
-    project.phrase_mut(PhraseId::new(0)).set_loop(loop_start, 8);
-    project
-}
-
-#[test]
-fn an_arpeggio_whose_repeats_start_out_of_phase_is_a_loss_at_the_loop_start() {
-    let mut app = exported_in_app(&looping_arpeggio(2));
-
-    assert!(
-        status_line(&app).starts_with("! EXPORTED TO GAME: 1 LOSS."),
-        "{}",
-        status_line(&app)
-    );
-    assert_eq!(
-        log_items(&mut app),
-        ["PHRASE 00 STEP 02 LOSES ITS ARPEGGIO ON REPEATS ENTER GO TO NOTE"]
-    );
-}
-
-#[test]
-fn an_arpeggio_whose_repeats_start_in_phase_is_not_a_loss() {
-    let app = exported_in_app(&looping_arpeggio(4));
-
-    assert!(
-        status_line(&app).starts_with("EXPORTED TO GAME: 0 LOSSES."),
-        "{}",
-        status_line(&app)
-    );
 }
