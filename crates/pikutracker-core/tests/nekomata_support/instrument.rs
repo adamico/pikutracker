@@ -46,6 +46,7 @@ const PLAY_MODES: [&str; 6] = [
     "PING_PONG",
     "REVERSE_PING_PONG",
 ];
+const FILTERS: [&str; 4] = ["LOWPASS", "HIGHPASS", "BANDPASS", "NOTCH"];
 const SAMPLE_FRACTIONS: [&str; 3] = ["start", "loop_start", "length"];
 const MAX_SLICES: f64 = 128.0;
 const FLAT_ENVELOPE_KEYS: [&str; 5] = ["attack", "hold", "decay", "sustain", "release"];
@@ -61,6 +62,14 @@ pub struct NekomataInstrument {
 pub struct NekomataPart {
     pub plays: Plays,
     pub amp: f64,
+    pub filter: Option<PartFilter>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartFilter {
+    pub kind: String,
+    pub cutoff: f64,
+    pub resonance: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -151,7 +160,21 @@ fn part(table: &Table, also_allowed: &[&str]) -> Result<NekomataPart, String> {
     Ok(NekomataPart {
         plays: plays(table)?,
         amp: number(table, "amp")?.unwrap_or(1.0),
+        filter: part_filter(table)?,
     })
+}
+
+fn part_filter(table: &Table) -> Result<Option<PartFilter>, String> {
+    let kind = match table.get("filter") {
+        None => return Ok(None),
+        Some(Value::Synth(kind)) if FILTERS.contains(&kind.as_str()) => kind.clone(),
+        Some(_) => return Err("`filter` must be a filter".to_owned()),
+    };
+    Ok(Some(PartFilter {
+        kind,
+        cutoff: number(table, "cutoff")?.unwrap_or(1.0),
+        resonance: number(table, "resonance")?.unwrap_or(0.0),
+    }))
 }
 
 fn number(table: &Table, key: &str) -> Result<Option<f64>, String> {

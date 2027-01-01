@@ -136,10 +136,12 @@ Each Step becomes one nekomata step. A Phrase with a fade gets up to 8 nekomata 
 
 Each Built-in Instrument plays a sample of PICO-8's own wave, at the level it has in the tracker. Noise uses one of nekomata's synth models instead, so it sounds different. The samples go in the game's `sfx/` folder, and every Export rewrites them. The instrument files go in `instruments/` and are written only when missing, so your changes to them are kept. Delete an instrument file to get the exported one back.
 
+BUZZ, DETUNE and DAMPEN carry over. An Instrument gets one instrument file for each combination of these filters that Phrases play it with, such as `song_saw.lua` and `song_saw_buzz.lua`. A filter that doesn't change the Instrument's sound adds no file.
+
 These are lost or changed:
 
 - A Custom Instrument plays the Built-in Instrument closest to it.
-- Filters are dropped.
+- NOIZ and REVERB are dropped. You can add reverb or delay in nekomata.
 - At Speed 2, a fade plays at one volume when its Phrase also holds a vibrato or a slow arpeggio.
 - An arpeggio that nekomata can't play as one command is dropped.
 - A looping Phrase that no Chain uses plays its lead-in again on every repeat.

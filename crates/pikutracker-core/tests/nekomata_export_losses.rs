@@ -30,6 +30,7 @@ fn playing_filters() -> Project {
     filters.set_buzz(true);
     filters.set_detune(1);
     filters.set_dampen(2);
+    filters.set_reverb(1);
     project
 }
 
@@ -41,7 +42,7 @@ fn exported_in_app(project: &Project) -> (App, Disk) {
 }
 
 #[test]
-fn each_phrase_filter_in_use_is_one_loss_naming_the_phrase_and_the_filter() {
+fn noiz_and_reverb_are_the_only_filter_losses_and_each_names_its_phrase() {
     let (mut app, _) = exported_in_app(&playing_filters());
 
     assert_eq!(
@@ -49,9 +50,7 @@ fn each_phrase_filter_in_use_is_one_loss_naming_the_phrase_and_the_filter() {
         [
             "PHRASE 00 LOSES NOIZ ENTER GO TO PHRASE",
             "PHRASE 00 LOSES REVERB ENTER GO TO PHRASE",
-            "PHRASE 01 LOSES BUZZ ENTER GO TO PHRASE",
-            "PHRASE 01 LOSES DETUNE ENTER GO TO PHRASE",
-            "PHRASE 01 LOSES DAMPEN ENTER GO TO PHRASE",
+            "PHRASE 01 LOSES REVERB ENTER GO TO PHRASE",
         ]
     );
 }
@@ -62,7 +61,7 @@ fn losses_do_not_stop_the_export_and_the_done_message_counts_them() {
 
     disk.song(&in_game(SONG));
     assert!(
-        status_line(&app).starts_with("! EXPORTED TO GAME: 5 LOSSES."),
+        status_line(&app).starts_with("! EXPORTED TO GAME: 3 LOSSES."),
         "{}",
         status_line(&app)
     );
@@ -73,7 +72,7 @@ fn selecting_a_filter_loss_jumps_to_its_phrase() {
     let (mut app, _) = exported_in_app(&playing_filters());
     log_items(&mut app);
     app.apply(Action::FocusNext);
-    for _ in 0..3 {
+    for _ in 0..2 {
         app.apply(Action::Move(Direction::Down));
     }
 
@@ -88,7 +87,7 @@ fn selecting_a_filter_loss_jumps_to_its_phrase() {
 }
 
 #[test]
-fn no_filter_changes_a_shared_instrument_file() {
+fn noiz_and_reverb_do_not_change_an_instrument_file() {
     let unfiltered = project_playing(
         &[(0, &[note(12, 0, 5)]), (1, &[note(14, 2, 5)])],
         &[[Some(0), Some(1), None, None]],

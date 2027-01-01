@@ -211,6 +211,10 @@ _Avoid_: Step (that is ours), row
 A Phrase that Nekomata Export writes with several nekomata steps per Step, the same number for every Step, because it holds a fade. It lasts as long as before, but its step numbers differ from the tracker's.
 _Avoid_: Subdivided Phrase, fine Phrase
 
+**Filtered Instrument**:
+An Instrument together with the filters of the Phrase playing it, counting only those that change its sound. Nekomata Export writes one instrument file for each, named after both, such as `song_saw_buzz`. REVERB is never part of it.
+_Avoid_: Variant, patch
+
 **Tune list**:
 The file written with a Nekomata song that gives each Tune's name and its first row, for a game to start it by.
 _Avoid_: Index, manifest, Tune map

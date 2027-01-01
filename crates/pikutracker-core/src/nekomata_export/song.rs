@@ -1,3 +1,4 @@
+use super::filtered_instrument::FilteredInstrument;
 use super::instruments;
 use super::lua::{Lua, plain_data_file};
 use super::names::{chain_name, fallback_chain_name, instrument_file_name, phrase_copy_name};
@@ -16,7 +17,7 @@ const INSTRUMENT_MODULE: &str = "instruments";
 pub(super) struct WrittenSong {
     pub(super) contents: String,
     pub(super) tune_rows: Vec<usize>,
-    pub(super) instruments: BTreeSet<u8>,
+    pub(super) instruments: BTreeSet<FilteredInstrument>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -63,7 +64,7 @@ impl PhraseCopy {
                 Ending::of(phrase, split),
             ),
         };
-        steps::phrase(phrase, split, length, steps_per_beat, ending)
+        steps::phrase(project, phrase, split, length, steps_per_beat, ending)
     }
 }
 
@@ -200,7 +201,7 @@ fn song_of_rows(
     tempo: Tempo,
     rows: &[Cells],
     marks: &[SongRowMarks],
-) -> (String, BTreeSet<u8>) {
+) -> (String, BTreeSet<FilteredInstrument>) {
     let placed = || rows.iter().flatten().flatten().copied();
     let copies: HashSet<PhraseCopy> = placed().map(|cell| cell.copy).collect();
     let mut instruments = BTreeSet::new();
@@ -217,7 +218,7 @@ fn song_of_rows(
         .iter()
         .map(|(cell, name)| (name.as_str(), cell.chain_lua()))
         .collect();
-    let instrument_links: BTreeMap<&str, Lua> = instruments
+    let instrument_links: BTreeMap<String, Lua> = instruments
         .iter()
         .map(|&instrument| {
             let module = format!(
