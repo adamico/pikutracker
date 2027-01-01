@@ -3,12 +3,12 @@ mod picotron_support;
 mod support;
 
 use nekomata_support::plain_data::{self, Value};
+use nekomata_support::projects::SONG;
 use nekomata_support::song::NekomataSong;
 use nekomata_support::{Disk, exported, in_game};
 use picotron_support::{LOOP_BACK, LOOP_START, STOP, mark, note};
 use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project};
 
-const SONG: &str = "songs/song.lua";
 const TUNES: &str = "song_tunes.lua";
 
 fn song_rows_of_two_chain_rows(playing: &[bool]) -> Project {

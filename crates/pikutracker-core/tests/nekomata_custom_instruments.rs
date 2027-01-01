@@ -2,9 +2,10 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
-use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export_into, opened};
+use nekomata_support::projects::{SONG, exported_in_app};
+use nekomata_support::{exported, in_game, log_items};
 use picotron_support::{note, project_playing};
-use pikutracker_core::app::{Action, App};
+use pikutracker_core::app::Action;
 use pikutracker_core::project::{
     ChainId, CustomInstrument, InstrumentSound, PhraseId, Project, SfxInstrument, Step,
     WAVEFORM_SAMPLES, WaveformInstrument,
@@ -13,7 +14,6 @@ use pikutracker_core::project::{
 use nekomata_support::song::REST;
 use std::collections::BTreeMap;
 
-const SONG: &str = "songs/song.lua";
 const BASS: u8 = 9;
 const LEAD: u8 = 0xA;
 
@@ -52,13 +52,6 @@ fn square_wave() -> InstrumentSound {
         }),
         ..WaveformInstrument::default()
     })
-}
-
-fn exported_in_app(project: &Project) -> (App, Disk) {
-    let mut disk = Disk::nekomata_project();
-    let mut app = opened(project, "song.ptrk", &mut disk);
-    nekomata_export_into(&mut app, &mut disk, GAME);
-    (app, disk)
 }
 
 fn two_custom_instruments() -> Project {

@@ -2,9 +2,10 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
-use nekomata_support::{Disk, GAME, in_game, log_items, nekomata_export_into, opened};
+use nekomata_support::projects::exported_in_app;
+use nekomata_support::{Disk, in_game, log_items};
 use picotron_support::{STOP, mark, note, project_playing};
-use pikutracker_core::app::{Action, App, layout};
+use pikutracker_core::app::{Action, layout};
 use pikutracker_core::project::Project;
 use support::{pane_text, status_line};
 
@@ -18,13 +19,6 @@ fn tunes_named(names: &[Option<&str>]) -> Project {
         project.set_tune_name(row, name.map(str::to_owned));
     }
     project
-}
-
-fn exported_in_app(project: &Project) -> (App, Disk) {
-    let mut disk = Disk::nekomata_project();
-    let mut app = opened(project, "song.ptrk", &mut disk);
-    nekomata_export_into(&mut app, &mut disk, GAME);
-    (app, disk)
 }
 
 fn tune_list(disk: &Disk) -> Vec<(String, usize)> {

@@ -2,6 +2,7 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
+use nekomata_support::projects::SONG;
 use nekomata_support::song::{NekomataEntry, REST, TIE};
 use nekomata_support::{
     Disk, GAME, PICO8_TICKS_PER_SECOND, USE_THIS_FOLDER, exported, in_game, log_items,
@@ -14,7 +15,6 @@ use pikutracker_core::project::{ChainEntry, ChainId, PhraseId, Project, Step};
 use std::collections::BTreeMap;
 use support::status_line;
 
-const SONG: &str = "songs/song.lua";
 const TUNES: &str = "song_tunes.lua";
 
 fn one_note_project() -> Project {

@@ -60,6 +60,13 @@ pub fn transposed(mut project: Project, semitones: i32) -> Project {
     project
 }
 
+pub fn played_again_transposed(mut project: Project, semitones: i32) -> Project {
+    let mut entry = ChainEntry::new(PhraseId::new(0));
+    entry.set_transpose(semitones);
+    *project.chain_mut(ChainId::new(0)).entry_mut(1) = Some(entry);
+    project
+}
+
 pub fn beside_a_row_of(mut project: Project, speed: i32, steps: i32) -> Project {
     let ruler = PhraseId::new(1);
     let phrase = project.phrase_mut(ruler);

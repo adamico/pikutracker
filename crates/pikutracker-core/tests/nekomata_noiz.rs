@@ -2,28 +2,22 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
+use nekomata_support::projects::{
+    ARP_FAST, ARP_SLOW, DROP, FADE_IN, FADE_OUT, LOUDEST, NOISE, SAW, SLIDE, VIBRATO,
+    played_again_transposed,
+};
 use nekomata_support::slices::{CROSSFADE_SAMPLES, SLICES, assert_plays, filled_pitches, slice};
 use nekomata_support::song::{NekomataStep, TIE};
 use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export_into, opened};
 use picotron_support::{note, project_playing};
 use pikutracker_core::player::PlayTarget;
-use pikutracker_core::project::{ChainEntry, ChainId, Filters, PhraseId, Project, Step};
+use pikutracker_core::project::{Filters, PhraseId, Project, Step};
 use pikutracker_core::synth::{SAMPLE_RATE, SAMPLES_PER_TICK};
 use support::render_play;
 
 const SAMPLE: &str = "sfx/song_noise_noiz.wav";
 const INSTRUMENT: &str = "instruments/song_noise_noiz.lua";
-const SAW: u8 = 2;
-const NOISE: u8 = 6;
-const LOUDEST: u8 = 7;
 const SPEED: u8 = 16;
-const SLIDE: u8 = 1;
-const VIBRATO: u8 = 2;
-const DROP: u8 = 3;
-const FADE_IN: u8 = 4;
-const FADE_OUT: u8 = 5;
-const ARP_FAST: u8 = 6;
-const ARP_SLOW: u8 = 7;
 const NOIZ_HOLD_PITCH: u8 = 64;
 const PHRASE: PhraseId = PhraseId::new(0);
 
@@ -42,13 +36,6 @@ fn with_filters(steps: &[Step], set: impl Fn(&mut Filters)) -> Project {
 
 fn with_noiz(steps: &[Step]) -> Project {
     with_filters(steps, |filters| filters.set_noiz(true))
-}
-
-fn transposed(mut project: Project, semitones: i32) -> Project {
-    let mut entry = ChainEntry::new(PHRASE);
-    entry.set_transpose(semitones);
-    *project.chain_mut(ChainId::new(0)).entry_mut(1) = Some(entry);
-    project
 }
 
 fn samples_in(steps: usize) -> usize {
@@ -103,7 +90,7 @@ fn exported_with_log(project: &Project) -> (Disk, Vec<String>) {
 
 #[test]
 fn each_filled_slice_holds_the_trackers_noiz_noise_at_its_pitch() {
-    let project = transposed(with_noiz(&[noise(12, 0), noise(20, 0)]), -15);
+    let project = played_again_transposed(with_noiz(&[noise(12, 0), noise(20, 0)]), -15);
 
     let recording = exported(&project).sample(&in_game(SAMPLE));
 
@@ -174,7 +161,7 @@ fn noiz_with_dampen_shares_the_sample_and_filters_it_on_the_part() {
 
 #[test]
 fn noiz_noise_is_as_loud_at_every_pitch_and_written_once_for_all_its_transposes() {
-    let project = transposed(with_noiz(&[noise(10, 0), noise(50, 0)]), 7);
+    let project = played_again_transposed(with_noiz(&[noise(10, 0), noise(50, 0)]), 7);
 
     let song = exported(&project).song(&in_game("songs/song.lua"));
 

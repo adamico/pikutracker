@@ -2,6 +2,7 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
+use nekomata_support::projects::{ARP_FAST, exported_in_app};
 use nekomata_support::{
     Disk, GAME, PICO8_TICKS_PER_SECOND, exported, in_game, log_items, nekomata_export_into, opened,
 };
@@ -229,8 +230,6 @@ fn the_reverb_of_a_waveform_instrument_only_a_loose_phrase_plays_is_still_a_loss
     disk.instrument(&in_game("instruments/song_inst9_bass.lua"));
 }
 
-const ARP_FAST: u8 = 6;
-
 #[test]
 fn a_loose_phrase_arpeggio_too_fine_for_its_loop_is_a_loss_that_jumps_to_its_note() {
     let mut steps = rising(16);
@@ -266,18 +265,11 @@ fn a_loose_phrase_arpeggio_too_fine_for_its_loop_is_a_loss_that_jumps_to_its_not
     assert_eq!(changed, [16]);
 }
 
-fn exported_in_app(project: &Project) -> pikutracker_core::app::App {
-    let mut disk = Disk::nekomata_project();
-    let mut app = opened(project, "song.ptrk", &mut disk);
-    nekomata_export_into(&mut app, &mut disk, GAME);
-    app
-}
-
 #[test]
 fn a_looping_loose_phrase_with_a_lead_in_replays_it_and_is_a_loss_that_jumps_to_the_phrase() {
     let mut project = with_loose_phrase(Project::new(), 0x1A, &rising(6));
     project.phrase_mut(PhraseId::new(0x1A)).set_loop(4, 6);
-    let mut app = exported_in_app(&project);
+    let (mut app, _) = exported_in_app(&project);
 
     assert_eq!(
         log_items(&mut app),
@@ -297,7 +289,7 @@ fn a_looping_loose_phrase_with_a_lead_in_replays_it_and_is_a_loss_that_jumps_to_
 fn a_looping_loose_phrase_whose_loop_starts_at_step_0_is_not_a_loss() {
     let mut project = with_loose_phrase(Project::new(), 0x1A, &rising(6));
     project.phrase_mut(PhraseId::new(0x1A)).set_loop(0, 6);
-    let app = exported_in_app(&project);
+    let (app, _) = exported_in_app(&project);
 
     assert!(
         status_line(&app).starts_with("EXPORTED TO GAME: 0 LOSSES."),

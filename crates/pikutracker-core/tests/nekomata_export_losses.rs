@@ -2,13 +2,12 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
-use nekomata_support::{Disk, GAME, in_game, log_items, nekomata_export_into, opened};
+use nekomata_support::projects::{SONG, exported_in_app};
+use nekomata_support::{in_game, log_items};
 use picotron_support::{note, project_playing};
-use pikutracker_core::app::{Action, App, Direction, KeyContext, layout};
+use pikutracker_core::app::{Action, Direction, KeyContext, layout};
 use pikutracker_core::project::{PhraseId, Project};
 use support::{pane_text, status_line};
-
-const SONG: &str = "songs/song.lua";
 
 fn playing_filters() -> Project {
     let mut project = project_playing(
@@ -32,13 +31,6 @@ fn playing_filters() -> Project {
     filters.set_dampen(2);
     filters.set_reverb(1);
     project
-}
-
-fn exported_in_app(project: &Project) -> (App, Disk) {
-    let mut disk = Disk::nekomata_project();
-    let mut app = opened(project, "song.ptrk", &mut disk);
-    nekomata_export_into(&mut app, &mut disk, GAME);
-    (app, disk)
 }
 
 #[test]

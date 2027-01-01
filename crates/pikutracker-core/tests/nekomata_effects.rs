@@ -2,21 +2,17 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
-use nekomata_support::projects::one_phrase;
+use nekomata_support::projects::{
+    ARP_FAST, ARP_SLOW, DROP, SLIDE, SONG, VIBRATO, exported_in_app, one_phrase,
+};
 use nekomata_support::song::{NekomataStep, TIE};
-use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export_into, opened};
+use nekomata_support::{exported, in_game, log_items};
 use picotron_support::{note, project_playing};
-use pikutracker_core::app::{Action, App, KeyContext};
+use pikutracker_core::app::{Action, KeyContext};
 use pikutracker_core::project::{
     CustomInstrument, InstrumentSound, PhraseId, Project, Step, WaveformInstrument,
 };
 
-const SONG: &str = "songs/song.lua";
-const SLIDE: u8 = 1;
-const VIBRATO: u8 = 2;
-const DROP: u8 = 3;
-const ARP_FAST: u8 = 6;
-const ARP_SLOW: u8 = 7;
 const CUSTOM_INSTRUMENT: u8 = 8;
 
 fn one_phrase_project(steps: &[Step]) -> Project {
@@ -54,13 +50,6 @@ fn step(note: &str, commands: &[&str]) -> (String, Vec<String>) {
         note.to_owned(),
         commands.iter().map(|&command| command.to_owned()).collect(),
     )
-}
-
-fn exported_in_app(project: &Project) -> App {
-    let mut disk = Disk::nekomata_project();
-    let mut app = opened(project, "song.ptrk", &mut disk);
-    nekomata_export_into(&mut app, &mut disk, GAME);
-    app
 }
 
 #[test]
@@ -192,7 +181,7 @@ fn selecting_an_arpeggio_loss_jumps_to_its_step() {
     steps.extend(arpeggio(ARP_FAST, [12, 24, 16, 19]));
     let mut project = at_speed(64, &steps);
     project.phrase_mut(PhraseId::new(0)).set_loop(16, 20);
-    let mut app = exported_in_app(&project);
+    let (mut app, _) = exported_in_app(&project);
     log_items(&mut app);
     app.apply(Action::FocusNext);
 

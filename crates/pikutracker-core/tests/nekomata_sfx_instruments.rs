@@ -2,6 +2,10 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
+use nekomata_support::projects::{
+    DROP, FADE_IN, LOUDEST, PULSE, SAW, SLIDE, SONG, VIBRATO, exported_in_app,
+    played_again_transposed,
+};
 use nekomata_support::slices::{
     CROSSFADE_SAMPLES, SLICES, assert_plays, filled_pitches, is_silent, slice,
 };
@@ -16,18 +20,10 @@ use pikutracker_core::project::{
 use pikutracker_core::synth::{SAMPLE_RATE, SAMPLES_PER_TICK};
 use support::{pane_text, render_play, status_line};
 
-const SONG: &str = "songs/song.lua";
 const SAMPLE: &str = "sfx/song_inst9_bass_sfx.wav";
 const INSTRUMENT: &str = "instruments/song_inst9_bass_sfx.lua";
 const BASS: u8 = 9;
-const SAW: u8 = 2;
-const PULSE: u8 = 4;
-const LOUDEST: u8 = 7;
 const SPEED: u8 = 16;
-const SLIDE: u8 = 1;
-const VIBRATO: u8 = 2;
-const DROP: u8 = 3;
-const FADE_IN: u8 = 4;
 const SAMPLES_THE_TRACKER_STARTS_A_REPEAT_EARLY: usize = 1;
 
 fn plucked() -> SfxInstrument {
@@ -43,7 +39,7 @@ fn plucked() -> SfxInstrument {
     }
 }
 
-fn looping() -> SfxInstrument {
+fn looped_pluck() -> SfxInstrument {
     SfxInstrument {
         loop_start: 1,
         loop_end: 3,
@@ -68,13 +64,6 @@ fn playing(steps: &[Step], sfx: SfxInstrument) -> Project {
     phrase.set_length(steps.len() as i32);
     phrase.set_speed(SPEED.into());
     with_bass(project, sfx)
-}
-
-fn transposed(mut project: Project, semitones: i32) -> Project {
-    let mut entry = ChainEntry::new(PhraseId::new(0));
-    entry.set_transpose(semitones);
-    *project.chain_mut(ChainId::new(0)).entry_mut(1) = Some(entry);
-    project
 }
 
 fn samples_of(ticks: usize) -> usize {
@@ -119,16 +108,12 @@ fn tokens(disk: &Disk) -> Vec<String> {
         .collect()
 }
 
-fn exported_in_app(project: &Project) -> (pikutracker_core::app::App, Disk) {
-    let mut disk = Disk::nekomata_project();
-    let mut app = opened(project, "song.ptrk", &mut disk);
-    nekomata_export_into(&mut app, &mut disk, GAME);
-    (app, disk)
-}
-
 #[test]
 fn each_filled_slice_holds_what_the_tracker_plays_for_its_pitch() {
-    let disk = exported(&playing(&[note(30, BASS, 7), note(33, BASS, 5)], looping()));
+    let disk = exported(&playing(
+        &[note(30, BASS, 7), note(33, BASS, 5)],
+        looped_pluck(),
+    ));
 
     let recording = disk.sample(&in_game(SAMPLE));
 
@@ -136,14 +121,14 @@ fn each_filled_slice_holds_what_the_tracker_plays_for_its_pitch() {
     for pitch in 30..=33 {
         assert_plays(
             slice(&recording, pitch.into()),
-            &in_the_tracker(looping(), pitch, 0, 1),
+            &in_the_tracker(looped_pluck(), pitch, 0, 1),
         );
     }
 }
 
 #[test]
 fn the_instrument_plays_the_slice_of_its_note_once() {
-    let disk = exported(&playing(&[note(30, BASS, 7)], looping()));
+    let disk = exported(&playing(&[note(30, BASS, 7)], looped_pluck()));
 
     let instrument = disk.instrument(&in_game(INSTRUMENT));
 
@@ -164,7 +149,7 @@ fn slices_are_filled_from_the_lowest_to_the_highest_pitch_played_with_transposes
     let steps = [note(12, BASS, 7), note(20, BASS, 5), note(50, SAW, 5)];
 
     let untransposed = exported(&playing(&steps, plucked()));
-    let with_a_transpose = exported(&transposed(playing(&steps, plucked()), -15));
+    let with_a_transpose = exported(&played_again_transposed(playing(&steps, plucked()), -15));
 
     let filled = |disk: &Disk| filled_pitches(&disk.sample(&in_game(SAMPLE)));
     assert_eq!(filled(&untransposed), (12..=20).collect::<Vec<_>>());
@@ -185,7 +170,7 @@ fn the_pitches_an_arpeggio_reads_are_filled() {
         note(24, SAW, 5),
     ];
 
-    let disk = exported(&playing(&steps, looping()));
+    let disk = exported(&playing(&steps, looped_pluck()));
 
     assert_eq!(
         filled_pitches(&disk.sample(&in_game(SAMPLE))),
@@ -202,18 +187,18 @@ fn a_slice_lasts_as_long_as_the_longest_note_with_the_instruments_loop_written_o
         note(40, BASS, 7),
     ];
 
-    let disk = exported(&playing(&held, looping()));
+    let disk = exported(&playing(&held, looped_pluck()));
 
     assert_eq!(slice_length(&disk), steps_long(3) + CROSSFADE_SAMPLES);
     assert_plays(
         slice(&disk.sample(&in_game(SAMPLE)), 30),
-        &in_the_tracker(looping(), 30, 0, 3),
+        &in_the_tracker(looped_pluck(), 30, 0, 3),
     );
 }
 
 #[test]
 fn the_longest_note_is_looked_for_in_loose_phrases_too() {
-    let mut project = playing(&[note(30, BASS, 7)], looping());
+    let mut project = playing(&[note(30, BASS, 7)], looped_pluck());
     let loose = project.phrase_mut(PhraseId::new(5));
     fill_steps(loose, &[note(44, BASS, 7); 2]);
     loose.set_length(2);
@@ -230,7 +215,7 @@ fn the_longest_note_is_looked_for_in_loose_phrases_too() {
 
 #[test]
 fn a_note_cut_by_the_end_of_its_row_counts_up_to_the_cut() {
-    let mut project = playing(&[note(30, BASS, 7); 8], looping());
+    let mut project = playing(&[note(30, BASS, 7); 8], looped_pluck());
     project.phrase_mut(PhraseId::new(0)).set_loop(0, 8);
     let phrase = project.phrase_mut(PhraseId::new(1));
     fill_steps(phrase, &[note(20, SAW, 5); 3]);
@@ -300,7 +285,7 @@ fn a_looping_instrument_is_held_over_steps() {
     let held = [note(30, BASS, 7), note(30, BASS, 7), note(30, BASS, 3)];
 
     assert_eq!(
-        tokens(&exported(&playing(&held, looping()))),
+        tokens(&exported(&playing(&held, looped_pluck()))),
         ["F#4", TIE, TIE]
     );
 }
@@ -309,12 +294,12 @@ fn a_looping_instrument_is_held_over_steps() {
 fn a_fade_in_and_a_drop_start_the_instrument_again_as_in_the_tracker() {
     let drop = Step::new(30, BASS, 5, DROP).unwrap();
 
-    let disk = exported(&playing(&[note(30, BASS, 5), drop], looping()));
+    let disk = exported(&playing(&[note(30, BASS, 5), drop], looped_pluck()));
 
     assert_eq!(tokens(&disk), ["F#4", "F#4"]);
 
     let fade = Step::new(30, BASS, 5, FADE_IN).unwrap();
-    let faded = exported(&playing(&[note(30, BASS, 5), fade], looping()));
+    let faded = exported(&playing(&[note(30, BASS, 5), fade], looped_pluck()));
 
     let notes: Vec<String> = tokens(&faded)
         .into_iter()
@@ -325,7 +310,7 @@ fn a_fade_in_and_a_drop_start_the_instrument_again_as_in_the_tracker() {
 
 #[test]
 fn a_phrase_loop_starts_the_instrument_again_on_each_repeat() {
-    let mut project = playing(&[note(30, BASS, 5); 6], looping());
+    let mut project = playing(&[note(30, BASS, 5); 6], looped_pluck());
     project.phrase_mut(PhraseId::new(0)).set_loop(2, 6);
 
     let disk = exported(&project);
@@ -340,7 +325,7 @@ fn vibrato_bends_the_slice_and_the_note_after_it_goes_on_inside_the_slice() {
     let vibrato = Step::new(30, BASS, 5, VIBRATO).unwrap();
     let steps = [note(30, BASS, 5), vibrato, note(30, BASS, 5)];
 
-    let written = nekomata_steps(&exported(&playing(&steps, looping())));
+    let written = nekomata_steps(&exported(&playing(&steps, looped_pluck())));
 
     assert_eq!(
         written
@@ -378,7 +363,7 @@ fn cues(steps: &[NekomataStep]) -> Vec<Option<f64>> {
 fn a_drop_to_another_pitch_goes_on_inside_the_slice_as_in_the_tracker() {
     let drop = Step::new(33, BASS, 5, DROP).unwrap();
 
-    let disk = exported(&playing(&[note(30, BASS, 5), drop], looping()));
+    let disk = exported(&playing(&[note(30, BASS, 5), drop], looped_pluck()));
 
     assert_eq!(tokens(&disk), ["F#4", "A4"]);
     let [None, Some(cued)] = cues(&nekomata_steps(&disk))[..] else {
@@ -392,14 +377,14 @@ fn a_drop_to_another_pitch_goes_on_inside_the_slice_as_in_the_tracker() {
 fn a_slide_to_the_same_pitch_holds_the_instrument() {
     let slide = Step::new(30, BASS, 5, SLIDE).unwrap();
 
-    let disk = exported(&playing(&[note(30, BASS, 5), slide], looping()));
+    let disk = exported(&playing(&[note(30, BASS, 5), slide], looped_pluck()));
 
     assert_eq!(tokens(&disk), ["F#4", TIE]);
 }
 
 #[test]
 fn the_instruments_own_buzz_is_in_its_slices_and_its_dampen_on_its_part() {
-    let mut buzzed = looping();
+    let mut buzzed = looped_pluck();
     buzzed.filters.set_buzz(true);
     let mut filtered = buzzed.clone();
     filtered.filters.set_dampen(2);
@@ -420,14 +405,14 @@ fn the_instruments_own_buzz_is_in_its_slices_and_its_dampen_on_its_part() {
 
 #[test]
 fn the_instruments_own_reverb_is_a_loss_that_jumps_to_the_instrument() {
-    let mut echoing = looping();
+    let mut echoing = looped_pluck();
     echoing.filters.set_reverb(2);
 
     let (mut app, disk) = exported_in_app(&playing(&[note(30, BASS, 7)], echoing));
 
     assert_plays(
         slice(&disk.sample(&in_game(SAMPLE)), 30),
-        &in_the_tracker(looping(), 30, 0, 1),
+        &in_the_tracker(looped_pluck(), 30, 0, 1),
     );
     assert_eq!(
         log_items(&mut app),
@@ -458,7 +443,7 @@ fn notes_transposed_past_the_slices_are_losses_that_jump_to_their_step() {
         note(60, BASS, 5),
         note(60, BASS, 5),
     ];
-    let project = transposed(playing(&steps, looping()), 4);
+    let project = played_again_transposed(playing(&steps, looped_pluck()), 4);
 
     let (mut app, disk) = exported_in_app(&project);
 
@@ -480,8 +465,8 @@ fn notes_transposed_past_the_slices_are_losses_that_jump_to_their_step() {
 
 #[test]
 fn notes_transposed_below_the_first_slice_are_losses_too() {
-    let project = transposed(
-        playing(&[note(5, BASS, 5), note(30, BASS, 5)], looping()),
+    let project = played_again_transposed(
+        playing(&[note(5, BASS, 5), note(30, BASS, 5)], looped_pluck()),
         -30,
     );
 
@@ -498,7 +483,7 @@ fn an_edited_instrument_file_still_fits_the_sample_of_a_later_export() {
     let edited = "return { sample = \"song_inst9_bass_sfx\", play_mode = synth.FORWARD, slices = 88, cutoff = 0.5 }\n";
     let mut disk = Disk::nekomata_project().with(&in_game(INSTRUMENT), edited);
     let longer = [note(20, BASS, 7), note(20, BASS, 7), note(45, BASS, 5)];
-    let mut app = opened(&playing(&longer, looping()), "song.ptrk", &mut disk);
+    let mut app = opened(&playing(&longer, looped_pluck()), "song.ptrk", &mut disk);
 
     nekomata_export_into(&mut app, &mut disk, GAME);
 
@@ -507,12 +492,12 @@ fn an_edited_instrument_file_still_fits_the_sample_of_a_later_export() {
     for pitch in [20, 45] {
         assert_plays(
             slice(&recording, i32::from(pitch)),
-            &in_the_tracker(looping(), pitch, 0, 2),
+            &in_the_tracker(looped_pluck(), pitch, 0, 2),
         );
     }
-    let shorter = exported(&playing(&[note(30, BASS, 7)], looping()));
+    let shorter = exported(&playing(&[note(30, BASS, 7)], looped_pluck()));
     assert_eq!(
         shorter.instrument(&in_game(INSTRUMENT)),
-        exported(&playing(&longer, looping())).instrument(&in_game(INSTRUMENT))
+        exported(&playing(&longer, looped_pluck())).instrument(&in_game(INSTRUMENT))
     );
 }

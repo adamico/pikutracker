@@ -3,6 +3,7 @@ mod picotron_support;
 mod support;
 
 use nekomata_support::instrument::{NekomataInstrument, PartFilter};
+use nekomata_support::projects::{NOISE, PHASER, PULSE, SAW, SONG, SQUARE, TRIANGLE};
 use nekomata_support::{Disk, exported, in_game};
 use picotron_support::{note, project_playing};
 use pikutracker_core::project::{
@@ -12,14 +13,7 @@ use pikutracker_core::project::{
 use std::collections::BTreeMap;
 use support::wav::Recording;
 
-const SONG: &str = "songs/song.lua";
-const TRIANGLE: u8 = 0;
 const TILTED_SAW: u8 = 1;
-const SAW: u8 = 2;
-const SQUARE: u8 = 3;
-const PULSE: u8 = 4;
-const NOISE: u8 = 6;
-const PHASER: u8 = 7;
 const BASS: u8 = 9;
 const FRAMES_PER_CYCLE: usize = 256;
 const LARGEST_ERROR: f64 = 0.02;
