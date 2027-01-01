@@ -132,7 +132,7 @@ The songs need nekomata 4.0 or later.
 
 It writes the Song as one nekomata song, with a list of the row each Tune starts at, and each Phrase that no Chain uses as a song of its own. Notes, volumes, Speeds, transposes, loops and Stops carry over, and so do slides, vibrato, drops, fades and arpeggios.
 
-Each Step becomes one nekomata step. A Phrase with a fade gets up to 8 nekomata steps per Step, so that the volume can change across the Step. A Phrase with an arpeggio that nekomata can't play exactly as one command also gets several, and so does one with an arpeggio on noise. It lasts as long as before, but its step numbers differ from the tracker's.
+Each Step becomes one nekomata step. A Phrase with a fade gets up to 8 nekomata steps per Step, so that the volume can change across the Step. A Phrase with an arpeggio that nekomata can't play exactly as one command also gets several, and so does one with an arpeggio on noise or on an SFX Instrument. It lasts as long as before, but its step numbers differ from the tracker's. When an SFX Instrument plays on into a Phrase loop, the steps that only the repeats play come after the Phrase's last Step.
 
 Each Built-in Instrument plays a sample of PICO-8's own wave, at the level it has in the tracker. Noise gets brighter and louder with pitch, as it does in the tracker, so its Steps have lower volumes at low pitches. A Phrase that plays noise is written once for each transpose it is played at, because its volumes differ. A Waveform Instrument plays a sample of the wave you drew, with its Bass, DETUNE and DAMPEN. The samples go in the game's `sfx/` folder, and every Export rewrites them. The instrument files go in `instruments/` and are written only when missing, so your changes to them are kept. Delete an instrument file to get the exported one back.
 
@@ -144,7 +144,9 @@ These are lost or changed:
 
 - NOIZ and REVERB are dropped from a Phrase, and REVERB from a Custom Instrument. You can add reverb or delay in nekomata.
 - A note on an SFX Instrument is silent when its transpose takes it above D#7 or below C0 in nekomata.
-- At Speeds above 32, an arpeggio is dropped when its Phrase loop starts too late for nekomata to jump to.
+- A slide to another pitch on an SFX Instrument becomes a new note, which starts the Instrument again.
+- An arpeggio, or a note that goes on after a vibrato or a drop, can play an SFX Instrument out of time. This happens only when the Project also holds a note of more than about 4 seconds on that Instrument.
+- At Speeds above 32, an arpeggio is dropped when its Phrase loop starts or ends too late for nekomata to jump to.
 - A looping Phrase that no Chain uses plays its lead-in again on every repeat.
 - A Tune whose name is already taken is listed under a name with a number added.
 

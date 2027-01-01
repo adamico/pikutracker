@@ -5,6 +5,12 @@ use crate::project::{ARPEGGIO_GROUP, Phrase, Project, arpeggio_group_start};
 use crate::synth::{FX_DROP, FX_FADE_IN};
 use std::ops::Range;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Pass {
+    First,
+    Repeat,
+}
+
 pub(super) struct HeldNote {
     pub(super) sampled: FilteredInstrument,
     pub(super) steps: Range<usize>,
@@ -20,7 +26,7 @@ pub(super) struct HeldNotes<'a> {
 }
 
 impl HeldNote {
-    fn starting(project: &Project, phrase: &Phrase, index: usize) -> Option<Self> {
+    fn starting(project: &Project, phrase: &Phrase, pass: Pass, index: usize) -> Option<Self> {
         let step = phrase.step(index);
         let played = FilteredInstrument::in_phrase(project, phrase.filters(), step.instrument());
         let sampled = played.undampened();
@@ -31,7 +37,7 @@ impl HeldNote {
             instrument_ticks: sfx_instrument(project, sampled.instrument())
                 .and_then(|sfx| sfx_instrument_ticks(&sfx)),
             ticks_before_it_starts: u32::from(step.effect() == FX_FADE_IN),
-            starts_before_its_step: repeats_from(phrase, index),
+            starts_before_its_step: pass.repeats_from(phrase, index),
         })
     }
 
@@ -47,7 +53,7 @@ impl HeldNote {
         })
     }
 
-    fn goes_on_at(&self, phrase: &Phrase, index: usize) -> bool {
+    fn goes_on_at(&self, phrase: &Phrase, pass: Pass, index: usize) -> bool {
         let step = phrase.step(index);
         let same_pitch = self.last_pitch == step.pitch();
         let goes_on_to_pitch = match step.effect() {
@@ -56,7 +62,7 @@ impl HeldNote {
             _ => same_pitch,
         };
         self.steps.end == index
-            && !repeats_from(phrase, index)
+            && !pass.repeats_from(phrase, index)
             && self.sampled.instrument() == step.instrument()
             && goes_on_to_pitch
             && !self.has_ended_before(phrase, index)
@@ -89,18 +95,25 @@ impl HeldNote {
     }
 }
 
-fn repeats_from(phrase: &Phrase, index: usize) -> bool {
-    phrase
-        .phrase_loop()
-        .is_some_and(|repeats| repeats.start == index)
+impl Pass {
+    fn repeats_from(self, phrase: &Phrase, index: usize) -> bool {
+        self == Self::Repeat
+            && phrase
+                .phrase_loop()
+                .is_some_and(|repeats| repeats.start == index)
+    }
 }
 
 impl<'a> HeldNotes<'a> {
-    pub(super) fn of(project: &Project, phrase: &'a Phrase) -> Self {
+    pub(super) fn of_both_passes(project: &Project, phrase: &'a Phrase) -> [Self; 2] {
+        [Pass::First, Pass::Repeat].map(|pass| Self::of(project, phrase, pass))
+    }
+
+    pub(super) fn of(project: &Project, phrase: &'a Phrase, pass: Pass) -> Self {
         let mut notes: Vec<HeldNote> = Vec::new();
         for index in (0..phrase.length()).filter(|&index| phrase.sounds_at(index)) {
             match notes.last_mut() {
-                Some(held) if held.goes_on_at(phrase, index) => {
+                Some(held) if held.goes_on_at(phrase, pass, index) => {
                     held.steps.end += 1;
                     held.last_pitch = phrase.step(index).pitch();
                 }
@@ -108,7 +121,7 @@ impl<'a> HeldNotes<'a> {
                     let plays_again_in_time = last
                         .filter(|last| last.steps.end == index)
                         .is_some_and(|last| last.has_ended_before(phrase, index));
-                    if let Some(mut note) = HeldNote::starting(project, phrase, index) {
+                    if let Some(mut note) = HeldNote::starting(project, phrase, pass, index) {
                         note.starts_before_its_step |= plays_again_in_time;
                         notes.push(note);
                     }
@@ -128,4 +141,17 @@ impl<'a> HeldNotes<'a> {
             .find(|note| note.steps.contains(&index))
             .map(|note| note.ticks_before(self.phrase, index))
     }
+
+    pub(super) fn start_at(&self, index: usize) -> bool {
+        self.notes.iter().any(|note| note.steps.start == index)
+    }
+}
+
+pub(super) fn differ_between_passes(project: &Project, phrase: &Phrase) -> bool {
+    let [first, repeat] = HeldNotes::of_both_passes(project, phrase);
+    phrase.phrase_loop().is_some_and(|mut steps| {
+        steps.any(|index| {
+            first.instrument_ticks_before(index) != repeat.instrument_ticks_before(index)
+        })
+    })
 }

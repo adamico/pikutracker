@@ -36,8 +36,10 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 - An SFX Instrument without a loop ends by itself, so its slices stop there when the longest note is longer. What follows would be silent. Every slice also holds the 64 samples of the synth's crossfade, which play while the note is released.
 - nekomata cuts a sample into slices of equal length, so a silent slice takes as much space as a filled one. A sample takes 88 × 2 bytes × 22 050, or 3.9 MB, per second of its longest note: 0.8 MB for a pluck of 24 Ticks, 16.5 MB for a looping Instrument held through 32 Steps at Speed 16, and 263 MB for 32 Steps at Speed 255. There is no limit, because a shorter slice would end the note early.
 - The Instrument's own NOIZ, BUZZ and DETUNE are rendered into the slices. Its DAMPEN is the part's filter, as for the other Instruments.
-- The tracker starts an SFX Instrument again on a new pitch, a fade in, a drop that keeps the pitch, each repeat of a Phrase loop, and the first Step after an Instrument without a loop has ended. There the Export writes a note instead of a tie. A note held into a Phrase loop that starts later than Step 0 also starts again on the first pass, where the tracker holds it, because nekomata plays the same step on every pass.
-- Where the tracker goes on but nekomata needs a new note, after a vibrato or on a drop to another pitch, `STA` starts it at the same place in its slice. `STA` counts in 255ths of a slice.
+- The tracker starts an SFX Instrument again on a new pitch, a fade in, a drop that keeps the pitch, each repeat of a Phrase loop, and the first Step after an Instrument without a loop has ended. There the Export writes a note instead of a tie. nekomata plays the same step on every pass, so where the first pass and the repeats of a loop differ, the steps that only the repeats play are written after the Phrase's end. The first pass hops to them, and they hop back into the loop where both are the same again. A note held into a loop then goes on in the first pass and starts again on each repeat. It costs one nekomata step, or more when the note has a cue of its own. Measured: 0.6 dB.
+- `HOP` has to reach those steps, so such a Phrase is split in 7 at most when its loop ends at Step 32, and an arpeggio above Speed 32 is out of reach sooner. A cut copy never repeats, so it has none.
+- An arpeggio is always written as plain notes, because nekomata keeps the old slice through an `ARP` or a `PSL`. Each note starts with `STA` at the place the Instrument has reached, or at the slice's start where the tracker starts the Instrument again. Measured: 0.4 dB, and 0.5 dB when the Instrument goes on across Steps.
+- Where the tracker goes on but nekomata needs a new note, after a vibrato or on a drop to another pitch, `STA` starts it at the same place in its slice. `STA` counts in 255ths of a slice, so a cue strays by up to a Tick when the longest note lasts 510 Ticks. A Step with a cue further off than that is a Loss: beside a note of 4,096 Ticks an arpeggio measured 3.0 dB. Beside one of 512 it was 0.5 dB.
 - A note whose pitch is above 63 or below -24 once transposed has no slice. It is silent and a Loss.
 - A Custom Instrument that the Project doesn't define is silent in the tracker, so its sample is silent.
 - Measured against the tracker: 0.4 dB, 0.6 dB with a loop, 0.6 dB with DAMPEN 2, and 0.8 dB with vibrato.
@@ -56,7 +58,8 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 **Losses.** These are no longer Losses: Custom Instrument stand-ins, NOIZ, BUZZ, DETUNE, DAMPEN, and arpeggios, except the few below. These are:
 
 - REVERB, on a Phrase or on a Custom Instrument. nekomata's delay comes close, but it is set once for the whole game in `sends.lua`, which belongs to the game. The Export never writes that file.
-- A slide into a note on an SFX Instrument. nekomata glides on the voice already playing and doesn't start the new note's slice, so the note can be silent. It is written as a new note at its own pitch.
+- A slide into a note on an SFX Instrument. nekomata glides on the voice already playing and doesn't start the new note's slice, so the note can be silent. It is written as a new note at its own pitch, from the start of its slice. An early measurement gave 5.0 dB, against 7.4 dB for the glide, and the right level in every Step. The release script gives 5.4 dB for the new note. A slide that keeps the pitch holds the note and is no Loss. A slide on a Phrase's first Step glides from C4 in the tracker, so it is one unless its note is C4.
+- A note that has to start inside a slice too long for `STA` to place it, as above.
 - A note on a sliced sample transposed past its slices, as above.
 - An arpeggio above Speed 32 that would need too large a split, as above.
 - Suffixed Tunes and looping Loose Phrases that replay their lead-in, as before.
@@ -88,4 +91,4 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 - A note added in nekomata on a sliced instrument is silent if its pitch is outside the range the Project played.
 - A sliced sample grows with its longest note: about 1 MB at a quarter of a second, whatever the number of pitches played.
 - Phrases that hold a fade, or an arpeggio one `ARP` can't play exactly, no longer have the tracker's step numbers.
-- Not measured yet: a slide written as a new note, and arpeggios on SFX Instruments. Any that can't be carried over becomes a Loss.
+- A looping Phrase that holds a note into its loop has a few more nekomata steps after its last Step.

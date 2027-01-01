@@ -1,5 +1,5 @@
 use super::arpeggio::{self, ArpeggioNote, ArpeggioRun, ArpeggioStart, ArpeggioStep};
-use super::instruments::is_custom;
+use super::instruments::{is_custom, plays_from_slices};
 use super::split::{LARGEST_DIGIT, Split};
 use crate::project::{Phrase, Project, SEMITONES_PER_OCTAVE, Step};
 use crate::synth::{
@@ -136,7 +136,7 @@ impl Plan {
     pub(super) fn of(project: &Project, phrase: &Phrase, split: Split) -> Self {
         let mut plan = Self {
             effects: (0..phrase.length())
-                .map(|index| single_step_effect(phrase.step(index)))
+                .map(|index| single_step_effect(project, phrase, phrase.step(index)))
                 .collect(),
             arpeggio_steps: BTreeMap::new(),
             lost_arpeggios: Vec::new(),
@@ -181,13 +181,19 @@ impl Plan {
         self.arpeggio_steps.get(&index)?.note_in(part)
     }
 
+    pub(super) fn arpeggio_notes(&self, index: usize) -> impl Iterator<Item = ArpeggioNote> + '_ {
+        let step = self.arpeggio_steps.get(&index);
+        step.into_iter().flat_map(ArpeggioStep::notes)
+    }
+
     pub(super) fn writes_arpeggio_notes(&self) -> bool {
         !self.arpeggio_steps.is_empty()
     }
 }
 
-fn single_step_effect(step: Step) -> Effect {
+fn single_step_effect(project: &Project, phrase: &Phrase, step: Step) -> Effect {
     match step.effect() {
+        FX_SLIDE if plays_from_slices(project, phrase, step.instrument()) => Effect::Plain,
         FX_SLIDE => Effect::Glide,
         FX_VIBRATO => Effect::Vibrato,
         FX_DROP if !is_custom(step.instrument()) => Effect::Drop,

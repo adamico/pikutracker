@@ -364,8 +364,9 @@ fn a_phrase_loop_starts_the_instrument_again_on_each_repeat() {
 
     let disk = exported(&project);
 
-    assert_eq!(tokens(&disk), ["F#4", TIE, "F#4", TIE, TIE, TIE]);
-    assert_eq!(slice_length(&disk), steps_long(4) + CROSSFADE_SAMPLES);
+    let (first_pass, repeated) = (["F#4", TIE, TIE, TIE, TIE, TIE], ["F#4"]);
+    assert_eq!(tokens(&disk), [&first_pass[..], &repeated[..]].concat());
+    assert_eq!(slice_length(&disk), steps_long(6) + CROSSFADE_SAMPLES);
 }
 
 #[test]

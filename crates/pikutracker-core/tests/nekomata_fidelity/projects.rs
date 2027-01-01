@@ -1,7 +1,7 @@
 use crate::picotron_support::{STOP, mark, project_playing};
 use pikutracker_core::project::{
-    ChainId, CustomInstrument, Filters, InstrumentSound, PhraseId, Project, SfxInstrument, Step,
-    WaveformInstrument,
+    ChainEntry, ChainId, CustomInstrument, Filters, InstrumentSound, PhraseId, Project,
+    SfxInstrument, Step, WaveformInstrument,
 };
 use pikutracker_core::project_file;
 use std::f32::consts::TAU;
@@ -224,6 +224,14 @@ fn custom_instruments() -> Vec<TestProject> {
             FAST_ARPEGGIO,
             plucked(),
         ),
+        sfx(
+            "sfx_held_arpeggio",
+            &[24, 24, 36, 36, 31, 31, 24, 24],
+            FAST_ARPEGGIO,
+            looping.clone(),
+        ),
+        TestProject::moving("sfx_long_note", beside_a_long_note(looping.clone())),
+        TestProject::moving("sfx_held_into_loop", held_into_a_loop(looping)),
     ]
 }
 
@@ -233,6 +241,24 @@ fn after_vibrato(sound: SfxInstrument) -> Project {
         .flat_map(|pitch| [VIBRATO, NONE].map(|effect| step(pitch, CUSTOM, effect)))
         .collect();
     with_custom(playing(32, &steps), InstrumentSound::Sfx(sound))
+}
+
+fn beside_a_long_note(sound: SfxInstrument) -> Project {
+    let mut long = steps(&[24, 29, 33, 40].repeat(4), CUSTOM, FAST_ARPEGGIO);
+    long.extend([step(24, CUSTOM, NONE); 16]);
+    with_custom(playing(32, &long), InstrumentSound::Sfx(sound))
+}
+
+fn held_into_a_loop(sound: SfxInstrument) -> Project {
+    let held = [NONE, NONE, NONE, VIBRATO, NONE].map(|effect| step(31, CUSTOM, effect));
+    let mut project = playing(20, &held);
+    project.phrase_mut(PhraseId::new(0)).set_loop(1, 5);
+    let longer = PhraseId::new(1);
+    project.phrase_mut(longer).set_length(17);
+    project.phrase_mut(longer).set_speed(20);
+    *project.chain_mut(ChainId::new(1)).entry_mut(0) = Some(ChainEntry::new(longer));
+    project.set_song_cell(0, 1, Some(ChainId::new(1)));
+    with_custom(project, InstrumentSound::Sfx(sound))
 }
 
 fn advent26() -> Project {

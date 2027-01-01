@@ -8,7 +8,7 @@ Each release has a `## X.Y.Z` section. The release workflow uses that section as
 - Noise in Nekomata Export gets brighter and louder with pitch, as it does in the tracker. A Phrase that plays noise is written once for each transpose it is played at.
 - Nekomata Export carries over BUZZ, DETUNE and DAMPEN. Phrases that play one Instrument with different filters each get their own instrument file, such as `song_saw_buzz`.
 - Nekomata Export plays each Waveform Instrument from the wave you drew, with its Bass, DETUNE and DAMPEN.
-- Nekomata Export plays each SFX Instrument with its own notes, Speed, effects, loop and filters, at every pitch the Project uses. The Log lists a note transposed too far to play.
+- Nekomata Export plays each SFX Instrument with its own notes, Speed, effects, loop and filters, at every pitch the Project uses. Arpeggios play on it too. A slide becomes a new note, and the Log lists it. The Log also lists a note transposed too far to play.
 - Nekomata Export plays fades in and out across the Step. A Phrase with a fade gets several nekomata steps per Step.
 - Nekomata Export plays every arpeggio at its own pitches and rate, on every repeat of a Phrase loop. A Phrase with an arpeggio that one nekomata command can't play exactly gets several nekomata steps per Step.
 

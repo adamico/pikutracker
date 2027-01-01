@@ -4,7 +4,7 @@ use super::names::{file_prefix, sample_name};
 use super::noise;
 use super::slices::SLICES;
 use crate::project::{
-    CustomInstrument, InstrumentSound, Project, SfxInstrument, WaveformInstrument,
+    CustomInstrument, InstrumentSound, Phrase, Project, SfxInstrument, WaveformInstrument,
     slot_of_custom_instrument,
 };
 use crate::synth::INST_NOISE;
@@ -79,6 +79,11 @@ pub(super) fn sfx_instrument(project: &Project, instrument: u8) -> Option<SfxIns
 
 pub(super) fn is_sliced(project: &Project, sampled: FilteredInstrument) -> bool {
     sfx_instrument(project, sampled.instrument()).is_some()
+}
+
+pub(super) fn plays_from_slices(project: &Project, phrase: &Phrase, instrument: u8) -> bool {
+    let played = FilteredInstrument::in_phrase(project, phrase.filters(), instrument);
+    is_sliced(project, played.undampened())
 }
 
 pub(super) fn waveform_instrument(
