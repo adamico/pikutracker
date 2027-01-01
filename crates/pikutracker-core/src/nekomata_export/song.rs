@@ -5,9 +5,8 @@ use super::losses::StepsOutOfTime;
 use super::lua::{Lua, plain_data_file};
 use super::names::{fallback_name, instrument_file_name, phrase_copy_name, transposed_name};
 use super::played::{PlayedEntry, chain_rows, entry_on};
+use super::prepared_project::PreparedProject;
 use super::row_marks;
-use super::slices::SlicedProject;
-use super::split::Split;
 use super::steps::{self, Ending, PhraseWriting};
 use super::timing::Tempo;
 use crate::project::{ChainRowPlace, PhraseId, Project, SongRowMarks, TRACKS, Tune};
@@ -52,16 +51,21 @@ impl PhraseCopy {
         }
     }
 
-    fn in_chain_row(project: &Project, entry: PlayedEntry) -> Self {
+    fn in_chain_row(prepared: &PreparedProject<'_>, entry: PlayedEntry) -> Self {
         let PlayedEntry {
             phrase,
             transpose,
             row_ticks,
             ..
         } = entry;
+        let project = prepared.project;
         let played = project.phrase(phrase);
         let cut = (played.loops() && played.ticks() > row_ticks).then(|| {
-            match Split::of(project, played).whole_nekomata_steps(row_ticks) {
+            match prepared
+                .splits
+                .of_phrase(phrase)
+                .whole_nekomata_steps(row_ticks)
+            {
                 0 => Cut::ToTicks(row_ticks),
                 nekomata_steps => Cut::ToNekomataSteps(nekomata_steps),
             }
@@ -80,10 +84,10 @@ impl PhraseCopy {
         transposed_name(&self.name_before_transposing(), self.levels_at)
     }
 
-    fn written(self, sounds: SlicedProject<'_>, tempo: Tempo) -> (steps::WrittenPhrase, f64) {
-        let project = sounds.project;
+    fn written(self, prepared: &PreparedProject<'_>, tempo: Tempo) -> (steps::WrittenPhrase, f64) {
+        let project = prepared.project;
         let phrase = project.phrase(self.phrase);
-        let split = Split::of(project, phrase);
+        let split = prepared.splits.of_phrase(self.phrase);
         let steps_per_beat = tempo.steps_per_beat(u32::from(phrase.speed())) * split.parts() as f64;
         let (length, steps_per_beat, ending) = match self.cut {
             Some(Cut::ToNekomataSteps(length)) => {
@@ -99,7 +103,7 @@ impl PhraseCopy {
         };
         let levels = Levels::at_transpose(project, phrase, self.levels_at);
         let writing = PhraseWriting {
-            sounds,
+            prepared,
             phrase,
             levels,
             split,
@@ -142,7 +146,8 @@ struct NekomataRows {
     tune_rows: Vec<usize>,
 }
 
-fn nekomata_rows(project: &Project, tunes: &[Tune]) -> NekomataRows {
+fn nekomata_rows(prepared: &PreparedProject<'_>, tunes: &[Tune]) -> NekomataRows {
+    let project = prepared.project;
     let mut rows = Vec::new();
     let mut marks = Vec::new();
     let mut tune_rows = Vec::new();
@@ -158,7 +163,7 @@ fn nekomata_rows(project: &Project, tunes: &[Tune]) -> NekomataRows {
             for chain_row in chain_rows {
                 rows.push(std::array::from_fn(|track| {
                     entry_on(project, chain_row, track).map(|played| Cell {
-                        copy: PhraseCopy::in_chain_row(project, played),
+                        copy: PhraseCopy::in_chain_row(prepared, played),
                         transpose: played.transpose,
                     })
                 }));
@@ -200,18 +205,18 @@ fn row_lua(cells: &Cells, marks: SongRowMarks, chain_names: &HashMap<Cell, Strin
 }
 
 pub(super) fn nekomata_song(
-    sounds: SlicedProject<'_>,
+    prepared: &PreparedProject<'_>,
     tunes: &[Tune],
     prefix: &str,
 ) -> WrittenSong {
-    let project = sounds.project;
+    let project = prepared.project;
     let NekomataRows {
         cells,
         marks,
         tune_rows,
-    } = nekomata_rows(project, tunes);
+    } = nekomata_rows(prepared, tunes);
     let written = song_of_rows(
-        sounds,
+        prepared,
         prefix,
         Tempo::for_song(project, tunes),
         &cells,
@@ -224,11 +229,11 @@ pub(super) fn nekomata_song(
 }
 
 pub(super) fn loose_phrase_song(
-    sounds: SlicedProject<'_>,
+    prepared: &PreparedProject<'_>,
     phrase: PhraseId,
     prefix: &str,
 ) -> WrittenSong {
-    let project = sounds.project;
+    let project = prepared.project;
     let played = project.phrase(phrase);
     let mut cells: Cells = [None; TRACKS];
     cells[0] = Some(Cell {
@@ -240,7 +245,7 @@ pub(super) fn loose_phrase_song(
         ..SongRowMarks::default()
     };
     song_of_rows(
-        sounds,
+        prepared,
         prefix,
         Tempo::for_phrase(played.speed()),
         &[cells],
@@ -249,13 +254,13 @@ pub(super) fn loose_phrase_song(
 }
 
 fn song_of_rows(
-    sounds: SlicedProject<'_>,
+    prepared: &PreparedProject<'_>,
     prefix: &str,
     tempo: Tempo,
     rows: &[Cells],
     marks: &[SongRowMarks],
 ) -> WrittenSong {
-    let project = sounds.project;
+    let project = prepared.project;
     let placed = || rows.iter().flatten().flatten().copied();
     let phrase_names = names_in_song_order(placed().map(|cell| cell.copy), PhraseCopy::name);
     let mut instruments = BTreeSet::new();
@@ -263,7 +268,7 @@ fn song_of_rows(
     let phrases: BTreeMap<&str, Lua> = phrase_names
         .iter()
         .map(|(copy, name)| {
-            let (written, steps_per_beat) = copy.written(sounds, tempo);
+            let (written, steps_per_beat) = copy.written(prepared, tempo);
             instruments.extend(&written.instruments);
             let steps = out_of_time.entry(copy.phrase).or_default();
             steps.extend(&written.out_of_time);

@@ -1,10 +1,11 @@
 use super::effects::{self, Effect, Plan};
 use super::held_notes::Pass;
-use super::names::MOST_STEPS_IN_A_CUT_NAME;
+use super::played::played_entries;
 use super::steps::{self, HOP_STOP};
 use super::volume_change::VolumeChange;
-use crate::project::{Phrase, Project};
+use crate::project::{Phrase, PhraseId, Project, Tune};
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 const NEKOMATA_TICKS_PER_NEKOMATA_STEP: u32 = 6;
 const MOST_PARTS: u8 = 8;
@@ -18,8 +19,28 @@ pub(super) struct Split {
     parts: u8,
 }
 
+#[derive(Clone, Debug, Default)]
+pub(super) struct Splits(HashMap<PhraseId, Split>);
+
+impl Splits {
+    pub(super) fn of(project: &Project, tunes: &[Tune]) -> Self {
+        let mut splits = HashMap::new();
+        let in_tunes = played_entries(project, tunes).map(|played| played.phrase);
+        for phrase in in_tunes.chain(project.loose_phrases()) {
+            splits
+                .entry(phrase)
+                .or_insert_with(|| Split::of(project, project.phrase(phrase)));
+        }
+        Self(splits)
+    }
+
+    pub(super) fn of_phrase(&self, phrase: PhraseId) -> Split {
+        self.0[&phrase]
+    }
+}
+
 impl Split {
-    pub(super) fn of(project: &Project, phrase: &Phrase) -> Self {
+    fn of(project: &Project, phrase: &Phrase) -> Self {
         let unsplit = Self {
             speed: phrase.speed(),
             parts: UNSPLIT,
@@ -140,9 +161,6 @@ impl Split {
 }
 
 fn most_parts_for_an_arpeggio(phrase: &Phrase, plan: &Plan) -> u8 {
-    let for_the_cut_name = phrase
-        .phrase_loop()
-        .map_or(usize::MAX, |repeats| MOST_STEPS_IN_A_CUT_NAME / repeats.end);
     let slides = plan
         .effects()
         .enumerate()
@@ -152,9 +170,7 @@ fn most_parts_for_an_arpeggio(phrase: &Phrase, plan: &Plan) -> u8 {
     } else {
         usize::MAX
     };
-    for_the_cut_name
-        .min(for_a_slide)
-        .min(usize::from(phrase.speed())) as u8
+    for_a_slide.min(usize::from(phrase.speed())) as u8
 }
 
 fn volume_changes(phrase: &Phrase) -> bool {

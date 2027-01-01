@@ -2,6 +2,7 @@ mod nekomata_support;
 mod picotron_support;
 mod support;
 
+use nekomata_support::projects::exported_in_app;
 use nekomata_support::song::{NekomataSong, REST, TIE, TimedStep};
 use nekomata_support::{Disk, GAME, exported, in_game, log_items, nekomata_export_into, opened};
 use picotron_support::{note, project_playing};
@@ -409,6 +410,36 @@ fn an_arpeggio_too_fine_for_the_loop_start_hop_reaches_is_a_loss_at_its_step() {
 
     assert_eq!(
         log_items(&mut app),
+        ["PHRASE 00 STEP 00 LOSES ITS ARPEGGIO ENTER GO TO NOTE"]
+    );
+}
+
+#[test]
+fn a_cut_arpeggio_of_more_than_999_nekomata_steps_is_no_loss() {
+    let steps = arpeggio(ARP_FAST, FOUR_PITCHES).repeat(8);
+    let project = beside_a_row_of(looping(at_speed(200, &steps), 0, 32), 180, 32);
+
+    let song = song_that_loses_nothing(&project);
+
+    let timed = song.timed_steps(0, 0);
+    assert!(timed.len() > 999, "{}", timed.len());
+    let starts = pitch_starts(&timed);
+    assert_eq!(starts.len(), 180 * 32 / 4);
+    assert!(song.cell(0, 0).unwrap().len() <= 8);
+}
+
+#[test]
+fn an_arpeggio_above_speed_28_is_a_loss_when_the_repeats_of_a_loop_to_the_last_step_differ() {
+    let mut steps = arpeggio(ARP_FAST, FOUR_PITCHES).repeat(8);
+    steps[28..].fill(Step::default());
+    let losses = |speed| {
+        let project = looping(at_speed(speed, &steps), 1, 32);
+        log_items(&mut exported_in_app(&project).0)
+    };
+
+    assert_eq!(losses(28), Vec::<String>::new());
+    assert_eq!(
+        losses(29),
         ["PHRASE 00 STEP 00 LOSES ITS ARPEGGIO ENTER GO TO NOTE"]
     );
 }

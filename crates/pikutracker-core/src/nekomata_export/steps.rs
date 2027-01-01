@@ -4,8 +4,9 @@ use super::held_notes::{HeldNotes, Pass};
 use super::instruments;
 use super::levels::Levels;
 use super::lua::Lua;
-use super::played::{self, first_instrument_heard};
-use super::slices::{Cue, FilledSlices, SlicedProject, Slices};
+use super::played::first_instrument_heard;
+use super::prepared_project::PreparedProject;
+use super::slices::{Cue, FilledSlices};
 use super::split::Split;
 use super::volume_change::VolumeChange;
 use crate::midi_import::MIDI_KEY_OF_PITCH_0;
@@ -23,7 +24,7 @@ const OCTAVE_OF_MIDI_KEY_0: i32 = -1;
 
 #[derive(Clone, Copy)]
 pub(super) struct PhraseWriting<'a> {
-    pub(super) sounds: SlicedProject<'a>,
+    pub(super) prepared: &'a PreparedProject<'a>,
     pub(super) phrase: &'a Phrase,
     pub(super) levels: Levels<'a>,
     pub(super) split: Split,
@@ -227,8 +228,8 @@ impl<'a> PassWriter<'a> {
         Self {
             writing,
             pass: Pass::First,
-            plan: Plan::of(writing.sounds.project, writing.phrase, writing.split),
-            held_notes: HeldNotes::of(writing.sounds.project, writing.phrase, Pass::First),
+            plan: Plan::of(writing.prepared.project, writing.phrase, writing.split),
+            held_notes: HeldNotes::of(writing.prepared.project, writing.phrase, Pass::First),
             playing,
             held: None,
             held_volume: None,
@@ -243,7 +244,7 @@ impl<'a> PassWriter<'a> {
         Self {
             pass: Pass::Repeat,
             held_notes: HeldNotes::of(
-                first.writing.sounds.project,
+                first.writing.prepared.project,
                 first.writing.phrase,
                 Pass::Repeat,
             ),
@@ -263,9 +264,11 @@ impl<'a> PassWriter<'a> {
     }
 
     fn sounding_at(&self, index: usize, previous: Option<Sounding>) -> Option<Sounding> {
-        let PhraseWriting { sounds, phrase, .. } = self.writing;
+        let PhraseWriting {
+            prepared, phrase, ..
+        } = self.writing;
         let effect = self.plan.effect(index);
-        FilteredInstrument::heard_at(sounds.project, phrase, index)?;
+        FilteredInstrument::heard_at(prepared.project, phrase, index)?;
         let volume_before = self.pass.volume_before(phrase, index);
         let mut sounding = Sounding::of(phrase.step(index), volume_before, effect)?;
         if let Some(previous) = previous.filter(|_| effect.goes_on_with_an_arpeggio()) {
@@ -323,12 +326,14 @@ impl<'a> PassWriter<'a> {
     }
 
     fn place_in_slice(&self, index: usize) -> Option<PlaceInSlice> {
-        let PhraseWriting { sounds, phrase, .. } = self.writing;
+        let PhraseWriting {
+            prepared, phrase, ..
+        } = self.writing;
         let instrument_ticks = self.held_notes.instrument_ticks_before(index)?;
-        let played = FilteredInstrument::heard_at(sounds.project, phrase, index)?;
+        let played = FilteredInstrument::heard_at(prepared.project, phrase, index)?;
         Some(PlaceInSlice {
             instrument_ticks,
-            slices: sounds.slices.filled_for(played.undampened()),
+            slices: prepared.slices.filled_for(played.undampened()),
         })
     }
 
@@ -345,13 +350,13 @@ impl<'a> PassWriter<'a> {
 
     fn struck(&mut self, sounding: Sounding, volume: f64, place: Option<Cue>) -> NekomataStep {
         let PhraseWriting {
-            sounds,
+            prepared,
             phrase,
             split,
             ..
         } = self.writing;
         let named =
-            FilteredInstrument::in_phrase(sounds.project, phrase.filters(), sounding.instrument);
+            FilteredInstrument::in_phrase(prepared.project, phrase.filters(), sounding.instrument);
         let is_new = named != self.playing;
         self.playing = named;
         self.instruments.insert(named);
@@ -378,11 +383,7 @@ impl PlaceInSlice {
 
 pub(super) fn repeats_differ(project: &Project, phrase: &Phrase, split: Split) -> bool {
     let writing = PhraseWriting {
-        sounds: SlicedProject {
-            project,
-            slices: &Slices::default(),
-            spare_instrument: played::spare_instrument(project, &[]),
-        },
+        prepared: &PreparedProject::unprepared(project),
         phrase,
         levels: Levels::at_transpose(project, phrase, 0),
         split,
@@ -404,8 +405,8 @@ struct BothPasses<'a> {
 
 impl<'a> PhraseWriting<'a> {
     fn starting_instrument(self) -> FilteredInstrument {
-        first_instrument_heard(self.sounds.project, self.phrase, self.steps_written())
-            .unwrap_or(self.sounds.spare_instrument)
+        first_instrument_heard(self.prepared.project, self.phrase, self.steps_written())
+            .unwrap_or(self.prepared.spare_instrument)
     }
 
     fn steps_written(self) -> usize {

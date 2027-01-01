@@ -11,7 +11,6 @@ const TRANSPOSED_UP_INFIX: &str = "_p";
 const TRANSPOSED_DOWN_INFIX: &str = "_m";
 const FALLBACK_PREFIX: &str = "x";
 const MAX_NEKOMATA_NAME_LEN: usize = 8;
-pub(super) const MOST_STEPS_IN_A_CUT_NAME: usize = 999;
 
 pub fn file_prefix(project_stem: &str) -> String {
     project_stem

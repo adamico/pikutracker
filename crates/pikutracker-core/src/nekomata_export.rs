@@ -9,6 +9,7 @@ mod lua;
 mod names;
 mod noise;
 mod played;
+mod prepared_project;
 mod row_marks;
 mod sample_kind;
 mod samples;
@@ -28,7 +29,8 @@ pub use names::file_prefix;
 use crate::export::ExportFailure;
 use crate::project::Project;
 use filtered_instrument::FilteredInstrument;
-use slices::{SlicedProject, Slices};
+use prepared_project::PreparedProject;
+use slices::Slices;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -109,38 +111,33 @@ pub fn refusals(project: &Project) -> Vec<ExportFailure> {
 
 pub fn export(project: &Project, prefix: &str) -> NekomataExported {
     let tunes = project.tunes();
-    let slices = Slices::of(project, &tunes);
-    let sounds = SlicedProject {
-        project,
-        slices: &slices,
-        spare_instrument: played::spare_instrument(project, &tunes),
-    };
+    let prepared = PreparedProject::of(project, &tunes);
     let mut songs = Vec::new();
     let mut tune_list = None;
     let mut played_instruments = BTreeSet::new();
     let mut losses = Vec::new();
     let mut tune_list_losses = Vec::new();
     if !tunes.is_empty() {
-        let written = song::nekomata_song(sounds, &tunes, prefix);
+        let written = song::nekomata_song(&prepared, &tunes, prefix);
         let listed = tune_list::listed_tunes(project, &tunes);
         songs.push(NekomataFile::new(SONGS_FOLDER, prefix, written.contents));
         tune_list = Some(NekomataFile::in_top_folder(
             &names::tune_list_name(prefix),
             tune_list::tune_list(&listed, &written.tune_rows),
         ));
-        losses.extend(losses::song_losses(project, &tunes, &written.out_of_time));
+        losses.extend(losses::song_losses(&prepared, &tunes, &written.out_of_time));
         tune_list_losses = losses::tune_list_losses(&listed);
         played_instruments.extend(written.instruments);
     }
     for phrase in project.loose_phrases() {
-        let written = song::loose_phrase_song(sounds, phrase, prefix);
+        let written = song::loose_phrase_song(&prepared, phrase, prefix);
         songs.push(NekomataFile::new(
             SONGS_FOLDER,
             &names::loose_phrase_song_name(prefix, phrase),
             written.contents,
         ));
         losses.extend(losses::loose_phrase_losses(
-            project,
+            &prepared,
             phrase,
             &written.out_of_time,
         ));
@@ -157,7 +154,7 @@ pub fn export(project: &Project, prefix: &str) -> NekomataExported {
         .collect();
     let samples = sampled
         .into_iter()
-        .map(|sampled| NekomataSample::of_instrument(prefix, project, sampled, &slices))
+        .map(|sampled| NekomataSample::of_instrument(prefix, project, sampled, &prepared.slices))
         .collect();
     let instruments = played_instruments
         .into_iter()

@@ -122,13 +122,6 @@ impl Slices {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct SlicedProject<'a> {
-    pub(super) project: &'a Project,
-    pub(super) slices: &'a Slices,
-    pub(super) spare_instrument: FilteredInstrument,
-}
-
 fn transposed_pitch(pitch: u8, transpose: i8) -> i16 {
     i16::from(pitch) + i16::from(transpose)
 }
