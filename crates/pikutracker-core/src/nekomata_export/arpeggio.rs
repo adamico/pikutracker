@@ -19,11 +19,10 @@ impl Key {
     fn of(project: &Project, phrase: &Phrase, index: usize) -> Option<Self> {
         FilteredInstrument::heard_at(project, phrase, index)?;
         let step = phrase.step(index);
-        let group = arpeggio_group_start(index);
         step.plays_arpeggio().then(|| Self {
             effect: step.effect(),
             instrument: step.instrument(),
-            cycle: std::array::from_fn(|offset| phrase.step(group + offset).pitch()),
+            cycle: cycle_at(phrase, index),
         })
     }
 }
@@ -44,6 +43,27 @@ pub(super) struct ArpeggioRun {
     repeats: Option<Range<usize>>,
     needs_notes: bool,
     instrument_starts: Vec<usize>,
+}
+
+fn cycle_at(phrase: &Phrase, index: usize) -> [u8; ARPEGGIO_GROUP] {
+    let group = arpeggio_group_start(index);
+    std::array::from_fn(|offset| phrase.step(group + offset).pitch())
+}
+
+fn pitch_at(cycle: [u8; ARPEGGIO_GROUP], ticks_per_pitch: usize, tick: usize) -> u8 {
+    cycle[tick / ticks_per_pitch % ARPEGGIO_GROUP]
+}
+
+pub(super) fn pitches_heard_at(phrase: &Phrase, index: usize, phrase_ticks: u32) -> Vec<u8> {
+    let speed = usize::from(phrase.speed());
+    let ticks_per_pitch =
+        arpeggio_ticks_per_pitch(phrase.step(index).effect(), i32::from(phrase.speed()));
+    let end = ((index + 1) * speed).min(phrase_ticks as usize);
+    let mut pitches: Vec<u8> = (index * speed..end)
+        .map(|tick| pitch_at(cycle_at(phrase, index), ticks_per_pitch, tick))
+        .collect();
+    pitches.dedup();
+    pitches
 }
 
 pub(super) fn runs(project: &Project, phrase: &Phrase) -> Vec<ArpeggioRun> {
@@ -86,7 +106,7 @@ pub(super) fn runs(project: &Project, phrase: &Phrase) -> Vec<ArpeggioRun> {
 
 impl ArpeggioRun {
     fn pitch_at(&self, tick: usize) -> u8 {
-        self.cycle[tick / self.ticks_per_pitch % ARPEGGIO_GROUP]
+        pitch_at(self.cycle, self.ticks_per_pitch, tick)
     }
 
     pub(super) fn holds_one_pitch(&self) -> bool {

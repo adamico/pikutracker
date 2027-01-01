@@ -1,17 +1,43 @@
 use super::effects::Plan;
 use super::filtered_instrument::FilteredInstrument;
-use super::played::{PlayedEntry, played_entries};
+use super::played::{PhrasePlay, PlayedEntry, played_entries};
 use super::slices::steps_past_the_slices;
-use super::slides::steps_losing_a_slide;
+use super::slides::{loses_volume_on_repeats, steps_losing_a_slide};
 use super::split::Split;
+use super::timing::steps_started;
 use super::tune_list::ListedTune;
 use crate::export::first_in_song_order;
 use crate::picotron_export::{LossPlace, filter_names};
-use crate::project::{
-    Filters, InstrumentSound, Phrase, PhraseId, PhraseStep, Project, SongPlace, Tune,
-};
+use crate::player::phrase_reverb_is_heard;
+use crate::project::{Filters, InstrumentSound, PhraseId, PhraseStep, Project, SongPlace, Tune};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepLoss {
+    Arpeggio,
+    Slide,
+    OutOfTime,
+    PastTheSlices,
+}
+
+impl StepLoss {
+    const ALL: [Self; 4] = [
+        Self::Arpeggio,
+        Self::Slide,
+        Self::OutOfTime,
+        Self::PastTheSlices,
+    ];
+
+    const fn message(self) -> &'static str {
+        match self {
+            Self::Arpeggio => "LOSES ITS ARPEGGIO",
+            Self::Slide => "LOSES ITS SLIDE",
+            Self::OutOfTime => "PLAYS ITS INSTRUMENT OUT OF TIME",
+            Self::PastTheSlices => "IS SILENT, TRANSPOSED TOO FAR",
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NekomataLoss {
@@ -24,22 +50,8 @@ pub enum NekomataLoss {
         instrument: u8,
         name: Option<String>,
     },
-    OutOfTime {
-        phrase: PhraseId,
-        step: usize,
-        first_play: LossPlace,
-    },
-    PastTheSlices {
-        phrase: PhraseId,
-        step: usize,
-        first_play: LossPlace,
-    },
-    Slide {
-        phrase: PhraseId,
-        step: usize,
-        first_play: LossPlace,
-    },
-    Arpeggio {
+    Step {
+        kind: StepLoss,
         phrase: PhraseId,
         step: usize,
         first_play: LossPlace,
@@ -71,25 +83,13 @@ impl fmt::Display for NekomataLoss {
             Self::Filter { phrase, filter, .. } => {
                 write!(formatter, "PHRASE {:02X} LOSES {filter}", phrase.number())
             }
-            Self::Arpeggio { phrase, step, .. } => write!(
+            Self::Step {
+                kind, phrase, step, ..
+            } => write!(
                 formatter,
-                "PHRASE {:02X} STEP {step:02X} LOSES ITS ARPEGGIO",
-                phrase.number()
-            ),
-            Self::Slide { phrase, step, .. } => write!(
-                formatter,
-                "PHRASE {:02X} STEP {step:02X} LOSES ITS SLIDE",
-                phrase.number()
-            ),
-            Self::OutOfTime { phrase, step, .. } => write!(
-                formatter,
-                "PHRASE {:02X} STEP {step:02X} PLAYS ITS INSTRUMENT OUT OF TIME",
-                phrase.number()
-            ),
-            Self::PastTheSlices { phrase, step, .. } => write!(
-                formatter,
-                "PHRASE {:02X} STEP {step:02X} IS SILENT, TRANSPOSED TOO FAR",
-                phrase.number()
+                "PHRASE {:02X} STEP {step:02X} {}",
+                phrase.number(),
+                kind.message()
             ),
             Self::LeadInReplayed { phrase, .. } => write!(
                 formatter,
@@ -112,104 +112,91 @@ impl fmt::Display for NekomataLoss {
     }
 }
 
-fn first_plays(project: &Project, tunes: &[Tune]) -> Vec<PlayedEntry> {
-    first_in_song_order(
-        played_entries(project, tunes),
-        |played| played.place,
-        |played| played.phrase,
-    )
+pub(super) type StepsOutOfTime = HashMap<PhraseId, BTreeSet<usize>>;
+
+fn steps_losing(
+    project: &Project,
+    kind: StepLoss,
+    played: PhrasePlay,
+    steps_out_of_time: &StepsOutOfTime,
+) -> Vec<usize> {
+    let PhrasePlay {
+        phrase: id,
+        transpose,
+        ticks,
+    } = played;
+    let phrase = project.phrase(id);
+    let mut steps = match kind {
+        StepLoss::Arpeggio => Plan::of(project, phrase, Split::of(project, phrase)).lost_arpeggios,
+        StepLoss::Slide => steps_losing_a_slide(project, phrase, transpose, ticks),
+        StepLoss::OutOfTime => steps_out_of_time
+            .get(&id)
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect(),
+        StepLoss::PastTheSlices => steps_past_the_slices(project, phrase, transpose, ticks),
+    };
+    steps.retain(|&step| step < steps_started(ticks, phrase.speed()));
+    steps
 }
 
-fn lost_filters(phrase: &Phrase) -> Filters {
+fn lost_filters(filters: Filters) -> Filters {
     let mut lost = Filters::default();
-    if !phrase.is_silent() {
-        lost.set_reverb(phrase.filters().reverb().into());
-    }
+    lost.set_reverb(filters.reverb().into());
     lost
 }
 
-fn phrase_losses(
+fn filter_losses(
     project: &Project,
     phrase: PhraseId,
-    at_step: impl Fn(usize) -> LossPlace,
-) -> Vec<NekomataLoss> {
-    let filters = filter_names(lost_filters(project.phrase(phrase)))
+    first_play: LossPlace,
+) -> impl Iterator<Item = NekomataLoss> {
+    filter_names(lost_filters(project.phrase(phrase).filters()))
         .into_iter()
-        .map(|filter| NekomataLoss::Filter {
+        .map(move |filter| NekomataLoss::Filter {
             phrase,
             filter,
-            first_play: at_step(0),
-        });
-    let played = project.phrase(phrase);
-    let arpeggios = Plan::of(project, played, Split::of(project, played))
-        .lost_arpeggios
-        .into_iter()
-        .map(|step| NekomataLoss::Arpeggio {
-            phrase,
-            step,
-            first_play: at_step(step),
-        });
-    filters.chain(arpeggios).collect()
+            first_play,
+        })
+}
+
+fn loses_reverb(project: &Project, played: PhrasePlay) -> bool {
+    let phrase = project.phrase(played.phrase);
+    phrase.filters().reverb() > 0 && phrase_reverb_is_heard(project, phrase, played.ticks)
+}
+
+fn first_plays_losing_reverb(project: &Project, tunes: &[Tune]) -> Vec<PlayedEntry> {
+    let mut heard: HashMap<(PhraseId, u32), bool> = HashMap::new();
+    let losing = played_entries(project, tunes).filter(|played| {
+        *heard
+            .entry((played.phrase, played.row_ticks))
+            .or_insert_with(|| loses_reverb(project, played.play()))
+    });
+    first_in_song_order(losing, |played| played.place, |played| played.phrase)
 }
 
 fn first_plays_of_steps(
     project: &Project,
     tunes: &[Tune],
-    steps_losing: impl Fn(PlayedEntry) -> Vec<usize>,
-    loss: impl Fn(PhraseId, usize, LossPlace) -> NekomataLoss,
-) -> Vec<NekomataLoss> {
+    steps_losing: impl Fn(PhrasePlay) -> Vec<usize>,
+) -> Vec<(PhraseId, SongPlace)> {
     let steps = played_entries(project, tunes).flat_map(|played| {
-        steps_losing(played).into_iter().map(move |step_index| {
-            let place = SongPlace {
-                step_index,
-                ..played.place
-            };
-            (played.phrase, place)
-        })
+        steps_losing(played.play())
+            .into_iter()
+            .map(move |step_index| {
+                let place = SongPlace {
+                    step_index,
+                    ..played.place
+                };
+                (played.phrase, place)
+            })
     });
     first_in_song_order(
         steps,
         |&(_, place)| place,
         |&(phrase, place)| (phrase, place.step_index),
     )
-    .into_iter()
-    .map(|(phrase, place)| loss(phrase, place.step_index, LossPlace::Song(place)))
-    .collect()
-}
-
-const fn lost_slide(phrase: PhraseId, step: usize, first_play: LossPlace) -> NekomataLoss {
-    NekomataLoss::Slide {
-        phrase,
-        step,
-        first_play,
-    }
-}
-
-const fn out_of_time(phrase: PhraseId, step: usize, first_play: LossPlace) -> NekomataLoss {
-    NekomataLoss::OutOfTime {
-        phrase,
-        step,
-        first_play,
-    }
-}
-
-const fn past_the_slices(phrase: PhraseId, step: usize, first_play: LossPlace) -> NekomataLoss {
-    NekomataLoss::PastTheSlices {
-        phrase,
-        step,
-        first_play,
-    }
-}
-
-pub(super) type StepsOutOfTime = HashMap<PhraseId, BTreeSet<usize>>;
-
-fn steps_of(steps_out_of_time: &StepsOutOfTime, phrase: PhraseId) -> Vec<usize> {
-    steps_out_of_time
-        .get(&phrase)
-        .into_iter()
-        .flatten()
-        .copied()
-        .collect()
 }
 
 pub(super) fn song_losses(
@@ -217,49 +204,22 @@ pub(super) fn song_losses(
     tunes: &[Tune],
     steps_out_of_time: &StepsOutOfTime,
 ) -> Vec<NekomataLoss> {
-    let losing_slides = |played: PlayedEntry| {
-        let phrase = project.phrase(played.phrase);
-        steps_losing_a_slide(project, phrase, played.transpose, played.row_ticks)
-    };
-    let losing_time = |played: PlayedEntry| {
-        let ticks_per_step = u32::from(project.phrase(played.phrase).speed());
-        let mut steps = steps_of(steps_out_of_time, played.phrase);
-        steps.retain(|&step| step as u32 * ticks_per_step < played.row_ticks);
-        steps
-    };
-    let silent = |played: PlayedEntry| {
-        let phrase = project.phrase(played.phrase);
-        steps_past_the_slices(project, phrase, played.transpose, played.row_ticks)
-    };
-    first_plays(project, tunes)
+    let mut losses: Vec<NekomataLoss> = first_plays_losing_reverb(project, tunes)
         .into_iter()
-        .flat_map(|played| {
-            phrase_losses(project, played.phrase, |step_index| {
-                LossPlace::Song(SongPlace {
-                    step_index,
-                    ..played.place
-                })
-            })
-        })
-        .chain(first_plays_of_steps(
-            project,
-            tunes,
-            losing_slides,
-            lost_slide,
-        ))
-        .chain(first_plays_of_steps(
-            project,
-            tunes,
-            losing_time,
-            out_of_time,
-        ))
-        .chain(first_plays_of_steps(
-            project,
-            tunes,
-            silent,
-            past_the_slices,
-        ))
-        .collect()
+        .flat_map(|played| filter_losses(project, played.phrase, LossPlace::Song(played.place)))
+        .collect();
+    for kind in StepLoss::ALL {
+        let steps = first_plays_of_steps(project, tunes, |played| {
+            steps_losing(project, kind, played, steps_out_of_time)
+        });
+        losses.extend(steps.into_iter().map(|(phrase, place)| NekomataLoss::Step {
+            kind,
+            phrase,
+            step: place.step_index,
+            first_play: LossPlace::Song(place),
+        }));
+    }
+    losses
 }
 
 pub(super) fn loose_phrase_losses(
@@ -269,24 +229,30 @@ pub(super) fn loose_phrase_losses(
 ) -> Vec<NekomataLoss> {
     let at_step = |step_index| LossPlace::LoosePhrase(PhraseStep { phrase, step_index });
     let played = project.phrase(phrase);
-    let mut losses = phrase_losses(project, phrase, at_step);
-    losses.extend(
-        steps_losing_a_slide(project, played, 0, played.ticks())
-            .into_iter()
-            .map(|step| lost_slide(phrase, step, at_step(step))),
-    );
-    losses.extend(
-        steps_of(steps_out_of_time, phrase)
-            .into_iter()
-            .map(|step| out_of_time(phrase, step, at_step(step))),
-    );
+    let play = PhrasePlay::of_loose_phrase(project, phrase);
+    let mut losses = Vec::new();
+    if loses_reverb(project, play) {
+        losses.extend(filter_losses(project, phrase, at_step(0)));
+    }
+    for kind in StepLoss::ALL {
+        let mut steps = steps_losing(project, kind, play, steps_out_of_time);
+        if kind == StepLoss::Slide && steps.first() != Some(&0) && loses_volume_on_repeats(played) {
+            steps.insert(0, 0);
+        }
+        losses.extend(steps.into_iter().map(|step| NekomataLoss::Step {
+            kind,
+            phrase,
+            step,
+            first_play: at_step(step),
+        }));
+    }
     let has_a_lead_in = played
         .phrase_loop()
         .is_some_and(|repeats| repeats.start > 0);
     if has_a_lead_in {
         losses.push(NekomataLoss::LeadInReplayed {
             phrase,
-            first_play: LossPlace::LoosePhrase(PhraseStep::first(phrase)),
+            first_play: at_step(0),
         });
     }
     losses

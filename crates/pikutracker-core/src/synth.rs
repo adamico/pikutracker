@@ -120,10 +120,30 @@ pub enum Instrument {
     Waveform(Waveform),
 }
 
+impl Instrument {
+    fn without_reverb(mut self) -> Self {
+        let filters = match &mut self {
+            Self::Sfx(sound) => &mut sound.filters,
+            Self::Waveform(wave) => &mut wave.filters,
+        };
+        *filters -= reverb_level(*filters) * REVERB_UNIT;
+        self
+    }
+}
+
+pub(crate) fn without_reverb(instruments: Instruments) -> Instruments {
+    instruments
+        .into_iter()
+        .map(|(number, instrument)| (number, instrument.without_reverb()))
+        .collect()
+}
+
 pub type Instruments = BTreeMap<u8, Instrument>;
 
+const REVERB_UNIT: u8 = 24;
+
 pub const fn packed_filters(noiz: bool, buzz: bool, detune: u8, reverb: u8, dampen: u8) -> u8 {
-    (noiz as u8) * 2 + (buzz as u8) * 4 + detune * 8 + reverb * 24 + dampen * 72
+    (noiz as u8) * 2 + (buzz as u8) * 4 + detune * 8 + reverb * REVERB_UNIT + dampen * 72
 }
 
 pub(crate) fn pitch_increment(pitch: i16) -> f32 {
@@ -599,6 +619,7 @@ pub struct Voice {
     silent_instrument_key: Option<(u8, i16)>,
     tick_sample: u32,
     rng: Rng,
+    echo: f32,
 }
 
 impl Default for Voice {
@@ -631,7 +652,12 @@ impl Voice {
             silent_instrument_key: None,
             tick_sample: 0,
             rng: Rng(NOISE_SEED),
+            echo: 0.0,
         }
+    }
+
+    pub(crate) const fn echo(&self) -> f32 {
+        self.echo
     }
 
     pub fn with_phase(phase_units: u16) -> Self {
@@ -930,12 +956,11 @@ impl Voice {
 
         let index_1 = self.reverb_index % REVERB_1_SAMPLES;
         let index_2 = self.reverb_index % REVERB_2_SAMPLES;
-        if reverb_1 > 0.0 {
-            value += reverb_1 * self.reverb_1[index_1] * 0.5;
-        }
-        if reverb_2 > 0.0 {
-            value += reverb_2 * self.reverb_2[index_2] * 0.5;
-        }
+        let echo_1 = reverb_1.max(0.0) * self.reverb_1[index_1] * 0.5;
+        let echo_2 = reverb_2.max(0.0) * self.reverb_2[index_2] * 0.5;
+        value += echo_1;
+        value += echo_2;
+        self.echo = echo_1 + echo_2;
 
         self.tick_sample += 1;
         if self.tick_sample == SAMPLES_PER_TICK {

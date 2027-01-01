@@ -99,11 +99,16 @@ pub struct NekomataExported {
     pub losses: Vec<NekomataLoss>,
 }
 
-pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<ExportFailure>> {
-    let tunes = project.tunes();
-    if tunes.is_empty() && project.loose_phrases().is_empty() {
-        return Err(vec![ExportFailure::NothingToExport]);
+pub fn refusals(project: &Project) -> Vec<ExportFailure> {
+    if project.tunes().is_empty() && project.loose_phrases().is_empty() {
+        vec![ExportFailure::NothingToExport]
+    } else {
+        Vec::new()
     }
+}
+
+pub fn export(project: &Project, prefix: &str) -> NekomataExported {
+    let tunes = project.tunes();
     let slices = Slices::of(project, &tunes);
     let sounds = SlicedProject {
         project,
@@ -164,11 +169,11 @@ pub fn export(project: &Project, prefix: &str) -> Result<NekomataExported, Vec<E
             )
         })
         .collect();
-    Ok(NekomataExported {
+    NekomataExported {
         songs,
         tune_list,
         instruments,
         samples,
         losses,
-    })
+    }
 }

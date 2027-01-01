@@ -1,5 +1,5 @@
 use super::filtered_instrument::FilteredInstrument;
-use super::held_notes::{HeldNotes, Pass};
+use super::held_notes::{HeldNote, HeldNotes, Pass};
 use super::played::played_entries;
 use super::wav::mono_wav;
 use crate::project::{Phrase, Project, Tune};
@@ -98,11 +98,14 @@ impl Slices {
         for note in HeldNotes::of_both_passes(project, phrase)
             .into_iter()
             .flat_map(HeldNotes::into_notes)
-            .filter(|note| note.starts_before(phrase, ticks))
+            .filter(|note| !note.steps_started(phrase, ticks).is_empty())
         {
             let filled = self.filled.entry(note.sampled).or_default();
             let mut is_heard = false;
-            for pitch in transposed_pitches(&note.pitches(phrase), transpose)
+            for pitch in note
+                .steps_started(phrase, ticks)
+                .flat_map(|index| note.pitches_heard_at(phrase, index, ticks))
+                .map(|pitch| transposed_pitch(pitch, transpose))
                 .filter(|pitch| SLICED_PITCHES.contains(pitch))
             {
                 is_heard = true;
@@ -126,10 +129,8 @@ pub(super) struct SlicedProject<'a> {
     pub(super) spare_instrument: FilteredInstrument,
 }
 
-fn transposed_pitches(pitches: &[u8], transpose: i8) -> impl Iterator<Item = i16> + '_ {
-    pitches
-        .iter()
-        .map(move |&pitch| i16::from(pitch) + i16::from(transpose))
+fn transposed_pitch(pitch: u8, transpose: i8) -> i16 {
+    i16::from(pitch) + i16::from(transpose)
 }
 
 pub(super) fn steps_past_the_slices(
@@ -138,14 +139,22 @@ pub(super) fn steps_past_the_slices(
     transpose: i8,
     ticks: u32,
 ) -> Vec<usize> {
-    HeldNotes::of(project, phrase, Pass::First)
-        .into_notes()
-        .into_iter()
-        .filter(|note| note.starts_before(phrase, ticks))
-        .filter(|note| {
-            transposed_pitches(&note.pitches(phrase), transpose)
-                .any(|pitch| !SLICED_PITCHES.contains(&pitch))
-        })
-        .map(|note| note.steps.start)
-        .collect()
+    let too_far = |note: &HeldNote, index| -> Vec<u8> {
+        note.pitches_heard_at(phrase, index, ticks)
+            .into_iter()
+            .filter(|&pitch| !SLICED_PITCHES.contains(&transposed_pitch(pitch, transpose)))
+            .collect()
+    };
+    let mut steps = Vec::new();
+    for note in HeldNotes::of(project, phrase, Pass::First).into_notes() {
+        let mut already_silent = Vec::new();
+        for index in note.steps_started(phrase, ticks) {
+            let silent = too_far(&note, index);
+            if !silent.is_empty() && silent != already_silent {
+                steps.push(index);
+            }
+            already_silent = silent;
+        }
+    }
+    steps
 }

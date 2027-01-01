@@ -1,7 +1,9 @@
+use super::arpeggio;
 use super::filtered_instrument::FilteredInstrument;
 use super::sample_kind::SampleKind;
+use super::timing::steps_started;
 use crate::player::sfx_instrument_ticks;
-use crate::project::{ARPEGGIO_GROUP, Phrase, Project, arpeggio_group_start};
+use crate::project::{Phrase, Project};
 use crate::synth::{FX_DROP, FX_FADE_IN};
 use std::ops::Range;
 
@@ -80,24 +82,22 @@ impl HeldNote {
         self.instrument_ticks.map_or(held, |ticks| ticks.min(held))
     }
 
-    pub(super) fn starts_before(&self, phrase: &Phrase, phrase_ticks: u32) -> bool {
-        (self.steps.start as u32 * u32::from(phrase.speed())) < phrase_ticks
+    pub(super) fn steps_started(&self, phrase: &Phrase, phrase_ticks: u32) -> Range<usize> {
+        let end = steps_started(phrase_ticks, phrase.speed()).min(self.steps.end);
+        self.steps.start..end
     }
 
-    pub(super) fn pitches(&self, phrase: &Phrase) -> Vec<u8> {
-        self.steps
-            .clone()
-            .flat_map(|index| {
-                let heard =
-                    if phrase.step(index).plays_arpeggio() && !self.sampled.is_noise_with_noiz() {
-                        let group = arpeggio_group_start(index);
-                        group..group + ARPEGGIO_GROUP
-                    } else {
-                        index..index + 1
-                    };
-                heard.map(|index| phrase.step(index).pitch())
-            })
-            .collect()
+    pub(super) fn pitches_heard_at(
+        &self,
+        phrase: &Phrase,
+        index: usize,
+        phrase_ticks: u32,
+    ) -> Vec<u8> {
+        if phrase.step(index).plays_arpeggio() && !self.sampled.is_noise_with_noiz() {
+            arpeggio::pitches_heard_at(phrase, index, phrase_ticks)
+        } else {
+            vec![phrase.step(index).pitch()]
+        }
     }
 }
 

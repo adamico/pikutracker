@@ -11,6 +11,35 @@ pub(super) struct PlayedEntry {
     pub(super) row_ticks: u32,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct PhrasePlay {
+    pub(super) phrase: PhraseId,
+    pub(super) transpose: i8,
+    pub(super) ticks: u32,
+}
+
+impl PhrasePlay {
+    pub(super) fn of_loose_phrase(project: &Project, id: PhraseId) -> Self {
+        let phrase = project.phrase(id);
+        let repeated_steps = phrase.phrase_loop().map_or(0, |repeats| repeats.len());
+        Self {
+            phrase: id,
+            transpose: 0,
+            ticks: phrase.ticks() + repeated_steps as u32 * u32::from(phrase.speed()),
+        }
+    }
+}
+
+impl PlayedEntry {
+    pub(super) const fn play(self) -> PhrasePlay {
+        PhrasePlay {
+            phrase: self.phrase,
+            transpose: self.transpose,
+            ticks: self.row_ticks,
+        }
+    }
+}
+
 pub(super) fn chain_rows(
     project: &Project,
     song_row: usize,
