@@ -37,7 +37,13 @@ Both ADRs were checked against nekomata 3.1.0-dev. nekomata 4.0.0 added sample p
 
 **Version.** The exported files need nekomata 4.0 or later. The Export writes no Plaits fallback, and the manual and the changelog say which version is needed.
 
-**Checking the promise.** A script, run before a release, exports test Projects, bounces them with `nekomata bounce --song` (nekomata 4.3 or later), and fails when one is further from our render than its limit. The limits are set when the script is written. CI keeps checking the structure of the files, as it does now, because building nekomata takes minutes.
+**Checking the promise.** `scripts/measure-nekomata-export.sh`, run before a release, exports test Projects, bounces them with `nekomata bounce --song` (nekomata 4.3 or later), and fails when one is further from our render than its limit. CI keeps checking the structure of the files, as it does now, because building nekomata takes minutes.
+
+- A window lasts 16 Ticks for steady notes and whole Tunes, and 4 Ticks for effects and SFX Instruments. In each window, a band more than 30 dB below the tracker's loudest band counts as if it were at that floor.
+- Near-silent windows: no band counts as quieter than 40 dB below the loudest band the Project reaches in the tracker. A window where both sides stay below that is left out. So a faded tail or a rest doesn't drown the rest of the Project, but a sound that nekomata adds where the tracker is silent still counts. Leaving out every window where the tracker is near-silent would miss it. Moving the floor to 30 or 60 dB changes `advent26` by 0.2 dB at most, and the drops by 0.5 dB.
+- The level is the median over the windows where the tracker isn't near-silent, because the phaser's two waves drift in and out of step.
+- A limit starts 0.2 dB above what was measured, for the bands and for the level. A Project whose feature isn't built yet is reported without a limit. The limits are in `crates/pikutracker-core/tests/nekomata_fidelity/limits.rs`.
+- REVERB has a limit although it is a Loss, so that it doesn't get further away.
 
 ## Considered Options
 

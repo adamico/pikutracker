@@ -114,6 +114,29 @@ impl Disk {
             .collect()
     }
 
+    pub fn save_game_to(&self, folder: &Path) -> std::io::Result<()> {
+        let game = in_folder(GAME);
+        let texts = self
+            .files
+            .iter()
+            .map(|(path, text)| (path, text.as_bytes()));
+        let binaries = self
+            .bytes
+            .iter()
+            .map(|(path, bytes)| (path, bytes.as_slice()));
+        for (path, contents) in texts.chain(binaries) {
+            let Ok(inside) = path.strip_prefix(&game) else {
+                continue;
+            };
+            let saved = folder.join(inside);
+            if let Some(parent) = saved.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(saved, contents)?;
+        }
+        Ok(())
+    }
+
     pub fn serve(&mut self, app: &mut App) {
         loop {
             let requests = app.take_file_requests();

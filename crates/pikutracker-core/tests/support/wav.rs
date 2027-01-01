@@ -47,11 +47,31 @@ pub fn samples(bytes: &[u8]) -> Result<Vec<f32>, String> {
 }
 
 pub fn read(bytes: &[u8]) -> Result<Recording, String> {
+    match parsed(bytes)? {
+        (MONO, recording) => Ok(recording),
+        (channels, _) => Err(format!("expected mono, got {channels} channels")),
+    }
+}
+
+pub fn read_mixed_down(bytes: &[u8]) -> Result<Recording, String> {
+    let (channels, recording) = parsed(bytes)?;
+    let samples = recording
+        .samples
+        .chunks_exact(usize::from(channels))
+        .map(|frame| frame.iter().sum::<f32>() / f32::from(channels))
+        .collect();
+    Ok(Recording {
+        samples,
+        ..recording
+    })
+}
+
+fn parsed(bytes: &[u8]) -> Result<(u16, Recording), String> {
     if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err("not a WAV file".to_owned());
     }
     let mut at = 12;
-    let mut checked_rate = None;
+    let mut format = None;
     while at + 8 <= bytes.len() {
         let id = &bytes[at..at + 4];
         let size = u32::from_le_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
@@ -60,25 +80,26 @@ pub fn read(bytes: &[u8]) -> Result<Recording, String> {
             b"fmt " => {
                 let word = |offset: usize| u16::from_le_bytes([body[offset], body[offset + 1]]);
                 let rate = u32::from_le_bytes(body[4..8].try_into().unwrap());
-                if word(0) != PCM || word(2) != MONO || word(14) != BITS {
+                if word(0) != PCM || word(2) == 0 || word(14) != BITS {
                     return Err(format!(
-                        "expected 16-bit mono PCM, got format {} with {} channels, {} bits",
+                        "expected 16-bit PCM, got format {} with {} channels, {} bits",
                         word(0),
                         word(2),
                         word(14)
                     ));
                 }
-                checked_rate = Some(rate);
+                format = Some((word(2), rate));
             }
             b"data" => {
-                let rate = checked_rate.ok_or("the data chunk comes before the format chunk")?;
+                let (channels, rate) =
+                    format.ok_or("the data chunk comes before the format chunk")?;
                 let samples = body
                     .as_chunks::<2>()
                     .0
                     .iter()
                     .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32768.0)
                     .collect();
-                return Ok(Recording { rate, samples });
+                return Ok((channels, Recording { rate, samples }));
             }
             _ => {}
         }
