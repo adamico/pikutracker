@@ -8,7 +8,7 @@ use super::played::{PlayedEntry, chain_rows, entry_on};
 use super::row_marks;
 use super::slices::SlicedProject;
 use super::split::Split;
-use super::steps::{self, Ending};
+use super::steps::{self, Ending, PhraseWriting};
 use super::timing::Tempo;
 use crate::project::{ChainRowPlace, PhraseId, Project, SongRowMarks, TRACKS, Tune};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -80,7 +80,7 @@ impl PhraseCopy {
         transposed_name(&self.name_before_transposing(), self.levels_at)
     }
 
-    fn written(self, sounds: SlicedProject<'_>, tempo: Tempo) -> steps::WrittenPhrase {
+    fn written(self, sounds: SlicedProject<'_>, tempo: Tempo) -> (steps::WrittenPhrase, f64) {
         let project = sounds.project;
         let phrase = project.phrase(self.phrase);
         let split = Split::of(project, phrase);
@@ -98,15 +98,15 @@ impl PhraseCopy {
             ),
         };
         let levels = Levels::at_transpose(project, phrase, self.levels_at);
-        steps::phrase(
+        let writing = PhraseWriting {
             sounds,
             phrase,
             levels,
             split,
             length,
-            steps_per_beat,
             ending,
-        )
+        };
+        (writing.written(), steps_per_beat)
     }
 }
 
@@ -263,11 +263,11 @@ fn song_of_rows(
     let phrases: BTreeMap<&str, Lua> = phrase_names
         .iter()
         .map(|(copy, name)| {
-            let written = copy.written(sounds, tempo);
-            instruments.extend(written.instruments);
+            let (written, steps_per_beat) = copy.written(sounds, tempo);
+            instruments.extend(&written.instruments);
             let steps = out_of_time.entry(copy.phrase).or_default();
-            steps.extend(written.out_of_time);
-            (name.as_str(), written.lua)
+            steps.extend(&written.out_of_time);
+            (name.as_str(), written.lua(steps_per_beat))
         })
         .collect();
     let chain_names = names_in_song_order(placed(), Cell::chain_name);

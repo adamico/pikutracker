@@ -188,13 +188,12 @@ impl Plan {
         self.arpeggio_steps.get(&index)?.note_in(part)
     }
 
-    pub(super) fn arpeggio_notes(&self, index: usize) -> impl Iterator<Item = ArpeggioNote> + '_ {
-        let step = self.arpeggio_steps.get(&index);
-        step.into_iter().flat_map(ArpeggioStep::notes)
-    }
-
     pub(super) fn writes_arpeggio_notes(&self) -> bool {
         !self.arpeggio_steps.is_empty()
+    }
+
+    pub(super) fn effect(&self, index: usize) -> Effect {
+        self.effects[index]
     }
 }
 

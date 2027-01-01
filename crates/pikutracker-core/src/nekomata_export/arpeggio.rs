@@ -210,10 +210,6 @@ pub(super) struct ArpeggioStep {
 }
 
 impl ArpeggioStep {
-    pub(super) fn notes(&self) -> impl Iterator<Item = ArpeggioNote> + '_ {
-        self.notes.iter().copied()
-    }
-
     pub(super) fn note_in(&self, part: usize) -> Option<ArpeggioNote> {
         self.notes.iter().find(|note| note.part == part).copied()
     }

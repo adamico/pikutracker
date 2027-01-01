@@ -102,7 +102,16 @@ impl HeldNote {
 }
 
 impl Pass {
-    fn repeats_from(self, phrase: &Phrase, index: usize) -> bool {
+    pub(super) fn volume_before(self, phrase: &Phrase, index: usize) -> u8 {
+        let before = if self.repeats_from(phrase, index) {
+            phrase.phrase_loop().map(|repeats| repeats.end - 1)
+        } else {
+            index.checked_sub(1)
+        };
+        before.map_or(0, |before| phrase.step(before).volume())
+    }
+
+    pub(super) fn repeats_from(self, phrase: &Phrase, index: usize) -> bool {
         self == Self::Repeat
             && phrase
                 .phrase_loop()
@@ -151,13 +160,4 @@ impl<'a> HeldNotes<'a> {
     pub(super) fn start_at(&self, index: usize) -> bool {
         self.notes.iter().any(|note| note.steps.start == index)
     }
-}
-
-pub(super) fn differ_between_passes(project: &Project, phrase: &Phrase) -> bool {
-    let [first, repeat] = HeldNotes::of_both_passes(project, phrase);
-    phrase.phrase_loop().is_some_and(|mut steps| {
-        steps.any(|index| {
-            first.instrument_ticks_before(index) != repeat.instrument_ticks_before(index)
-        })
-    })
 }

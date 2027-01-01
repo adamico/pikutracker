@@ -2,6 +2,7 @@
 
 pub mod instrument;
 pub mod plain_data;
+pub mod projects;
 pub mod slices;
 pub mod song;
 

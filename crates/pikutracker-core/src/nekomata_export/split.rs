@@ -1,8 +1,7 @@
 use super::effects::{self, Effect, Plan};
 use super::fade::Fade;
-use super::held_notes::differ_between_passes;
 use super::names::MOST_STEPS_IN_A_CUT_NAME;
-use super::steps::HOP_STOP;
+use super::steps::{self, HOP_STOP};
 use crate::project::{Phrase, Project};
 use std::cmp::Ordering;
 
@@ -31,10 +30,9 @@ impl Split {
         if !fades && !plays_arpeggio_notes {
             return unsplit;
         }
-        let most_for_the_hop = most_parts_for_the_hop(project, phrase);
-        let few_parts = UNSPLIT..=MOST_PARTS.min(phrase.speed()).min(most_for_the_hop);
+        let few_parts = UNSPLIT..=MOST_PARTS.min(phrase.speed());
         let many_parts = MOST_PARTS + 1..=if plays_arpeggio_notes {
-            most_parts_for_an_arpeggio(phrase, &unsplit_plan).min(most_for_the_hop)
+            most_parts_for_an_arpeggio(phrase, &unsplit_plan)
         } else {
             MOST_PARTS
         };
@@ -43,12 +41,27 @@ impl Split {
         } else {
             few_parts.chain(many_parts).collect()
         };
-        preferred
+        let mut candidates: Vec<(Self, (f64, bool))> = preferred
             .into_iter()
             .map(|parts| Self { parts, ..unsplit })
             .map(|split| (split, split.misfit(project, phrase, fades)))
-            .min_by(|(_, left), (_, right)| left.partial_cmp(right).unwrap_or(Ordering::Equal))
-            .map_or(unsplit, |(split, _)| split)
+            .collect();
+        candidates
+            .sort_by(|(_, left), (_, right)| left.partial_cmp(right).unwrap_or(Ordering::Equal));
+        candidates
+            .into_iter()
+            .map(|(split, _)| split)
+            .find(|split| split.keeps_hops_in_reach(project, phrase))
+            .unwrap_or(unsplit)
+    }
+
+    fn keeps_hops_in_reach(self, project: &Project, phrase: &Phrase) -> bool {
+        let Some(repeats) = phrase.phrase_loop() else {
+            return true;
+        };
+        let reaches = |step| self.nekomata_steps(step) < HOP_STOP;
+        reaches(repeats.end)
+            || (reaches(repeats.start) && !steps::repeats_differ(project, phrase, self))
     }
 
     fn misfit(self, project: &Project, phrase: &Phrase, fades: bool) -> (f64, bool) {
@@ -112,17 +125,6 @@ impl Split {
         let half_a_tick = 0.5 / f64::from(self.speed);
         middle - half_a_tick
     }
-}
-
-fn most_parts_for_the_hop(project: &Project, phrase: &Phrase) -> u8 {
-    phrase.phrase_loop().map_or(u8::MAX, |repeats| {
-        let last_target = if differ_between_passes(project, phrase) {
-            repeats.end
-        } else {
-            repeats.start
-        };
-        ((HOP_STOP - 1) / last_target.max(1)) as u8
-    })
 }
 
 fn most_parts_for_an_arpeggio(phrase: &Phrase, plan: &Plan) -> u8 {
